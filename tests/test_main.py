@@ -8,32 +8,87 @@ from pathlib import Path
 import flet as ft
 
 
+@pytest.fixture
+def isolated_root_logger():
+    """Give the test a root logger with no handlers, as at real app start-up,
+    and restore pytest's own handlers afterwards."""
+    root = logging.getLogger()
+    saved_handlers, saved_level = root.handlers[:], root.level
+    for h in saved_handlers:
+        root.removeHandler(h)
+    yield root
+    for h in root.handlers[:]:
+        root.removeHandler(h)
+        h.close()
+    for h in saved_handlers:
+        root.addHandler(h)
+    root.setLevel(saved_level)
+
+
+@pytest.fixture
+def log_file(tmp_path, monkeypatch):
+    """Point every app log path at a temp dir (never the real home)."""
+    import main
+    from config import app_config
+    path = tmp_path / ".playlist_migrator" / "app.log"
+    monkeypatch.setattr(main.Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(app_config, "LOG_FILE_PATH", str(path))
+    monkeypatch.setattr(app_config, "ensure_app_directories", lambda: None)
+    return path
+
+
+def _flush_root():
+    for h in logging.getLogger().handlers:
+        h.flush()
+
+
 class TestLoggingSetup:
-    """Test logging configuration."""
-    
-    def test_setup_logging_creates_log_directory(self):
-        """Test that logging setup creates log directory."""
+    """app.log must actually receive the app's log records."""
+
+    def test_log_file_receives_records_even_if_something_logged_first(
+            self, isolated_root_logger, log_file):
+        """Regression: main.py logged at import time, before setup_logging().
+
+        That made Python install its default console-only config, so the later
+        basicConfig() was a silent no-op and app.log stayed 0 bytes forever.
+        """
         from main import setup_logging
-        
-        with patch('main.logging.basicConfig'):
-            with patch('main.app_config.ensure_app_directories'):
-                setup_logging()
-        
-        log_dir = Path.home() / ".playlist_migrator"
-        assert log_dir.exists()
-    
-    def test_setup_logging_configures_handlers(self):
-        """Test that logging is configured with file and console handlers."""
+        logging.info("logged before setup, as main.py used to at import")
+        setup_logging()
+        logging.getLogger("src.some.module").info("hello from the app")
+        _flush_root()
+        assert log_file.exists()
+        assert "hello from the app" in log_file.read_text(encoding="utf-8")
+
+    def test_log_file_rotates_per_config(self, isolated_root_logger, log_file):
+        """A 13-hour migration must not grow one unbounded log file."""
+        from logging.handlers import RotatingFileHandler
+        from config import app_config
         from main import setup_logging
-        
-        with patch('main.logging.basicConfig') as mock_config:
-            with patch('main.app_config.ensure_app_directories'):
-                setup_logging()
-                
-                mock_config.assert_called_once()
-                call_kwargs = mock_config.call_args[1]
-                assert 'handlers' in call_kwargs
-                assert len(call_kwargs['handlers']) == 2
+        setup_logging()
+        rotating = [h for h in logging.getLogger().handlers if isinstance(h, RotatingFileHandler)]
+        assert len(rotating) == 1
+        assert rotating[0].maxBytes == app_config.LOG_MAX_BYTES
+        assert rotating[0].backupCount == app_config.LOG_BACKUP_COUNT
+
+    def test_setup_logging_twice_does_not_duplicate_handlers(self, isolated_root_logger, log_file):
+        from logging.handlers import RotatingFileHandler
+        from main import setup_logging
+        setup_logging()
+        setup_logging()
+        handlers = logging.getLogger().handlers
+        assert sum(isinstance(h, RotatingFileHandler) for h in handlers) == 1
+        assert len(handlers) == 2  # one file, one console
+
+    def test_console_logging_goes_to_stderr_not_stdout(self, isolated_root_logger, log_file):
+        """stdout is reserved for program output (and is the native-messaging
+        channel in host mode); diagnostics belong on stderr."""
+        import sys
+        from main import setup_logging
+        setup_logging()
+        streams = [h.stream for h in logging.getLogger().handlers
+                   if type(h) is logging.StreamHandler]
+        assert streams == [sys.stderr]
 
 
 class TestAppStateManagement:

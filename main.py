@@ -28,17 +28,19 @@ if "--native-host" in sys.argv[1:]:
 import flet as ft
 import logging
 import os
+from logging.handlers import RotatingFileHandler
 import threading
 from pathlib import Path
 from typing import Optional
 
-# Load environment variables from .env file
+# Load environment variables from .env file. Do NOT log here: logging is not
+# configured yet, and a root-logger call at this point makes Python install its
+# default console-only config (see setup_logging). Report the outcome later.
 try:
     from dotenv import load_dotenv
-    load_dotenv()  # Load .env file from current directory
-    logging.info("Loaded environment variables from .env file")
+    _DOTENV_NOTE = (".env loaded" if load_dotenv() else "no .env file found")
 except ImportError:
-    logging.warning("python-dotenv not installed - .env file will not be loaded")
+    _DOTENV_NOTE = "python-dotenv not installed - .env file not loaded"
 
 # Import application modules
 from config import app_config
@@ -52,42 +54,51 @@ from src.utils import power
 # ============================================================================
 
 def setup_logging() -> None:
-    """Configure application logging.
-    
-    Sets up logging to both file and console with appropriate levels
-    and formatting. Log files are stored in the application directory.
+    """Configure application logging: a rotating app.log plus the console.
+
+    The root logger's handlers are replaced rather than added to with
+    ``basicConfig()``. If anything logged before this ran, Python had already
+    installed its default console-only config, ``basicConfig()`` silently did
+    nothing, and app.log stayed empty. Safe to call more than once.
     """
-    # Ensure app directories exist
     app_config.ensure_app_directories()
-    
-    # Create log file path
-    log_dir = Path.home() / ".playlist_migrator"
-    log_dir.mkdir(exist_ok=True)
-    log_file = log_dir / "app.log"
-    
-    # Configure root logger
-    logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-        handlers=[
-            # File handler - detailed logging
-            logging.FileHandler(log_file, encoding='utf-8'),
-            # Console handler - important messages only
-            logging.StreamHandler(sys.stdout)
-        ]
+    log_file = Path(app_config.LOG_FILE_PATH)
+    log_file.parent.mkdir(parents=True, exist_ok=True)
+
+    root = logging.getLogger()
+    for handler in root.handlers[:]:
+        root.removeHandler(handler)
+        if getattr(handler, "_playlist_migrator", False):
+            handler.close()
+
+    formatter = logging.Formatter(app_config.LOG_FORMAT)
+    file_handler = RotatingFileHandler(
+        log_file,
+        maxBytes=app_config.LOG_MAX_BYTES,
+        backupCount=app_config.LOG_BACKUP_COUNT,
+        encoding="utf-8",
     )
-    
+    # stderr, not stdout: stdout is for program output (and is the
+    # native-messaging channel in host mode).
+    console_handler = logging.StreamHandler(sys.stderr)
+    for handler in (file_handler, console_handler):
+        handler.setFormatter(formatter)
+        handler._playlist_migrator = True
+        root.addHandler(handler)
+    root.setLevel(getattr(logging, str(app_config.LOG_LEVEL).upper(), logging.INFO))
+
     # Set specific log levels for noisy libraries
     logging.getLogger('urllib3').setLevel(logging.WARNING)
     logging.getLogger('spotipy').setLevel(logging.WARNING)
     logging.getLogger('ytmusicapi').setLevel(logging.WARNING)
-    
+
     logger = logging.getLogger(__name__)
     logger.info("=" * 70)
     logger.info("Spotify to YouTube Music Playlist Migrator")
     logger.info("=" * 70)
     logger.info(f"Log file: {log_file}")
     logger.info(f"Python version: {sys.version}")
+    logger.info(_DOTENV_NOTE)
 
 
 # ============================================================================
