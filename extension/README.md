@@ -12,5 +12,5 @@ localhost server. Protocol: `docs/EXTENSION_BRIDGE_PROTOCOL.md`.
   and `dist/firefox`.
 
 Permissions are minimal: `cookies`, `nativeMessaging`, `alarms`, and the single host
-`https://music.youtube.com/*`. No icons yet (placeholder; add before store submission).
+`https://*.youtube.com/*` (Google scopes the session cookies to `.youtube.com`, so a music.youtube.com-only grant cannot see them). No icons yet (placeholder; add before store submission).
 The silent `cookies.onChanged` push is deferred (see TODO in `background.js`).

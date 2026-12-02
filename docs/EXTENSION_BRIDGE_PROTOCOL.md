@@ -79,7 +79,7 @@
 | User must copy a pairing token from the app window into the popup (typed token — forbidden by §2/§6.9). | The browser itself authenticates the two ends: it only spawns the Host for extension IDs listed in the host manifest, and the Host is only reachable through that manifest. Nothing for the user to type. |
 | `Access-Control-Allow-Origin: *` on a loopback HTTP server; any local page or process could probe `127.0.0.1:8765`. | No HTTP, no port, no CORS. The IPC endpoint is a filesystem-permissioned socket/pipe plus an HMAC challenge keyed by a 0600 file (§2.4). |
 | Fixed port 8765 can collide / be firewalled; Windows Firewall prompts. | No listening TCP socket at all. |
-| Extension needed a `http://127.0.0.1:8765/*` host permission (store-review red flag). | Permissions shrink to `cookies`, `nativeMessaging`, (`alarms`) + host permission for `https://music.youtube.com/*` (§7). |
+| Extension needed a `http://127.0.0.1:8765/*` host permission (store-review red flag). | Permissions shrink to `cookies`, `nativeMessaging`, (`alarms`) + host permission for `https://*.youtube.com/*` (§7). |
 | Capture only when the user clicks the popup; no way for the engine to ask for fresh cookies. | A long-lived port is bidirectional: the engine can *request* a re-read, and the extension can *push* refreshed cookies on `cookies.onChanged` (§4). |
 | Plaintext `headers.json` in the repo root. | Encrypted session store under `~/.playlist_migrator/credentials/` (invariant §6.5). |
 
@@ -175,7 +175,7 @@ Ext                     Host                         App (CaptureHub)           
 
 ### 3.1 What the extension reads
 
-`chrome.cookies.getAll({ url: "https://music.youtube.com" })` (Firefox: `browser.cookies.getAll`). This returns every cookie that would be sent on a request to that URL — including **httpOnly** cookies, which `document.cookie` cannot see — because the extension holds `cookies` plus the `https://music.youtube.com/*` host permission. Send the full returned list; do not whitelist in the extension (Google renames/adds cookies; the App decides). The App only *requires*:
+`chrome.cookies.getAll({ url: "https://music.youtube.com" })` (Firefox: `browser.cookies.getAll`). This returns every cookie that would be sent on a request to that URL — including **httpOnly** cookies, which `document.cookie` cannot see — because the extension holds `cookies` plus the `https://*.youtube.com/*` host permission. The parent-domain grant is required: Google sets the session cookies (`__Secure-3PAPISID`, `SAPISID`, …) on `.youtube.com`, and `cookies.getAll` only returns a cookie when the extension has host permission for that cookie's own domain — a `music.youtube.com`-only grant returns zero session cookies and the user is wrongly told they are signed out (found in the first real-browser test). Send the full returned list; do not whitelist in the extension (Google renames/adds cookies; the App decides). The App only *requires*:
 
 | Cookie | Role | httpOnly (typical) |
 |---|---|---|
@@ -396,7 +396,7 @@ No buttons that capture. All capture is driven from the App so there is exactly 
 
 ## 7. Security & scope
 
-- **Extension permissions:** `cookies`, `nativeMessaging`, `alarms`; `host_permissions: ["https://music.youtube.com/*"]`. Drop `storage` (use `storage.session`, which needs no permission? — it does need `storage`; if the popup needs state, keep `storage` as it carries no warning; otherwise hold state in the service worker and accept it resets) and **drop `http://127.0.0.1:8765/*`**. No `tabs`, no `webRequest`, no content scripts, no `<all_urls>`.
+- **Extension permissions:** `cookies`, `nativeMessaging`, `alarms`; `host_permissions: ["https://*.youtube.com/*"]` — the narrowest grant that can read the session, because Google scopes those cookies to `.youtube.com` (see §3.1). Still YouTube-only: no other site. Drop `storage` (use `storage.session`, which needs no permission? — it does need `storage`; if the popup needs state, keep `storage` as it carries no warning; otherwise hold state in the service worker and accept it resets) and **drop `http://127.0.0.1:8765/*`**. No `tabs`, no `webRequest`, no content scripts, no `<all_urls>`.
 - **What leaves the browser:** cookie `name/value/domain/path/flags` for `music.youtube.com` only, to a host the browser itself vetted via the manifest, which relays over a same-user IPC channel to the same-user App. Nothing goes to any network destination other than YouTube Music (and Spotify, from the engine). No telemetry (invariant §6.4).
 - **At rest:** only `youtube_session.enc` (Fernet) under `~/.playlist_migrator/credentials/`. The Host writes nothing. `run/capture.key` is random per App run and never contains cookies. Logs must never contain cookie values or the `authorization` header — add a `redact()` in `src/bridge/protocol.py` used by every log line (unit-tested).
 - **IPC threat model:** another process as the *same* OS user can read the key file and connect — that is the same trust boundary as reading `~/.playlist_migrator/credentials/` directly or the browser's own profile; no local-user escalation is created. Other users / remote hosts: no path (no TCP socket; socket file 0600; pipe gated by HMAC).

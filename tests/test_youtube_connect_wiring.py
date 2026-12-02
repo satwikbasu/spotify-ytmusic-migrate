@@ -200,7 +200,11 @@ def test_manifest_minimal_permissions(name):
         assert k in m
     assert sorted(m["permissions"]) == ["alarms", "cookies", "nativeMessaging"]
     assert "storage" not in m["permissions"]
-    assert m["host_permissions"] == ["https://music.youtube.com/*"]
+    # Google sets the session cookies (__Secure-3PAPISID, SAPISID, ...) on the
+    # parent domain .youtube.com. chrome.cookies only returns a cookie when the
+    # extension holds host permission for that cookie's own domain, so a
+    # music.youtube.com-only grant silently hides the session ("not signed in").
+    assert m["host_permissions"] == ["https://*.youtube.com/*"]
     assert "127.0.0.1" not in json.dumps(m)
 
 
