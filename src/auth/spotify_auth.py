@@ -47,7 +47,10 @@ class SpotifyAuthenticator:
     """
 
     # spotipy splits a scope string on commas (normalize_scope); keep that form.
-    REQUIRED_SCOPES = "playlist-read-private,playlist-read-collaborative,user-library-read"
+    # user-read-private is what makes /me include `product` (Premium check);
+    # without it every paying user looks like a Free account.
+    REQUIRED_SCOPES = ("playlist-read-private,playlist-read-collaborative,"
+                       "user-library-read,user-read-private")
     DEFAULT_REDIRECT_URI = REDIRECT_URI
     MAX_RETRIES = 4
 

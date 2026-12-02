@@ -89,6 +89,9 @@ Replaces the manual `headers.json` paste with a one-click capture.
 - **Extension host permission for `music.youtube.com` only**: Google scopes
   the session cookies to `.youtube.com`, so the extension saw no session.
   Needs `https://*.youtube.com/*`. Same first real-machine test.
+- **Premium check without `user-read-private`**: `/me` omits `product`, so
+  every Premium user was told they were on Free. Scope now requested; a
+  missing `product` no longer blocks. Same first real-machine test.
 - **Standalone Android app capturing login**: no way to read another app's
   session; WebView login blocked.
 - **iOS background migration**: iOS suspends backgrounded apps within minutes;

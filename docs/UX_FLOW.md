@@ -129,7 +129,7 @@ Clicking **Connect Spotify** opens a modal wizard inside the app (not a browser-
 
 **Step A3 — Log in (browser) and test**
 - Card state `connecting`; wizard body: "Spotify opened in your browser. Log in and click **Agree**. We'll finish here automatically."
-- Engine: Authorization Code + PKCE with the stored Client ID, loopback listener on the fixed `127.0.0.1:29317/callback`, scopes incl. private playlists + `user-library-read` (Liked Songs). On token receipt the app immediately calls `/me` through `RateLimiter`.
+- Engine: Authorization Code + PKCE with the stored Client ID, loopback listener on the fixed `127.0.0.1:29317/callback`, scopes incl. private playlists + `user-library-read` (Liked Songs) + `user-read-private` (without it `/me` omits `product` and the Premium check misreads every account as Free). On token receipt the app immediately calls `/me` through `RateLimiter`.
 - `/me` diagnosis (all human-readable; the raw error goes to `app.log` only):
 
 | `/me` result | Shown |

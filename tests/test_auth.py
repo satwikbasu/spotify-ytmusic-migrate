@@ -539,9 +539,12 @@ def test_spotify_pkce_constructed_with_client_id_and_no_secret(temp_dir):
     assert auth.redirect_uri == "http://127.0.0.1:29317/callback"
 
 
-def test_spotify_pkce_scopes_unchanged():
+def test_spotify_pkce_scopes():
+    """user-read-private is required: without it /me omits `product`, and the
+    Premium check read every paying user as Free (first real-machine test)."""
     scopes = set(SpotifyAuthenticator.REQUIRED_SCOPES.split(","))
-    assert scopes == {"playlist-read-private", "playlist-read-collaborative", "user-library-read"}
+    assert scopes == {"playlist-read-private", "playlist-read-collaborative",
+                      "user-library-read", "user-read-private"}
 
 
 

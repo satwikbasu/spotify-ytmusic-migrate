@@ -163,6 +163,19 @@ class TestPremiumGate:
         screen.on_spotify_connect_click(None)
         assert screen.spotify_authenticated is False
 
+    @patch.object(ws, "TokenManager")
+    def test_missing_product_is_not_reported_as_free(self, tm_cls, screen):
+        """/me omits `product` unless user-read-private was granted. An unknown
+        plan must never be shown to a paying user as "Free" - proceed instead."""
+        user_config.set_spotify_client_id(GOOD_ID)
+        client = Mock(spec=spotipy.Spotify)
+        client.current_user.return_value = {"display_name": "Sam", "id": "u1"}  # no product
+        tm_cls.return_value.authenticate_spotify.return_value = client
+        screen.on_spotify_connect_click(None)
+        assert screen.spotify_authenticated is True
+        assert screen.spotify_error_kind != "premium"
+        tm_cls.return_value.clear_spotify_token.assert_not_called()
+
     def test_premium_variants(self):
         assert ws.is_premium("premium") and ws.is_premium("premium_family")
         assert not ws.is_premium("free") and not ws.is_premium(None)

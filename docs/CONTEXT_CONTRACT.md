@@ -93,7 +93,7 @@ publicly**. Therefore:
   "a Spotify Premium account is required right now; Free support is coming in a
   future update" message — NOT a broken flow and NOT a dead end. Revisit B after
   the web-token capture is tested locally. Keep the architecture open to it.
-- Flow: Connect Spotify → detect Premium (`/me` `product`) → A wizard. No-Premium
+- Flow: Connect Spotify → detect Premium (`/me` `product`, which Spotify only returns with the `user-read-private` scope; a missing value is "unknown", never "Free") → A wizard. No-Premium
   → the "Premium required for now" message (no B card yet).
 
 ### 4.3 Engine behaviour for a real 50k job

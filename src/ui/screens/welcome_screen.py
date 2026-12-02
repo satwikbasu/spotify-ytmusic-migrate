@@ -756,7 +756,13 @@ class WelcomeScreen(BaseScreen):
         """
         me = client.current_user() or {}
         name = me.get("display_name") or me.get("id") or "your Spotify account"
-        if not is_premium(me.get("product")):
+        product = me.get("product")
+        if product is None:
+            # Absent unless user-read-private was granted. Unknown is not Free:
+            # never block a possibly paying user on a missing field.
+            logger.warning("Spotify /me returned no 'product'; skipping the Premium check")
+            return "ok", name
+        if not is_premium(product):
             return "premium", name
         return "ok", name
 
