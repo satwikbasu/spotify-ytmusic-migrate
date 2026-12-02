@@ -72,11 +72,19 @@ publicly**. Therefore:
   the user is the only user of their own app. **Requires the user to have
   Spotify Premium** (hard gate — detect it and message clearly).
   - Wizard must minimise friction: open the dashboard URL for them, pre-copy the
-    redirect URI to the clipboard, register it **port-less**
-    (`http://127.0.0.1/callback`) + bind a dynamic port so port mismatch is
-    impossible, validate the pasted Client ID (`^[0-9a-f]{32}$`, trimmed, green
-    check), then an immediate `/me` test call with human-readable diagnosis
-    (non-Premium vs. wrong redirect URI).
+    redirect URI to the clipboard, register the **fixed** loopback URI
+    `http://127.0.0.1:29317/callback` (the app always listens on that port),
+    validate the pasted Client ID (`^[0-9a-f]{32}$`, trimmed, green check),
+    then an immediate `/me` test call with human-readable diagnosis
+    (non-Premium vs. wrong redirect URI vs. port 29317 busy).
+  - **Why a fixed port (changed Dec 2026, from live testing):** the original
+    plan registered the port-less `http://127.0.0.1/callback` and bound a
+    dynamic port. Spotify's docs say that is allowed, but the **dashboard
+    refuses to save a port-less URI** ("not secure") and accepts it only with
+    an explicit port. A non-technical user could never complete setup, so the
+    port is fixed. 29317 is below every OS ephemeral range (Windows/macOS
+    49152+, Linux 32768+) so collisions are unlikely; when it is busy the app
+    says so in plain language. Do not reintroduce port-less registration.
 - **Option B (DEFERRED — do NOT build yet): web-session capture.** The same
   extension would capture the live `open.spotify.com` Bearer token in-page.
   **DECISION (owner):** defer Option B and ship Option A only for now, because

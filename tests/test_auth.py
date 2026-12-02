@@ -506,21 +506,25 @@ def test_spotify_authenticator_strips_pasted_client_id():
     assert auth.client_id == "abc123"
 
 
-def test_spotify_default_redirect_uri_is_portless_loopback():
+def test_spotify_default_redirect_uri_is_fixed_loopback_port():
+    """The Spotify dashboard refuses a port-less loopback URI ("not secure"),
+    so the app registers and listens on one fixed, explicit port."""
+    from urllib.parse import urlsplit
     auth = SpotifyAuthenticator(client_id="abc")
-    assert auth.registered_redirect_uri == "http://127.0.0.1/callback"
+    assert auth.registered_redirect_uri == "http://127.0.0.1:29317/callback"
+    assert SpotifyAuthenticator.DEFAULT_REDIRECT_URI == "http://127.0.0.1:29317/callback"
+    parts = urlsplit(auth.registered_redirect_uri)
+    assert parts.hostname == "127.0.0.1" and parts.port == 29317
     assert "localhost" not in auth.registered_redirect_uri
-    assert SpotifyAuthenticator.DEFAULT_REDIRECT_URI == "http://127.0.0.1/callback"
 
 
 def test_spotify_pkce_constructed_with_client_id_and_no_secret(temp_dir):
     """The auth manager is SpotifyPKCE, given a client id, scopes, the cache
-    path and a concrete loopback redirect with a dynamically bound port."""
+    path and the fixed loopback redirect URI."""
     auth = SpotifyAuthenticator(client_id="abc")
     auth.cache_path = os.path.join(temp_dir, ".spotify_cache")
 
-    with patch('src.auth.spotify_auth.SpotifyPKCE') as mock_pkce, \
-         patch('src.auth.spotify_auth.find_free_loopback_port', return_value=43210):
+    with patch('src.auth.spotify_auth.SpotifyPKCE') as mock_pkce:
         manager = auth._get_oauth_manager()
 
     assert manager is mock_pkce.return_value
@@ -528,11 +532,11 @@ def test_spotify_pkce_constructed_with_client_id_and_no_secret(temp_dir):
     kwargs = mock_pkce.call_args.kwargs
     assert kwargs["client_id"] == "abc"
     assert "client_secret" not in kwargs
-    assert kwargs["redirect_uri"] == "http://127.0.0.1:43210/callback"
+    assert kwargs["redirect_uri"] == "http://127.0.0.1:29317/callback"
     assert kwargs["scope"] == SpotifyAuthenticator.REQUIRED_SCOPES
     assert kwargs["cache_path"] == auth.cache_path
     assert kwargs["open_browser"] is True
-    assert auth.redirect_uri == "http://127.0.0.1:43210/callback"
+    assert auth.redirect_uri == "http://127.0.0.1:29317/callback"
 
 
 def test_spotify_pkce_scopes_unchanged():
@@ -540,37 +544,25 @@ def test_spotify_pkce_scopes_unchanged():
     assert scopes == {"playlist-read-private", "playlist-read-collaborative", "user-library-read"}
 
 
-def test_spotify_redirect_port_falls_back_when_binding_fails():
-    from src.auth.spotify_auth import resolve_redirect_uri, FALLBACK_REDIRECT_PORT
-
-    with patch('src.auth.spotify_auth.find_free_loopback_port', side_effect=OSError("no ports")):
-        uri = resolve_redirect_uri("http://127.0.0.1/callback")
-
-    assert uri == f"http://127.0.0.1:{FALLBACK_REDIRECT_PORT}/callback"
 
 
-def test_spotify_redirect_with_explicit_port_is_left_alone():
-    from src.auth.spotify_auth import resolve_redirect_uri
-
-    with patch('src.auth.spotify_auth.find_free_loopback_port') as binder:
-        uri = resolve_redirect_uri("http://127.0.0.1:9999/callback")
-
-    assert uri == "http://127.0.0.1:9999/callback"
-    binder.assert_not_called()
 
 
-def test_find_free_loopback_port_binds_127_0_0_1():
-    """The dynamic port comes from binding 127.0.0.1:0, never localhost."""
-    from src.auth.spotify_auth import find_free_loopback_port
-    import socket as real_socket
 
-    with patch('src.auth.spotify_auth.socket.socket') as mock_socket_cls:
-        sock = mock_socket_cls.return_value.__enter__.return_value
-        sock.getsockname.return_value = ("127.0.0.1", 50505)
 
-        assert find_free_loopback_port() == 50505
-        sock.bind.assert_called_once_with(("127.0.0.1", 0))
 
+def test_spotify_auth_failure_hint_names_the_fixed_redirect_uri():
+    """The rejection hint must quote the URI the user registered, not the
+    port-less form the dashboard refuses to save."""
+    auth = SpotifyAuthenticator(client_id="abc")
+    with patch('src.auth.spotify_auth.SpotifyPKCE') as mock_pkce:
+        mock_pkce.return_value.get_cached_token.return_value = None
+        mock_pkce.return_value.get_access_token.side_effect = spotipy.SpotifyException(
+            401, -1, "invalid_client")
+        with pytest.raises(spotipy.SpotifyException) as info:
+            auth.authenticate()
+    assert "http://127.0.0.1:29317/callback" in str(info.value)
+    assert "127.0.0.1/callback" not in str(info.value)
 
 def test_spotify_authenticate_with_only_client_id_runs_pkce_flow(temp_dir, mock_spotify_token):
     """End to end (mocked): client id only -> PKCE -> token -> client."""
@@ -578,7 +570,6 @@ def test_spotify_authenticate_with_only_client_id_runs_pkce_flow(temp_dir, mock_
     auth.cache_path = os.path.join(temp_dir, ".spotify_cache")
 
     with patch('src.auth.spotify_auth.SpotifyPKCE') as mock_pkce, \
-         patch('src.auth.spotify_auth.find_free_loopback_port', return_value=43210), \
          patch('src.auth.spotify_auth.spotipy.Spotify') as mock_spotify:
         pkce = mock_pkce.return_value
         pkce.get_cached_token.return_value = None
@@ -614,9 +605,10 @@ def test_token_manager_passes_registered_redirect_uri_through(temp_dir):
         with patch.object(TokenManager, 'TOKENS_DIR', temp_dir):
             manager = TokenManager(
                 spotify_client_id="id",
-                spotify_redirect_uri="http://127.0.0.1/callback",
+                spotify_redirect_uri="http://127.0.0.1:40000/callback",
             )
-    assert manager.spotify_auth.registered_redirect_uri == "http://127.0.0.1/callback"
+    assert manager.spotify_auth.registered_redirect_uri == "http://127.0.0.1:40000/callback"
+    assert manager.spotify_auth.redirect_uri == "http://127.0.0.1:40000/callback"
 
 
 # ---------------------------------------------------------------------------

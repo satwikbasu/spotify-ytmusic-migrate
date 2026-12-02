@@ -113,7 +113,7 @@ Clicking **Connect Spotify** opens a modal wizard inside the app (not a browser-
 - The app **opens** `https://developer.spotify.com/dashboard/create` in the default browser when the step appears (`webbrowser.open`), and shows an **Open it again** button.
 - Checklist in the app, mirroring the Spotify form, each with a copy button:
   - "App name — anything, e.g. `My Playlist Mover`" **[Copy]**
-  - "Redirect URI — paste this exactly:" `http://127.0.0.1/callback` **[Copied ✓]** (pre-copied to the clipboard the moment the step appears; the pill says "Copied to clipboard — just paste it"). Port-less; the app binds a dynamic loopback port at login time so port mismatch is impossible.
+  - "Redirect URI — paste this exactly:" `http://127.0.0.1:29317/callback` **[Copied ✓]** (pre-copied to the clipboard the moment the step appears; the pill says "Copied to clipboard — just paste it"). The port is fixed and the app always listens on it. A port-less URI is not an option: the Spotify dashboard refuses to save it as "not secure" (found in live testing, CONTEXT_CONTRACT §4.2).
   - "Which API/SDKs — tick **Web API**"
   - "Agree to the terms, click **Save**"
 - Button: **Done — I created it →**
@@ -129,14 +129,14 @@ Clicking **Connect Spotify** opens a modal wizard inside the app (not a browser-
 
 **Step A3 — Log in (browser) and test**
 - Card state `connecting`; wizard body: "Spotify opened in your browser. Log in and click **Agree**. We'll finish here automatically."
-- Engine: Authorization Code + PKCE with the stored Client ID, loopback listener on `127.0.0.1:<dynamic port>/callback`, scopes incl. private playlists + `user-library-read` (Liked Songs). On token receipt the app immediately calls `/me` through `RateLimiter`.
+- Engine: Authorization Code + PKCE with the stored Client ID, loopback listener on the fixed `127.0.0.1:29317/callback`, scopes incl. private playlists + `user-library-read` (Liked Songs). On token receipt the app immediately calls `/me` through `RateLimiter`.
 - `/me` diagnosis (all human-readable; the raw error goes to `app.log` only):
 
 | `/me` result | Shown |
 |---|---|
 | 200, `product == "premium"` (or `premium_*`) | Wizard closes. Card → `connected`: "✓ Connected as **{display_name}** · Premium". Toast: "Spotify connected. Next time this is one click." |
 | 200, `product` is `free`/`open` | Card `error`: "This Spotify account is on the Free plan. Spotify only lets Premium accounts use personal apps." Buttons: **Try a different account** · **Use the unofficial way instead** (→ §2.3) |
-| Browser returned `INVALID_CLIENT: Invalid redirect URI` (or auth never arrives and the loopback saw a mismatch error) | Card `error`: "Spotify didn't accept the redirect address. In your app's Settings on the Spotify dashboard, the Redirect URI must be exactly `http://127.0.0.1/callback`." Buttons: **Copy address again** · **Open my app settings** · **Try again** |
+| Browser returned `INVALID_CLIENT: Invalid redirect URI` (or auth never arrives and the loopback saw a mismatch error) | Card `error`: "Spotify didn't accept the redirect address. In your app's Settings on the Spotify dashboard, the Redirect URI must be exactly `http://127.0.0.1:29317/callback`." Buttons: **Copy address again** · **Open my app settings** · **Try again** |
 | `invalid_client` (bad Client ID) | "Spotify doesn't recognise that Client ID. Check you copied the whole code from your app's Settings page." Button: **Fix Client ID** (back to A2, field pre-filled) |
 | User closed the browser / 3-minute timeout | Card → `not_connected`; toast "Spotify login was cancelled. Click Connect Spotify to try again." |
 | 403 "User not registered in the Developer Dashboard" (dev-mode user allow-list) | "Spotify says this account isn't allowed to use the app yet. Open your app's **User Management** page and add the email of the Spotify account you're logging into." Buttons: **Open User Management** · **Try again**. (Only possible if the dashboard account ≠ the listening account.) |
@@ -301,7 +301,7 @@ Every message: ≤ 2 sentences, no codes, no paths, a button that does the remed
 | # | Where | Trigger (engine/detection) | Message | Remedy button(s) |
 |---|---|---|---|---|
 | E1 | S1 Spotify | `/me product` not premium | "This Spotify account is on the Free plan. Spotify only lets Premium accounts use personal apps." | **Try a different account** · **Use the unofficial way instead** |
-| E2 | S1 Spotify | `INVALID_CLIENT: Invalid redirect URI` | "Spotify didn't accept the redirect address. In your app's Settings it must be exactly `http://127.0.0.1/callback`." | **Copy address** · **Open my app settings** · **Try again** |
+| E2 | S1 Spotify | `INVALID_CLIENT: Invalid redirect URI` | "Spotify didn't accept the redirect address. In your app's Settings it must be exactly `http://127.0.0.1:29317/callback`." | **Copy address** · **Open my app settings** · **Try again** |
 | E3 | S1 Spotify | regex fail on Client ID | "That doesn't look like a Client ID — it should be exactly 32 letters and numbers." | (inline, Connect disabled) |
 | E4 | S1 Spotify | `invalid_client` | "Spotify doesn't recognise that Client ID. Check you copied the whole code from your app's Settings page." | **Fix Client ID** |
 | E5 | S1 Spotify | 403 user not in allow-list | "Spotify says this account isn't allowed to use the app yet. Add this account's email on your app's User Management page." | **Open User Management** · **Try again** |
@@ -322,6 +322,7 @@ Every message: ≤ 2 sentences, no codes, no paths, a button that does the remed
 | E20 | S4 | `failed_tracks > 0` | "{n} songs couldn't be found on YouTube Music — usually they just aren't in its catalogue." | **Save a report** |
 | E21 | S0 | credentials file unreadable / decryption fails | Card shows `not_connected` silently with toast "Please connect {service} again." | **Connect** |
 | E22 | S2/S3 | Spotify `playlist_items` 403 on a specific playlist (e.g. editorial list no longer readable) | Line: "Spotify won't let us read this playlist. Skipped." | — |
+| E23 | S1 Spotify | Port 29317 already in use when the login listener starts (`WinError 10048` / `EADDRINUSE`) | "Another program on this computer is using the address the Spotify login needs (port 29317). Close other apps and try again — restarting the computer also clears it." Must not be shown as a network problem. | **Try again** |
 
 Empty **first-run** state of S1 is not an error: both cards `not_connected`, headline as in §2.
 

@@ -7,21 +7,16 @@ their own Spotify app (CONTEXT_CONTRACT.md §4.2, Option A) without ever
 handling a secret.
 
 Redirect URI handling (CONTEXT_CONTRACT.md §4.2):
-    The user registers the **port-less** loopback URI
-    ``http://127.0.0.1/callback`` in the Spotify dashboard. Spotify's loopback
-    rule matches that registration against any port, so at authentication
-    time we bind a free loopback port and hand spotipy the concrete
-    ``http://127.0.0.1:<port>/callback``. A port mismatch is therefore
-    impossible, and nothing has to be typed or pasted by the user.
-    ``localhost`` is forbidden by Spotify (Nov 2025); only the IP literal is
-    used.
+    The user registers the fixed loopback URI ``http://127.0.0.1:29317/callback``
+    in the Spotify dashboard and the app always listens on that port. A
+    port-less URI cannot be used: Spotify's docs allow it, but the dashboard
+    refuses to save it ("not secure"). ``localhost`` is forbidden by Spotify
+    (Nov 2025); only the IP literal is used.
 """
 
 import os
-import socket
 import time
 from typing import Optional
-from urllib.parse import urlsplit, urlunsplit
 
 import spotipy
 from spotipy.oauth2 import SpotifyPKCE
@@ -29,56 +24,10 @@ import requests.exceptions
 
 
 LOOPBACK_HOST = "127.0.0.1"
-PORTLESS_REDIRECT_URI = f"http://{LOOPBACK_HOST}/callback"
-FALLBACK_REDIRECT_PORT = 8888
-
-
-def find_free_loopback_port() -> int:
-    """Ask the OS for a currently free TCP port on 127.0.0.1.
-
-    The socket is closed immediately; spotipy's one-shot callback server
-    re-binds the port moments later. The tiny race this leaves is acceptable
-    for a local, single-user desktop app.
-
-    Returns:
-        int: A free port number.
-
-    Raises:
-        OSError: If no loopback socket can be bound.
-    """
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind((LOOPBACK_HOST, 0))
-        return sock.getsockname()[1]
-
-
-def resolve_redirect_uri(registered_uri: str) -> str:
-    """Turn the registered (possibly port-less) redirect URI into a concrete one.
-
-    - ``http://127.0.0.1/callback`` -> ``http://127.0.0.1:<free port>/callback``
-    - a URI that already names a port is returned unchanged
-    - if the OS refuses to hand out a port, ``FALLBACK_REDIRECT_PORT`` is used
-
-    spotipy only starts its local callback server when the redirect URI has an
-    explicit port; without one it would fall back to asking the user to paste
-    the redirected URL, which is exactly the manual step §1 forbids.
-
-    Args:
-        registered_uri (str): The URI as registered in the Spotify dashboard.
-
-    Returns:
-        str: A redirect URI with an explicit port.
-    """
-    parts = urlsplit(registered_uri)
-    if parts.port is not None:
-        return registered_uri
-
-    try:
-        port = find_free_loopback_port()
-    except OSError:
-        port = FALLBACK_REDIRECT_PORT
-
-    netloc = f"{parts.hostname}:{port}"
-    return urlunsplit((parts.scheme, netloc, parts.path, parts.query, parts.fragment))
+# Below every OS ephemeral range (Windows/macOS 49152+, Linux 32768+), so another
+# program is unlikely to hold it. Changing it means every user re-registers.
+REDIRECT_PORT = 29317
+REDIRECT_URI = f"http://{LOOPBACK_HOST}:{REDIRECT_PORT}/callback"
 
 
 class SpotifyAuthenticator:
@@ -88,10 +37,10 @@ class SpotifyAuthenticator:
         client_id (str): Spotify application client ID (the only credential).
         client_secret (Optional[str]): Accepted for backward compatibility and
             ignored - PKCE never sends a secret.
-        registered_redirect_uri (str): The URI registered in the dashboard,
-            port-less by default.
-        redirect_uri (str): The concrete URI (with port) used for the current
-            OAuth manager, resolved lazily when the manager is built.
+        registered_redirect_uri (str): The URI registered in the dashboard;
+            ``REDIRECT_URI`` (fixed port 29317) by default.
+        redirect_uri (str): The URI handed to the OAuth manager (identical to
+            ``registered_redirect_uri``).
         scope (str): Comma-separated list of Spotify API scopes.
         cache_path (str): Path to the plaintext token cache. TokenManager
             encrypts this file at rest immediately after authentication.
@@ -99,7 +48,7 @@ class SpotifyAuthenticator:
 
     # spotipy splits a scope string on commas (normalize_scope); keep that form.
     REQUIRED_SCOPES = "playlist-read-private,playlist-read-collaborative,user-library-read"
-    DEFAULT_REDIRECT_URI = PORTLESS_REDIRECT_URI
+    DEFAULT_REDIRECT_URI = REDIRECT_URI
     MAX_RETRIES = 4
 
     def __init__(
@@ -115,8 +64,8 @@ class SpotifyAuthenticator:
                 app in the Spotify Developer Dashboard.
             client_secret (Optional[str]): Ignored. Kept so existing callers
                 that still pass it keep working; PKCE does not use a secret.
-            redirect_uri (Optional[str]): Registered redirect URI. Defaults to
-                the port-less ``http://127.0.0.1/callback``.
+            redirect_uri (Optional[str]): Registered redirect URI, which must
+                include a port. Defaults to ``REDIRECT_URI``.
 
         Raises:
             ValueError: If client_id is empty or None.
@@ -136,14 +85,10 @@ class SpotifyAuthenticator:
     def _get_oauth_manager(self) -> SpotifyPKCE:
         """Get or create the SpotifyPKCE manager instance.
 
-        On first use the port-less registered redirect URI is resolved to a
-        concrete loopback URI with a free port.
-
         Returns:
             SpotifyPKCE: Configured PKCE auth manager.
         """
         if self._sp_oauth is None:
-            self.redirect_uri = resolve_redirect_uri(self.registered_redirect_uri)
             self._sp_oauth = SpotifyPKCE(
                 client_id=self.client_id,
                 redirect_uri=self.redirect_uri,
@@ -205,7 +150,7 @@ class SpotifyAuthenticator:
                         http_status=e.http_status,
                         code=e.code,
                         msg=f"Spotify authentication failed: {e.msg}. "
-                            f"Check the Client ID and that http://127.0.0.1/callback "
+                            f"Check the Client ID and that {self.registered_redirect_uri} "
                             f"is registered as a redirect URI, then grant authorization."
                     ) from e
 

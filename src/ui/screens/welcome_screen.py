@@ -12,6 +12,7 @@ from typing import Optional, Tuple
 from src.ui.base_screen import BaseScreen
 from src.ui.components import AppButton, AppTextField
 from src.auth.token_manager import TokenManager
+from src.auth.spotify_auth import REDIRECT_PORT, REDIRECT_URI
 from src.utils import user_config
 from config import app_config
 from src.capture.constants import CHROME_WEB_STORE_ID, EDGE_ADDONS_ID
@@ -20,7 +21,6 @@ from src.capture.constants import CHROME_WEB_STORE_ID, EDGE_ADDONS_ID
 logger = logging.getLogger(__name__)
 
 DASHBOARD_URL = "https://developer.spotify.com/dashboard"
-REDIRECT_URI = "http://127.0.0.1/callback"
 
 PREMIUM_REQUIRED_MESSAGE = (
     "Spotify Premium required right now \u2014 Free support is coming in a future update."
@@ -55,6 +55,12 @@ SPOTIFY_ERRORS = {
     ),
     "cancelled": (
         "Spotify login was cancelled. Click Connect to try again.",
+        ["try_again"],
+    ),
+    "port_busy": (
+        f"Another program on this computer is using the address the Spotify login "
+        f"needs (port {REDIRECT_PORT}). Close other apps and try again \u2014 "
+        f"restarting the computer also clears it.",
         ["try_again"],
     ),
     "network": (
@@ -129,6 +135,11 @@ def classify_spotify_error(exc: BaseException) -> str:
 
     if "invalid redirect" in text:
         return "redirect"
+    # Must run before the network check: Windows reports a busy port as "Only one
+    # usage of each socket address (protocol/network address/port)".
+    if any(w in text for w in ("address already in use", "only one usage of each socket",
+                               "winerror 10048", "errno 98", "errno 48")):
+        return "port_busy"
     if "invalid_client" in text or "invalid client" in text:
         return "invalid_client"
     if "not registered" in text or "user management" in text:

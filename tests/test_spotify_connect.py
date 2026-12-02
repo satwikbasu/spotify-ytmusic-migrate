@@ -189,6 +189,12 @@ class TestErrorCatalog:
         (RuntimeError("Connection refused"), "network"),
         (spotipy.SpotifyException(401, -1, "Spotify authentication failed: x. Check the "
                                   "Client ID and that redirect URI"), "auth_rejected"),
+        # A busy callback port must not be misreported as a network problem:
+        # the Windows text literally contains "network address".
+        (RuntimeError("Unexpected error during Spotify authentication: [WinError 10048] "
+                      "Only one usage of each socket address (protocol/network "
+                      "address/port) is normally permitted"), "port_busy"),
+        (OSError(98, "Address already in use"), "port_busy"),
         (ValueError("weird"), "generic"),
     ])
     def test_classify(self, exc, kind):
@@ -206,7 +212,7 @@ class TestErrorCatalog:
         tm_cls.return_value.authenticate_spotify.side_effect = RuntimeError("Invalid redirect URI")
         screen.on_spotify_connect_click(None)
         assert screen.spotify_error_kind == "redirect"
-        assert "http://127.0.0.1/callback" in screen.spotify_error_text.value
+        assert "http://127.0.0.1:29317/callback" in screen.spotify_error_text.value
         assert len(screen.spotify_error_row.controls) == 3
 
 
@@ -217,7 +223,7 @@ class TestWizard:
             assert screen.wizard_step == "A0"
             screen._wizard_go("A1")
         opener.assert_called_once_with("https://developer.spotify.com/dashboard")
-        screen.page.set_clipboard.assert_called_with("http://127.0.0.1/callback")
+        screen.page.set_clipboard.assert_called_with("http://127.0.0.1:29317/callback")
         assert screen.wizard_step == "A1"
 
     @patch.object(ws, "TokenManager")
@@ -257,3 +263,9 @@ class TestNoGoogleCreds:
         err.assert_not_called()
         assert screen.spotify_authenticated is True
         assert tm_cls.call_args.kwargs == {"spotify_client_id": GOOD_ID}
+
+
+def test_port_busy_message_names_the_port():
+    msg, remedies = ws.SPOTIFY_ERRORS["port_busy"]
+    assert "29317" in msg
+    assert remedies

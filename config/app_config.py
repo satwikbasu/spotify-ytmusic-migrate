@@ -104,13 +104,13 @@ SPOTIFY_CLIENT_SECRET = os.environ.get("SPOTIFY_CLIENT_SECRET", "")
 """Deprecated and unused: PKCE never sends a client secret. Kept only so an
 old .env does not break anything."""
 
-SPOTIFY_REDIRECT_URI = os.environ.get("SPOTIFY_REDIRECT_URI", "http://127.0.0.1/callback")
+SPOTIFY_REDIRECT_URI = os.environ.get("SPOTIFY_REDIRECT_URI", "http://127.0.0.1:29317/callback")
 """Spotify OAuth redirect URI as registered in the Spotify dashboard.
 
-Defaults to the PORT-LESS loopback URI ``http://127.0.0.1/callback``. Spotify's
-loopback rule lets the app bind any free port at runtime and redirect to
-``http://127.0.0.1:<port>/callback``, so a port mismatch is impossible
-(CONTEXT_CONTRACT.md §4.2). 'localhost' is forbidden by Spotify (Nov 2025)."""
+Defaults to the fixed loopback URI ``http://127.0.0.1:29317/callback`` (the
+source of truth is ``src.auth.spotify_auth.REDIRECT_URI``). The dashboard
+refuses a port-less URI, so the port is explicit (CONTEXT_CONTRACT.md §4.2).
+'localhost' is forbidden by Spotify (Nov 2025)."""
 
 # YouTube / Google OAuth is a settled dead end (HANDOFF.md): YouTube Music's
 # internal API rejects tokens from custom Google Cloud clients. These two values

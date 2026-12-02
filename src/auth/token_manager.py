@@ -80,7 +80,7 @@ class TokenManager:
                 is ever revived; browser-cookie auth needs no client.
             youtube_client_secret (Optional[str]): Same as above.
             spotify_redirect_uri (Optional[str]): Registered Spotify redirect
-                URI; defaults to the port-less ``http://127.0.0.1/callback``.
+                URI; defaults to ``http://127.0.0.1:29317/callback``.
 
         Raises:
             ValueError: If the Spotify Client ID is empty or None.

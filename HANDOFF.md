@@ -82,6 +82,13 @@ Replaces the manual `headers.json` paste with a one-click capture.
 - **YouTube Data API v3 for writes**: `playlistItems.insert` = 50 units,
   10,000/day ⇒ ~200 tracks/day ⇒ ~148 days for 29.5k tracks. Quota extension
   is gated behind a partner relationship, not obtainable by an OSS tool.
+- **Port-less Spotify redirect URI** (`http://127.0.0.1/callback` + dynamic
+  port): allowed by Spotify's docs, but the dashboard refuses to save it
+  ("not secure") — found in the first real-machine test, Dec 2026. The app
+  uses the fixed `http://127.0.0.1:29317/callback`.
+- **Extension host permission for `music.youtube.com` only**: Google scopes
+  the session cookies to `.youtube.com`, so the extension saw no session.
+  Needs `https://*.youtube.com/*`. Same first real-machine test.
 - **Standalone Android app capturing login**: no way to read another app's
   session; WebView login blocked.
 - **iOS background migration**: iOS suspends backgrounded apps within minutes;

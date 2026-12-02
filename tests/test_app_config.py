@@ -127,7 +127,7 @@ def test_spotify_redirect_uri_default():
         os.environ.pop("SPOTIFY_REDIRECT_URI", None)
         import importlib
         importlib.reload(app_config)
-        assert app_config.SPOTIFY_REDIRECT_URI == "http://127.0.0.1/callback"
+        assert app_config.SPOTIFY_REDIRECT_URI == "http://127.0.0.1:29317/callback"
     assert "localhost" not in app_config.SPOTIFY_REDIRECT_URI
 
 
