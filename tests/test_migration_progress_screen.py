@@ -1,17 +1,121 @@
-"""Tests for MigrationProgressScreen."""
+"""Behavioural tests for S3 Move (MigrationProgressScreen), the redesigned screen.
 
-import pytest
-from unittest.mock import Mock, patch, MagicMock, call
+The screen is driven the way the app drives it: build(), then refresh_from_manager()
+against a mocked MigrationManager whose batch dict looks like the real
+get_batch_progress() output. Assertions read what the user would see (control text
+and visibility), not private layout.
+"""
+
+import asyncio
 import time
-import threading
+from datetime import datetime
+from unittest.mock import Mock, patch
 
-from src.ui.screens.migration_progress_screen import MigrationProgressScreen
 import flet as ft
+import pytest
+
+from src.ui import theme
+from src.ui.screens.migration_progress_screen import (
+    BANNER_AUTH, BANNER_PAUSED, BANNER_RECONNECTED, BANNER_THROTTLE,
+    MODE_COMPLETE, MODE_PAUSED, MODE_PAUSING, MODE_RUNNING, MODE_STARTING,
+    MigrationProgressScreen,
+)
+
+OFF = {'throttled': False, 'reason': None, 'until': None, 'message': ''}
+
+
+# ----------------------------------------------------------------------------
+# helpers
+# ----------------------------------------------------------------------------
+
+def walk(control):
+    """Yield every control under ``control`` (children, content, dialog bits)."""
+    stack = [control]
+    while stack:
+        c = stack.pop()
+        if c is None:
+            continue
+        yield c
+        stack.extend(getattr(c, 'controls', None) or [])
+        for attr in ('content', 'title'):
+            inner = getattr(c, attr, None)
+            if isinstance(inner, ft.Control):
+                stack.append(inner)
+        stack.extend(getattr(c, 'actions', None) or [])
+
+
+def texts(control):
+    """All visible-ish text under a control, including rich-text spans."""
+    out = []
+    for c in walk(control):
+        if isinstance(c, ft.Text):
+            out.append((c.value or "") + "".join(s.text for s in (c.spans or [])))
+        for attr in ('text',):
+            v = getattr(c, attr, None)
+            if isinstance(v, str):
+                out.append(v)
+    return " ".join(out)
+
+
+def find(control, data):
+    return next((c for c in walk(control) if getattr(c, 'data', None) == data), None)
+
+
+def banner_kinds(s):
+    return [c.data for c in walk(s.banner_holder) if str(getattr(c, 'data', '')).startswith('banner:')]
+
+
+def hhmm(ts):
+    return datetime.fromtimestamp(ts).strftime('%H:%M')
+
+
+def _job(name, status, processed, total, matched, failed, ids=None, error=None):
+    return {
+        'job_id': f'job-{name}', 'playlist_name': name, 'status': status,
+        'processed_tracks': processed, 'total_tracks': total,
+        'matched_tracks': matched, 'failed_tracks': failed,
+        'youtube_playlist_ids': list(ids or []), 'error_message': error,
+    }
+
+
+def _batch(jobs, throttle=None):
+    completed = sum(1 for j in jobs if j['status'] == 'completed')
+    failed = sum(1 for j in jobs if j['status'] == 'failed')
+    paused = sum(1 for j in jobs if j['status'] == 'paused_auth')
+    return {
+        'total_jobs': len(jobs), 'completed_jobs': completed, 'failed_jobs': failed,
+        'in_progress_jobs': sum(1 for j in jobs if j['status'] == 'in_progress'),
+        'queued_jobs': sum(1 for j in jobs if j['status'] == 'queued'),
+        'paused_auth_jobs': paused,
+        'processed_tracks': sum(j['total_tracks'] if j['status'] == 'completed' else j['processed_tracks']
+                                for j in jobs),
+        'total_tracks': sum(j['total_tracks'] for j in jobs),
+        'matched_tracks': sum(j['matched_tracks'] for j in jobs),
+        'failed_tracks': sum(j['failed_tracks'] for j in jobs),
+        'playlists_created': sum(len(j['youtube_playlist_ids']) for j in jobs),
+        'all_done': bool(jobs) and completed + failed == len(jobs),
+        'auth_required': paused > 0,
+        'throttle': throttle or dict(OFF),
+        'jobs': jobs,
+    }
+
+
+def _status(auth_required=False, throttle=None, is_paused=False):
+    return {
+        'total_jobs': 2, 'completed_jobs': 0, 'failed_jobs': 0, 'queued_jobs': 0,
+        'in_progress_jobs': 1, 'current_job': None, 'queue_size': 0,
+        'is_paused': is_paused, 'error_count': 0, 'is_running': True,
+        'throttle': throttle or dict(OFF),
+        'paused_auth_jobs': 1 if auth_required else 0, 'auth_required': auth_required,
+    }
+
+
+RUNNING = [_job('Rock Classics', 'completed', 50, 50, 48, 2, ids=['yt1']),
+           _job('Pop Hits', 'in_progress', 10, 30, 9, 1, ids=['yt2'])]
 
 
 @pytest.fixture
 def mock_page():
-    """Create a mock Flet page."""
     page = Mock(spec=ft.Page)
     page.controls = Mock()
     page.overlay = []
@@ -23,910 +127,788 @@ def mock_page():
 
 @pytest.fixture
 def app_state():
-    """Create mock app state with all required components."""
     return {
-        'spotify_client': Mock(),
-        'youtube_client': Mock(),
-        'cache_manager': Mock(),
+        'spotify_client': Mock(), 'youtube_client': Mock(), 'cache_manager': Mock(),
         'selected_playlists': [
-            {
-                'id': 'playlist1',
-                'name': 'Rock Classics',
-                'track_count': 50
-            },
-            {
-                'id': 'playlist2',
-                'name': 'Pop Hits',
-                'track_count': 30
-            }
-        ]
+            {'id': 'playlist1', 'name': 'Rock Classics', 'track_count': 50},
+            {'id': 'playlist2', 'name': 'Pop Hits', 'track_count': 30},
+        ],
     }
 
 
 @pytest.fixture
 def screen(mock_page, app_state):
-    """Create a MigrationProgressScreen instance."""
     return MigrationProgressScreen(mock_page, app_state)
 
 
-class TestMigrationProgressScreenInitialization:
-    """Test screen initialization."""
-    
-    def test_init_creates_screen(self, mock_page, app_state):
-        """Test that screen can be instantiated."""
-        screen = MigrationProgressScreen(mock_page, app_state)
-        assert screen is not None
-        assert screen.page == mock_page
-        assert screen.app_state == app_state
-    
-    def test_init_sets_default_state(self, screen):
-        """Test that initialization sets default state values."""
-        assert screen.migration_manager is None
-        assert screen.current_playlist_index == 0
-        assert screen.current_playlist_name == ""
-        assert screen.current_track_index == 0
-        assert screen.current_track_name == ""
-        assert screen.total_playlists == 0
-        assert screen.total_tracks == 0
-        assert screen.matched_count == 0
-        assert screen.failed_count == 0
-        assert screen.start_time is None
-        assert screen.is_paused is False
-        assert screen.is_cancelled is False
-    
-    def test_init_sets_ui_references_to_none(self, screen):
-        """Test that UI component references start as None."""
-        assert screen.sync_icon is None
-        assert screen.playlist_text is None
-        assert screen.track_text is None
-        assert screen.track_name_text is None
-        assert screen.progress_bar is None
-        assert screen.matched_text is None
-        assert screen.failed_text is None
-        assert screen.time_text is None
-        assert screen.pause_button is None
-        assert screen.cancel_button is None
-
-
-class TestMigrationProgressScreenBuild:
-    """Test screen build method."""
-    
-    def test_build_returns_control(self, screen):
-        """Test that build returns a Flet control."""
-        content = screen.build()
-        assert content is not None
-        assert isinstance(content, ft.Control)
-    
-    def test_build_creates_ui_components(self, screen):
-        """Test that build creates all UI components."""
-        screen.build()
-        
-        # Check that all UI references are set
-        assert screen.sync_icon is not None
-        assert screen.playlist_text is not None
-        assert screen.track_text is not None
-        assert screen.track_name_text is not None
-        assert screen.progress_bar is not None
-        assert screen.matched_text is not None
-        assert screen.failed_text is not None
-        assert screen.time_text is not None
-        assert screen.pause_button is not None
-        assert screen.cancel_button is not None
-    
-    def test_build_sets_initial_text_values(self, screen):
-        """Test that build sets initial text values."""
-        screen.build()
-        
-        assert screen.playlist_text.value == "Preparing migration..."
-        assert screen.track_text.value == "Track 0 of 0"
-        assert screen.track_name_text.value == ""
-        assert "Matched: 0" in screen.matched_text.value
-        assert "Failed: 0" in screen.failed_text.value
-    
-    def test_build_creates_sync_icon_with_animation(self, screen):
-        """Test that sync icon is created with rotation animation."""
-        screen.build()
-        
-        assert screen.sync_icon is not None
-        assert screen.sync_icon.name == ft.Icons.SYNC
-        assert screen.sync_icon.rotate is not None
-    
-    def test_build_creates_pause_and_cancel_buttons(self, screen):
-        """Test that action buttons are created."""
-        screen.build()
-        
-        assert screen.pause_button is not None
-        assert screen.pause_button.text == "Pause"
-        assert screen.cancel_button is not None
-        assert screen.cancel_button.text == "Cancel"
-    
-    def test_build_calls_run_task_to_start_migration(self, screen):
-        """Test that build triggers migration start."""
-        screen.build()
-        
-        # Should call page.run_task with start_migration
-        screen.page.run_task.assert_called_once()
-
-
-class TestMigrationProgressScreenProgressUpdates:
-    """Test progress update functionality."""
-    
-    def test_on_progress_update_updates_state(self, screen):
-        """Test that progress callback updates internal state."""
-        screen.last_update_time = 0  # Force update
-        
-        screen.on_progress_update(
-            playlist_name="Rock Classics",
-            current=10,
-            total=50,
-            track_name="Bohemian Rhapsody"
-        )
-        
-        assert screen.current_playlist_name == "Rock Classics"
-        assert screen.current_track_index == 10
-        assert screen.current_track_name == "Bohemian Rhapsody"
-    
-    def test_on_progress_update_calculates_stats(self, screen):
-        """Test that progress update calculates success/failure stats."""
-        screen.last_update_time = 0
-        
-        # BackgroundWorker.progress_wrapper supplies matched/failed explicitly
-        screen.on_progress_update(
-            playlist_name="Rock Classics",
-            current=20,
-            total=50,
-            track_name="Test Track",
-            matched=15,
-            failed=4
-        )
-        
-        assert screen.matched_count == 15
-        assert screen.failed_count == 4
-    
-    def test_on_progress_update_throttles_updates(self, screen):
-        """Test that updates are throttled to avoid UI lag."""
-        screen.page.update = Mock()
-        screen.last_update_time = time.time()  # Set to now
-        
-        # Call update immediately - should be throttled
-        screen.on_progress_update("Test", 1, 10, "Track")
-        
-        # UI should not be updated due to throttling
-        screen.page.update.assert_not_called()
-
-
-class TestMigrationProgressScreenUIUpdates:
-    """Test UI update functionality."""
-    
-    def test_update_ui_updates_playlist_text(self, screen):
-        """Test that UI update changes playlist text."""
-        screen.build()
-        screen.current_playlist_name = "Rock Classics"
-        screen.current_playlist_index = 0
-        screen.total_playlists = 2
-        
-        screen._update_ui()
-        
-        assert "Rock Classics" in screen.playlist_text.value
-        assert "1 of 2" in screen.playlist_text.value
-    
-    def test_update_ui_updates_track_text(self, screen):
-        """Test that UI update changes track text."""
-        screen.build()
-        screen.current_track_index = 15
-        screen.total_tracks = 80
-        
-        screen._update_ui()
-        
-        assert "Track 15 of 80" in screen.track_text.value
-    
-    def test_update_ui_updates_track_name(self, screen):
-        """Test that UI update changes current track name."""
-        screen.build()
-        screen.current_track_name = "Bohemian Rhapsody"
-        
-        screen._update_ui()
-        
-        assert "Bohemian Rhapsody" in screen.track_name_text.value
-    
-    def test_update_ui_updates_progress_bar(self, screen):
-        """Test that UI update changes progress bar."""
-        screen.build()
-        # The bar is OVERALL progress (all playlists), not the per-playlist index
-        screen.processed_tracks = 40
-        screen.current_track_index = 3
-        screen.total_tracks = 80
-
-        screen._update_ui()
-
-        # Should update to 50% (40/80)
-        assert screen.progress_bar.value == 0.5
-        assert screen.progress_bar.progress_bar.value == 0.5
-        assert "50%" in screen.progress_bar.text_label.value
-    
-    def test_update_ui_updates_statistics(self, screen):
-        """Test that UI update changes matched/failed counts."""
-        screen.build()
-        screen.matched_count = 35
-        screen.failed_count = 5
-        
-        screen._update_ui()
-        
-        assert "35" in screen.matched_text.value
-        assert "5" in screen.failed_text.value
-    
-    def test_update_ui_calls_page_update(self, screen):
-        """Test that UI update calls page.update()."""
-        screen.build()
-        screen.page.update = Mock()
-        
-        screen._update_ui()
-        
-        screen.page.update.assert_called_once()
-
-
-class TestMigrationProgressScreenTimeEstimation:
-    """Test time estimation functionality."""
-    
-    def test_calculate_estimated_time_initial(self, screen):
-        """Test time estimation before migration starts."""
-        result = screen.calculate_estimated_time()
-        assert result == "Calculating..."
-    
-    def test_calculate_estimated_time_no_completed_tracks(self, screen):
-        """Test time estimation with no completed tracks."""
-        screen.start_time = time.time()
-        screen.total_tracks = 100
-        screen.matched_count = 0
-        screen.failed_count = 0
-        
-        result = screen.calculate_estimated_time()
-        assert result == "Calculating..."
-    
-    def test_calculate_estimated_time_under_minute(self, screen):
-        """Test time estimation for short durations."""
-        screen.start_time = time.time() - 10  # 10 seconds ago
-        screen.total_tracks = 100
-        screen.matched_count = 50
-        screen.failed_count = 0
-        
-        result = screen.calculate_estimated_time()
-        assert "Less than 1 minute" in result
-    
-    def test_calculate_estimated_time_minutes(self, screen):
-        """Test time estimation in minutes."""
-        screen.start_time = time.time() - 60  # 1 minute ago
-        screen.total_tracks = 100
-        screen.matched_count = 25
-        screen.failed_count = 0
-        
-        result = screen.calculate_estimated_time()
-        assert "minute" in result
-    
-    def test_calculate_estimated_time_hours(self, screen):
-        """Test time estimation in hours."""
-        screen.start_time = time.time() - 3600  # 1 hour ago
-        screen.total_tracks = 1000
-        screen.matched_count = 100
-        screen.failed_count = 0
-        
-        result = screen.calculate_estimated_time()
-        assert "hour" in result
-
-
-class TestMigrationProgressScreenPauseResume:
-    """Test pause/resume functionality."""
-    
-    def test_on_pause_click_pauses_migration(self, screen):
-        """Test that pause button pauses migration."""
-        screen.build()
-        screen.migration_manager = Mock()
-        screen.is_paused = False
-        
-        screen.on_pause_click(Mock())
-        
-        screen.migration_manager.pause_migrations.assert_called_once()
-        assert screen.is_paused is True
-        assert screen.pause_button.text == "Resume"
-    
-    def test_on_pause_click_resumes_migration(self, screen):
-        """Test that resume button resumes migration."""
-        screen.build()
-        screen.migration_manager = Mock()
-        screen.is_paused = True
-        screen.pause_button.text = "Resume"
-        
-        screen.on_pause_click(Mock())
-        
-        screen.migration_manager.resume_migrations.assert_called_once()
-        assert screen.is_paused is False
-        assert screen.pause_button.text == "Pause"
-    
-    def test_on_pause_click_without_manager(self, screen):
-        """Test pause click when migration manager not initialized."""
-        screen.build()
-        screen.migration_manager = None
-        
-        # Should not raise exception
-        screen.on_pause_click(Mock())
-    
-    def test_pause_shows_status_banner(self, screen):
-        """Test that pausing shows a status banner."""
-        screen.build()
-        screen.migration_manager = Mock()
-        screen.is_paused = False
-        
-        screen.on_pause_click(Mock())
-        
-        # Should add status banner to overlay
-        assert len(screen.page.overlay) > 0
-
-
-class TestMigrationProgressScreenCancel:
-    """Test cancel functionality."""
-    
-    def test_on_cancel_click_shows_confirmation(self, screen):
-        """Test that cancel button shows confirmation dialog."""
-        screen.build()
-        
-        with patch.object(screen, 'show_confirmation') as mock_confirm:
-            screen.on_cancel_click(Mock())
-            
-            mock_confirm.assert_called_once()
-            # Check that message contains warning
-            args = mock_confirm.call_args
-            assert "sure" in args[1]['message'].lower()
-    
-    def test_handle_cancel_confirmed_stops_migration(self, screen):
-        """Test that confirmed cancel stops migration."""
-        screen.migration_manager = Mock()
-        screen.migration_manager.cancel_all.return_value = 2
-        
-        with patch.object(screen, 'show_loading'):
-            with patch.object(screen, 'navigate_to'):
-                screen._handle_cancel_confirmed(Mock())
-                
-                screen.migration_manager.cancel_all.assert_called_once_with(force=True)
-                screen.migration_manager.stop.assert_called_once()
-    
-    def test_handle_cancel_confirmed_navigates_back(self, screen):
-        """Test that confirmed cancel navigates to playlist selection."""
-        screen.migration_manager = Mock()
-        
-        with patch.object(screen, 'show_loading'):
-            with patch.object(screen, 'navigate_to') as mock_nav:
-                screen._handle_cancel_confirmed(Mock())
-                
-                mock_nav.assert_called_once()
-                # Should navigate to PlaylistSelectionScreen
-                from src.ui.screens.playlist_selection_screen import PlaylistSelectionScreen
-                assert mock_nav.call_args[0][0] == PlaylistSelectionScreen
-    
-    def test_handle_cancel_confirmed_sets_cancelled_flag(self, screen):
-        """Test that cancel sets the cancelled flag."""
-        screen.migration_manager = Mock()
-        screen.is_cancelled = False
-        
-        with patch.object(screen, 'show_loading'):
-            with patch.object(screen, 'navigate_to'):
-                screen._handle_cancel_confirmed(Mock())
-                
-                assert screen.is_cancelled is True
-
-
-class TestMigrationProgressScreenMigrationComplete:
-    """Test migration completion handling."""
-    
-    def test_on_migration_complete_stores_results(self, screen):
-        """Test that completion stores results in app_state."""
-        screen.total_playlists = 5
-        screen.total_tracks = 250
-        screen.matched_count = 240
-        screen.failed_count = 10
-        screen.start_time = time.time() - 1800  # 30 minutes ago
-        
-        with patch.object(screen, 'show_success'):
-            screen.on_migration_complete()
-            
-            assert 'migration_results' in screen.app_state
-            results = screen.app_state['migration_results']
-            assert results['total_playlists'] == 5
-            assert results['total_tracks'] == 250
-            assert results['matched_count'] == 240
-            assert results['failed_count'] == 10
-    
-    def test_on_migration_complete_shows_success(self, screen):
-        """Test that completion shows success message."""
-        screen.total_playlists = 2
-        screen.total_tracks = 80
-        screen.matched_count = 75
-        screen.failed_count = 5
-        screen.start_time = time.time()
-        
-        # Completion stores the results and moves on to the results screen
-        with patch.object(screen, 'navigate_to') as mock_navigate:
-            screen.on_migration_complete()
-
-            mock_navigate.assert_called_once()
-            results = screen.app_state['migration_results']
-            assert results['matched_count'] == 75
-            assert results['failed_count'] == 5
-            assert results['total_tracks'] == 80
-
-
-class TestMigrationProgressScreenIntegration:
-    """Test integrated screen functionality."""
-    
-    def test_full_progress_flow(self, screen):
-        """Test complete progress update flow."""
-        screen.build()
-        screen.total_tracks = 100
-        screen.last_update_time = 0
-        
-        # Simulate progress updates
-        screen.on_progress_update("Playlist 1", 10, 100, "Track 10")
-        assert screen.current_track_index == 10
-        
-        screen.last_update_time = 0
-        screen.on_progress_update("Playlist 1", 50, 100, "Track 50")
-        assert screen.current_track_index == 50
-        
-        screen.last_update_time = 0
-        screen.on_progress_update("Playlist 1", 100, 100, "Track 100")
-        assert screen.current_track_index == 100
-    
-    def test_pause_resume_flow(self, screen):
-        """Test pause and resume flow."""
-        screen.build()
-        screen.migration_manager = Mock()
-        
-        # Pause
-        screen.on_pause_click(Mock())
-        assert screen.is_paused is True
-        
-        # Resume
-        screen.on_pause_click(Mock())
-        assert screen.is_paused is False
-    
-    def test_thread_safety(self, screen):
-        """Test that concurrent updates are thread-safe."""
-        screen.build()
-        screen.total_tracks = 100
-        errors = []
-        
-        def update_progress(n):
-            try:
-                for i in range(10):
-                    screen.last_update_time = 0
-                    screen.on_progress_update(f"Playlist {n}", i, 10, f"Track {i}")
-                    time.sleep(0.001)
-            except Exception as e:
-                errors.append(e)
-        
-        # Create multiple threads updating concurrently
-        threads = [threading.Thread(target=update_progress, args=(i,)) for i in range(3)]
-        
-        for t in threads:
-            t.start()
-        
-        for t in threads:
-            t.join()
-        
-        # Should not have any errors
-        assert len(errors) == 0
-
-
-class TestMigrationProgressScreenEdgeCases:
-    """Test edge cases and error handling."""
-    
-    def test_update_ui_without_page(self, screen):
-        """Test that UI update handles missing page gracefully."""
-        screen.build()
-        screen.page = None
-        
-        # Should not raise exception
-        screen._update_ui()
-    
-    def test_progress_update_with_zero_total_tracks(self, screen):
-        """Test progress update when total tracks is zero."""
-        screen.build()
-        screen.total_tracks = 0
-        screen.last_update_time = 0
-        
-        # Should not raise division by zero
-        screen.on_progress_update("Test", 0, 0, "")
-        screen._update_ui()
-    
-    def test_calculate_time_with_zero_total_tracks(self, screen):
-        """Test time calculation with zero total tracks."""
-        screen.start_time = time.time()
-        screen.total_tracks = 0
-        
-        result = screen.calculate_estimated_time()
-        assert result == "Calculating..."
-    
-    def test_sync_animation_without_page(self, screen):
-        """Test sync animation when component has no page."""
-        screen.sync_icon = Mock()
-        screen.sync_icon.page = None
-        screen.sync_icon.rotate = Mock()
-        screen.sync_icon.rotate.angle = 0
-        
-        # Should not raise exception
-        screen._start_sync_animation()
-
-
-class TestMigrationProgressScreenAppStateWiring:
-    """The manager must be published to app_state so main.py's background
-    survival (close-with-job + sleep inhibition) can detect an active job.
-    See CONTEXT_CONTRACT §4.3."""
-
-    def test_start_migration_publishes_manager_to_app_state(self, screen, app_state):
-        import asyncio
-
-        assert app_state.get('migration_manager') is None
-
-        fake_manager = Mock()
-        fake_manager.migrate_playlists.return_value = ['job1']
-
-        with patch(
-            'src.ui.screens.migration_progress_screen.MigrationManager',
-            return_value=fake_manager,
-        ):
-            screen.show_loading = Mock()
-            screen.show_error = Mock()
-            asyncio.run(screen.start_migration())
-
-        # The exact instance the screen created is exposed under the key that
-        # is_migration_active() / SleepGuard read in main.py.
-        assert app_state['migration_manager'] is fake_manager
-        assert screen.migration_manager is fake_manager
-
-
-# ---------------------------------------------------------------------------
-# Multi-playlist completion + waiting-state visibility (CONTEXT_CONTRACT §4.3,
-# "multi-playlist completion"; §1 seamless status). The screen drives the
-# overall bar and the done decision from MigrationManager.get_batch_progress()
-# over this run's job rows, never from one playlist's track index.
-# ---------------------------------------------------------------------------
-
-def _job(name, status, processed, total, matched, failed, ids=None, error=None):
-    return {
-        'job_id': f'job-{name}',
-        'playlist_name': name,
-        'status': status,
-        'processed_tracks': processed,
-        'total_tracks': total,
-        'matched_tracks': matched,
-        'failed_tracks': failed,
-        'youtube_playlist_ids': list(ids or []),
-        'error_message': error,
-    }
-
-
-def _batch(jobs, throttle=None):
-    completed = sum(1 for j in jobs if j['status'] == 'completed')
-    failed = sum(1 for j in jobs if j['status'] == 'failed')
-    paused = sum(1 for j in jobs if j['status'] == 'paused_auth')
-    return {
-        'total_jobs': len(jobs),
-        'completed_jobs': completed,
-        'failed_jobs': failed,
-        'in_progress_jobs': sum(1 for j in jobs if j['status'] == 'in_progress'),
-        'queued_jobs': sum(1 for j in jobs if j['status'] == 'queued'),
-        'paused_auth_jobs': paused,
-        'processed_tracks': sum(
-            j['total_tracks'] if j['status'] == 'completed' else j['processed_tracks']
-            for j in jobs
-        ),
-        'total_tracks': sum(j['total_tracks'] for j in jobs),
-        'matched_tracks': sum(j['matched_tracks'] for j in jobs),
-        'failed_tracks': sum(j['failed_tracks'] for j in jobs),
-        'playlists_created': sum(len(j['youtube_playlist_ids']) for j in jobs),
-        'all_done': bool(jobs) and completed + failed == len(jobs),
-        'auth_required': paused > 0,
-        'throttle': throttle or {'throttled': False, 'reason': None, 'until': None, 'message': ''},
-        'jobs': jobs,
-    }
-
-
-def _status(auth_required=False, throttle=None):
-    return {
-        'total_jobs': 2, 'completed_jobs': 0, 'failed_jobs': 0, 'queued_jobs': 0,
-        'in_progress_jobs': 1, 'current_job': None, 'queue_size': 0,
-        'is_paused': False, 'error_count': 0, 'is_running': True,
-        'throttle': throttle or {'throttled': False, 'reason': None, 'until': None, 'message': ''},
-        'paused_auth_jobs': 1 if auth_required else 0,
-        'auth_required': auth_required,
-    }
-
-
 @pytest.fixture
-def polling_screen(screen):
-    """A built screen wired to a mocked MigrationManager with two jobs."""
+def live(screen):
+    """A built screen wired to a mocked engine with two jobs; timers never fire."""
     screen.build()
     screen.page.update = Mock()
     screen.migration_manager = Mock()
+    screen.migration_manager.get_migration_status.return_value = _status()
     screen.job_ids = ['job-Rock Classics', 'job-Pop Hits']
     screen.start_time = time.time() - 60
     screen.total_playlists = 2
-    # Never let the real timers fire in tests
     screen._schedule_poll = Mock()
     return screen
 
 
-class TestMultiPlaylistCompletion:
+def refresh(s, jobs, status=None, throttle=None):
+    s.migration_manager.get_batch_progress.return_value = _batch(jobs, throttle=throttle)
+    if status is not None:
+        s.migration_manager.get_migration_status.return_value = status
+    return s.refresh_from_manager()
 
-    def test_mid_run_two_playlists_is_not_complete_and_bar_is_overall(self, polling_screen):
-        s = polling_screen
-        jobs = [
-            _job('Rock Classics', 'completed', 50, 50, 48, 2, ids=['yt1']),
-            _job('Pop Hits', 'in_progress', 10, 30, 9, 1, ids=['yt2']),
-        ]
-        s.migration_manager.get_batch_progress.return_value = _batch(jobs)
-        s.migration_manager.get_migration_status.return_value = _status()
 
-        done = s.refresh_from_manager()
+# ----------------------------------------------------------------------------
+# initialisation and build (replaces the old "UI references / sync icon" tests)
+# ----------------------------------------------------------------------------
 
-        assert done is False
-        assert s.total_tracks == 80
-        assert s.processed_tracks == 60
-        assert s.matched_count == 57
-        assert s.failed_count == 3
-        # 60/80 = 75% overall, not 10/30 of the current playlist
-        assert s.progress_bar.value == 0.75
-        assert "75%" in s.progress_bar.text_label.value
-        # Current playlist is the running one (index 1 -> "2 of 2")
-        assert "Playlist 2 of 2: Pop Hits" in s.playlist_text.value
-        assert "across 2 playlists" in s.overall_text.value
-        assert s.wait_banner_holder.visible is False
-        s.migration_manager.get_batch_progress.assert_called_once_with(s.job_ids)
+class TestBuild:
 
-    def test_two_playlists_all_done_navigates_to_results_with_aggregates(self, polling_screen):
-        s = polling_screen
-        jobs = [
-            _job('Rock Classics', 'completed', 50, 50, 48, 2, ids=['yt1']),
-            _job('Pop Hits', 'completed', 30, 30, 30, 0, ids=['yt2a', 'yt2b']),
-        ]
-        s.migration_manager.get_batch_progress.return_value = _batch(jobs)
-        s.migration_manager.get_migration_status.return_value = _status()
+    def test_init_sets_default_state(self, screen, mock_page, app_state):
+        assert screen.page is mock_page and screen.app_state is app_state
+        assert screen.migration_manager is None
+        assert (screen.total_playlists, screen.total_tracks) == (0, 0)
+        assert (screen.matched_count, screen.failed_count) == (0, 0)
+        assert screen.start_time is None
+        assert screen.is_paused is False and screen.is_cancelled is False and screen.is_complete is False
+        assert screen.mode == MODE_STARTING
 
-        assert s.refresh_from_manager() is True
-        assert s.progress_bar.value == 1.0
+    def test_is_a_full_screen_redesign_screen(self, screen):
+        assert screen.FULL_SCREEN is True
+        tree = screen.build()
+        assert isinstance(tree, ft.Column)
+        for part in ('header', 'body', 'footer'):
+            assert find(tree, part) is not None
+        assert find(tree, 'stepper') is not None
 
-        with patch.object(s, 'navigate_to') as nav:
-            s.on_migration_complete(batch=s.last_batch)
+    def test_title(self, screen):
+        screen.build()
+        assert screen.title_text.value == "Moving your music"
 
-            from src.ui.screens.results_screen import ResultsScreen
-            nav.assert_called_once()
-            assert nav.call_args[0][0] == ResultsScreen
+    def test_resumed_title_and_eta_line(self, mock_page, app_state):
+        app_state['resume_job_ids'] = ['j1', 'j2']
+        s = MigrationProgressScreen(mock_page, app_state)
+        s.build()
+        assert s.title_text.value == "Welcome back — picking up where you left off"
 
-        r = s.app_state['migration_results']
-        assert r['total_playlists'] == 2
-        assert r['total_tracks'] == 80
-        assert r['matched_count'] == 78
-        assert r['failed_count'] == 2
-        assert r['playlists_created'] == 3   # one playlist was sharded
-        assert r['failed_playlists'] == 0
-        assert r['duration'] > 0
+    def test_starting_state_before_any_poll(self, screen):
+        """'starting': totals come from the selection, ETA is not guessed yet."""
+        screen.build()
+        assert screen.bar_label.value == "0 of 80 songs · 0%"
+        assert screen.progress_bar.value == 0.0
+        assert screen.time_text.value == "Working out how long this will take…"
+        assert screen.matched_text.value == "Matched 0"
+        assert screen.failed_text.value == "Couldn't find 0"
 
-        per = s.app_state['playlist_results']
-        assert [p['name'] for p in per] == ['Rock Classics', 'Pop Hits']
-        assert per[0]['matched_tracks'] == 48 and per[0]['failed_count'] == 2
-        assert per[0]['youtube_playlist_url'].endswith('list=yt1')
-        assert per[1]['shard_count'] == 2
+    def test_build_starts_migration_via_run_task(self, screen):
+        screen.build()
+        screen.page.run_task.assert_called_once_with(screen.start_migration)
 
-    def test_poll_cycle_finishes_once_all_jobs_terminal(self, polling_screen):
-        """Simulate the poll: progress, progress, then all done -> _finish."""
-        s = polling_screen
-        running = _batch([
-            _job('Rock Classics', 'in_progress', 20, 50, 19, 1),
-            _job('Pop Hits', 'queued', 0, 30, 0, 0),
-        ])
-        done = _batch([
-            _job('Rock Classics', 'completed', 50, 50, 48, 2, ids=['a']),
-            _job('Pop Hits', 'failed', 12, 30, 11, 1, ids=['b'], error='boom'),
-        ])
-        s.migration_manager.get_batch_progress.side_effect = [running, running, done]
-        s.migration_manager.get_migration_status.return_value = _status()
+    def test_settings_gear_is_disabled_with_tooltip_while_running(self, screen):
+        tree = screen.build()
+        gear = find(tree, 'settings')
+        assert gear.disabled is True
+        assert gear.tooltip == "Finish or stop the migration first"
+        assert gear.on_click is None
 
-        with patch.object(s, '_finish') as finish:
-            s._poll_status()
-            s._poll_status()
-            assert finish.call_count == 0
-            assert s._schedule_poll.call_count == 2
-            s._poll_status()
-            finish.assert_called_once()
-            # A failed playlist still counts as terminal: the batch is done
-            assert finish.call_args[0][0]['all_done'] is True
+    def test_background_note_is_always_in_the_footer(self, screen):
+        tree = screen.build()
+        note = texts(find(tree, 'footer'))
+        assert "You can close this window — the migration keeps running in the background" in note
+        assert "we'll notify you when it's done." in note
 
-    def test_finish_schedules_completion_and_stops_polling(self, polling_screen):
-        s = polling_screen
-        with patch('src.ui.screens.migration_progress_screen.threading.Timer') as timer_cls:
-            s._finish({'all_done': True, 'jobs': []})
-            timer_cls.assert_called_once()
-            assert timer_cls.call_args[0][1] == s.on_migration_complete
-            timer_cls.return_value.start.assert_called_once()
-        assert s.is_complete is True
-        # Second call is a no-op
-        with patch('src.ui.screens.migration_progress_screen.threading.Timer') as timer_cls:
-            s._finish({'all_done': True, 'jobs': []})
-            timer_cls.assert_not_called()
+    def test_footer_offers_stop_and_pause_while_running(self, screen):
+        screen.build()
+        assert find(screen.actions_row, 'stop') is not None
+        assert find(screen.actions_row, 'pause') is not None
+        assert find(screen.actions_row, 'resume') is None
 
-    def test_single_playlist_still_completes(self, polling_screen):
-        s = polling_screen
-        s.job_ids = ['job-Only']
-        s.total_playlists = 1
-        jobs = [_job('Only', 'completed', 14, 14, 14, 0, ids=['yt'])]
-        s.migration_manager.get_batch_progress.return_value = _batch(jobs)
-        s.migration_manager.get_migration_status.return_value = _status()
+    def test_no_literal_colours_are_used(self, screen):
+        """Every colour on the screen is a token hex or a theme role name, never a literal."""
+        tree = screen.build()
+        allowed = set(theme.TOKENS['color']['light'].values()) | set(theme.TOKENS['color']['dark'].values())
+        for c in walk(tree):
+            for attr in ('bgcolor', 'color', 'icon_color'):
+                v = getattr(c, attr, None)
+                if isinstance(v, str) and v.startswith('#'):
+                    assert v in allowed, f"{type(c).__name__}.{attr}={v} is not a token"
 
-        assert s.refresh_from_manager() is True
-        assert s.progress_bar.value == 1.0
-        assert s.playlist_text.value == "Only"          # no "1 of 1" prefix
-        assert s.track_text.value == "Track 14 of 14"
 
-        with patch.object(s, 'navigate_to') as nav:
-            s.on_migration_complete(batch=s.last_batch)
-            nav.assert_called_once()
-        assert s.app_state['migration_results']['total_tracks'] == 14
-        assert s.app_state['migration_results']['matched_count'] == 14
+# ----------------------------------------------------------------------------
+# per-track progress callback ("Right now")
+# ----------------------------------------------------------------------------
 
-    def test_per_track_callback_never_completes_the_batch(self, polling_screen):
-        """The per-playlist index reaching the global total must not finish."""
-        s = polling_screen
-        s.total_tracks = 80
-        s.last_update_time = 0
-        with patch.object(s, 'on_migration_complete') as complete, \
-             patch.object(s, '_finish') as finish:
-            s.on_progress_update("Rock Classics", 80, 80, "Last song")
-            time.sleep(0.05)
+class TestProgressCallback:
+
+    def test_callback_updates_state(self, screen):
+        screen.build()
+        screen.on_progress_update("Rock Classics", 5, 50, "Song 5", matched=4, failed=1)
+        assert screen.current_playlist_name == "Rock Classics"
+        assert (screen.current_track_index, screen.current_playlist_total) == (5, 50)
+        assert screen.current_track_name == "Song 5"
+        # Before the first poll the per-playlist numbers are all we have
+        assert (screen.matched_count, screen.failed_count) == (4, 1)
+
+    def test_right_now_line_shows_playlist_and_italic_track(self, screen):
+        screen.build()
+        screen.last_update_time = 0
+        screen.on_progress_update("Rock Classics", 5, 50, "Jolene")
+        assert screen.now_block.visible is True
+        assert screen.now_line.value == "Rock Classics"
+        assert [s.text for s in screen.now_line.spans] == [": ", "Jolene"]
+        assert screen.now_line.spans[1].style.italic is True
+
+    def test_callback_updates_are_throttled_to_one_per_second(self, screen):
+        screen.build()
+        screen._update_ui = Mock()
+        screen.last_update_time = 0
+        screen.on_progress_update("A", 1, 10, "t1")
+        screen.on_progress_update("A", 2, 10, "t2")
+        assert screen._update_ui.call_count == 1
+
+    def test_callback_never_completes_the_batch(self, live):
+        live.total_tracks = 80
+        live.last_update_time = 0
+        with patch.object(live, 'on_migration_complete') as complete, patch.object(live, '_finish') as finish:
+            live.on_progress_update("Rock Classics", 80, 80, "Last song")
             complete.assert_not_called()
             finish.assert_not_called()
-        assert s.track_text.value == "Track 80 of 80"
 
-    def test_on_migration_complete_without_batch_uses_screen_counters(self, screen):
-        screen.total_playlists = 1
-        screen.total_tracks = 12
-        screen.matched_count = 12
-        screen.failed_count = 0
-        screen.start_time = time.time()
-        with patch.object(screen, 'navigate_to'):
-            screen.on_migration_complete()
-        assert screen.app_state['migration_results']['matched_count'] == 12
-        assert screen.app_state['playlist_results'] == []
+    def test_batch_owns_counters_once_it_has_arrived(self, live):
+        refresh(live, RUNNING)
+        live.on_progress_update("Pop Hits", 3, 30, "x", matched=99, failed=99)
+        assert (live.matched_count, live.failed_count) == (57, 3)
 
-    def test_cancelled_screen_ignores_completion(self, polling_screen):
-        s = polling_screen
-        s.is_cancelled = True
-        with patch.object(s, 'navigate_to') as nav:
-            s.on_migration_complete(batch=_batch([_job('A', 'completed', 1, 1, 1, 0)]))
-            nav.assert_not_called()
+    def test_zero_total_tracks_does_not_divide_by_zero(self, screen):
+        screen.build()
+        screen.last_update_time = 0
+        screen.on_progress_update("Empty", 0, 0, "")
+        assert screen.progress_bar.value == 0.0
 
-    def test_start_migration_begins_polling_and_handles_empty_queue(self, screen, app_state):
-        import asyncio
-        fake_manager = Mock()
-        fake_manager.migrate_playlists.return_value = ['j1', 'j2']
-        with patch('src.ui.screens.migration_progress_screen.MigrationManager',
-                   return_value=fake_manager):
-            screen.show_loading = Mock()
-            screen.show_error = Mock()
-            screen._schedule_poll = Mock()
-            asyncio.run(screen.start_migration())
-        assert screen.job_ids == ['j1', 'j2']
-        assert app_state['migration_job_ids'] == ['j1', 'j2']
-        screen._schedule_poll.assert_called_once()
-        screen.show_error.assert_not_called()
-
-        # Nothing queued (all playlists empty): tell the user, don't poll
-        screen2 = MigrationProgressScreen(screen.page, dict(app_state))
-        fake_manager.migrate_playlists.return_value = []
-        with patch('src.ui.screens.migration_progress_screen.MigrationManager',
-                   return_value=fake_manager):
-            screen2.show_loading = Mock()
-            screen2.show_error = Mock()
-            screen2._schedule_poll = Mock()
-            asyncio.run(screen2.start_migration())
-        screen2.show_error.assert_called_once()
-        screen2._schedule_poll.assert_not_called()
+    def test_update_ui_without_a_page_is_a_noop(self, screen):
+        screen.page = None
+        screen._update_ui()   # must not raise
 
 
-class TestWaitingStateBanners:
+# ----------------------------------------------------------------------------
+# counters, bar, list
+# ----------------------------------------------------------------------------
 
-    def test_paused_auth_shows_reconnect_banner_and_is_not_complete(self, polling_screen):
-        s = polling_screen
-        jobs = [
-            _job('Rock Classics', 'completed', 50, 50, 48, 2, ids=['yt1']),
-            _job('Pop Hits', 'paused_auth', 10, 30, 9, 1, ids=['yt2'],
-                 error='YouTube Music sign-in expired - reconnect to resume'),
-        ]
-        s.migration_manager.get_batch_progress.return_value = _batch(jobs)
-        s.migration_manager.get_migration_status.return_value = _status(auth_required=True)
+class TestLiveCounters:
 
-        done = s.refresh_from_manager()
+    def test_matched_counter_renders_the_live_engine_count(self, live):
+        """Regression for the audit: 'Matched: 0' throughout. The batch carries
+        live matched/failed counts and the screen must show them."""
+        refresh(live, RUNNING)
+        assert live.matched_text.value == "Matched 57"
+        assert live.failed_text.value == "Couldn't find 3"
 
+    def test_counters_use_thousands_separators(self, live):
+        big = [_job('Big', 'in_progress', 2000, 6000, 1960, 40)]
+        refresh(live, big)
+        assert live.matched_text.value == "Matched 1,960"
+
+    def test_couldnt_find_is_muted_not_red(self, live):
+        live.build()
+        err = {theme.TOKENS['color'][m][k] for m in ('light', 'dark') for k in ('error', 'errorContainer')}
+        assert live.failed_text.color not in err and live.failed_text.color != ft.Colors.ERROR
+        assert live.failed_text.color == ft.Colors.ON_SURFACE_VARIANT
+
+    def test_overall_bar_is_across_all_playlists(self, live):
+        done = refresh(live, RUNNING)
         assert done is False
-        assert s.is_complete is False
-        assert s.wait_banner_holder.visible is True
-        banner = s.wait_banner_holder.content
-        from src.ui.components import StatusBanner
-        assert isinstance(banner, StatusBanner)
-        assert "sign-in expired" in banner.message
-        assert "reconnect" in banner.message.lower()
-        assert banner.banner_type == "error"
-        # Non-technical: no jargon in what the user sees
-        for word in ("401", "403", "token", "cookie", "SAPISID", "header", "json"):
-            assert word.lower() not in banner.message.lower()
-        assert "reconnect" in s.time_text.value.lower()
-        # The paused playlist is the "current" one
-        assert "Pop Hits" in s.playlist_text.value
+        assert (live.total_tracks, live.processed_tracks) == (80, 60)
+        assert live.progress_bar.value == 0.75
+        assert live.bar_label.value == "60 of 80 songs · 75%"
+        assert live.jobs_label.value == "1 of 2 playlists finished"
+        assert "Pop Hits" in live.now_line.value or live.current_playlist_name == "Pop Hits"
+        assert live.now_index.value == "Playlist 2 of 2"
+        live.migration_manager.get_batch_progress.assert_called_once_with(live.job_ids)
 
-    def test_throttled_shows_waiting_until_banner_and_is_not_complete(self, polling_screen):
-        s = polling_screen
-        from datetime import datetime
-        until = time.time() + 15 * 60
-        expected_hhmm = datetime.fromtimestamp(until).strftime('%H:%M')
-        throttle = {'throttled': True, 'reason': 'rate', 'until': until,
-                    'message': 'Rate limited by YouTube Music'}
-        jobs = [
-            _job('Rock Classics', 'in_progress', 20, 50, 19, 1),
-            _job('Pop Hits', 'queued', 0, 30, 0, 0),
-        ]
-        s.migration_manager.get_batch_progress.return_value = _batch(jobs, throttle=throttle)
-        s.migration_manager.get_migration_status.return_value = _status(throttle=throttle)
+    def test_playlist_list_rows_show_status_name_and_counts(self, live):
+        refresh(live, RUNNING)
+        rows = sorted((c for c in walk(live.list_rows) if str(getattr(c, 'data', '')).startswith('job:')),
+                      key=lambda c: c.data)
+        assert len(rows) == 2
+        assert "Done" in texts(rows[0]) and "Rock Classics" in texts(rows[0]) and "48/50" in texts(rows[0])
+        assert "Moving" in texts(rows[1]) and "9/30" in texts(rows[1])
 
-        assert s.refresh_from_manager() is False
-        assert s.wait_banner_holder.visible is True
-        banner = s.wait_banner_holder.content
-        assert banner.message.startswith("Waiting")
-        assert f"throttled until {expected_hhmm}" in banner.message
-        assert banner.banner_type == "warning"
+    def test_waiting_job_has_a_waiting_chip(self, live):
+        refresh(live, [_job('A', 'in_progress', 1, 10, 1, 0), _job('B', 'queued', 0, 10, 0, 0)])
+        assert find(live.list_rows, 'chip:waiting') is not None
 
-    def test_throttled_without_until_falls_back_to_message(self, screen):
-        text = screen._throttle_message({'throttled': True, 'until': None,
-                                         'message': 'slowing down for a moment'})
-        assert text == "Waiting — slowing down for a moment"
-        text = screen._throttle_message({'throttled': True, 'until': None, 'message': ''})
-        assert text.startswith("Waiting")
+    def test_paused_auth_job_shows_needs_reconnect(self, live):
+        refresh(live, [_job('A', 'paused_auth', 1, 10, 1, 0)], _status(auth_required=True))
+        assert "Needs reconnect" in texts(live.list_rows)
 
-    def test_auth_banner_takes_precedence_over_throttle(self, polling_screen):
-        s = polling_screen
-        throttle = {'throttled': True, 'reason': 'rate', 'until': time.time() + 60, 'message': 'x'}
-        jobs = [_job('A', 'paused_auth', 1, 10, 1, 0)]
-        s.migration_manager.get_batch_progress.return_value = _batch(jobs, throttle=throttle)
-        s.migration_manager.get_migration_status.return_value = _status(auth_required=True, throttle=throttle)
-        s.refresh_from_manager()
-        assert s.wait_banner_kind == 'auth'
+    def test_failed_job_shows_stopped_chip_and_plain_note(self, live):
+        refresh(live, [_job('A', 'completed', 5, 5, 5, 0), _job('B', 'failed', 3, 9, 3, 0, error='HTTP 500 boom')])
+        text = texts(live.list_rows)
+        assert "Stopped" in text
+        assert "Stopped early — YouTube Music wouldn't finish this playlist. You can retry it from the results page." in text
+        assert "HTTP 500" not in text and "boom" not in text   # raw detail stays in app.log
 
-    def test_banner_clears_on_refresh_when_state_recovers(self, polling_screen):
-        s = polling_screen
-        jobs = [_job('A', 'paused_auth', 1, 10, 1, 0)]
-        s.migration_manager.get_batch_progress.return_value = _batch(jobs)
-        s.migration_manager.get_migration_status.return_value = _status(auth_required=True)
-        s.refresh_from_manager()
-        assert s.wait_banner_holder.visible is True
+    def test_split_playlist_note(self, live):
+        refresh(live, [_job('Lo-fi', 'in_progress', 6000, 10000, 5900, 100, ids=['a', 'b'])])
+        assert "split into 2" in texts(live.list_rows)
 
-        # Reconnected: job back in progress on the next poll
-        jobs = [_job('A', 'in_progress', 4, 10, 4, 0)]
-        s.migration_manager.get_batch_progress.return_value = _batch(jobs)
+    def test_list_open_for_ten_or_fewer_playlists(self, live):
+        refresh(live, RUNNING)
+        assert live.list_rows.visible is True
+        assert live.list_chevron.name == ft.Icons.EXPAND_LESS_ROUNDED
+
+    def test_list_collapsed_above_ten_playlists_and_toggles(self, live):
+        jobs = [_job(f'P{i}', 'queued', 0, 10, 0, 0) for i in range(11)]
+        refresh(live, jobs)
+        assert live.list_rows.visible is False
+        assert live.list_chevron.name == ft.Icons.EXPAND_MORE_ROUNDED
+        assert live.list_header_count.value == "0 of 11 finished"
+        live._toggle_list()
+        assert live.list_rows.visible is True and len(live.list_rows.controls) == 11
+        live._toggle_list()
+        assert live.list_rows.visible is False
+
+    def test_single_playlist_hides_the_playlist_index(self, live):
+        live.job_ids = ['job-Only']
+        refresh(live, [_job('Only', 'in_progress', 5, 14, 5, 0)])
+        assert live.now_index.visible is False
+
+
+# ----------------------------------------------------------------------------
+# ETA (UX_FLOW §4.1)
+# ----------------------------------------------------------------------------
+
+class TestEta:
+
+    @pytest.mark.parametrize("seconds,expected", [
+        (20, "About 1 minute left"),
+        (600, "About 10 minutes left"),
+        (3 * 3600, "About 3 hours left"),
+        (12 * 3600, "About 12 hours left"),
+        (13 * 3600, "About 13 hours — this will keep running overnight and resume if interrupted."),
+        (48 * 3600, "About 48 hours — this will keep running overnight and resume if interrupted."),
+        (3 * 86400, "About 3 days. It's safe to leave this running or restart your computer — it resumes by itself."),
+    ])
+    def test_format_thresholds(self, seconds, expected):
+        assert MigrationProgressScreen.format_eta(seconds) == expected
+
+    def test_before_fifty_songs_it_is_still_working_it_out(self, live):
+        live._baseline_processed = 0
+        live.processed_tracks = 49
+        live.total_tracks = 1000
+        live._active_seconds = 100
+        assert live.calculate_estimated_time() == "Working out how long this will take…"
+
+    def test_at_fifty_songs_it_uses_the_measured_rate(self, live):
+        live._baseline_processed = 0
+        live.processed_tracks = 50
+        live.total_tracks = 1050
+        live._active_seconds = 100           # 0.5 songs/s -> 1000 left = 2000 s
+        assert live.calculate_estimated_time() == "About 33 minutes left"
+
+    def test_rate_ignores_songs_moved_in_earlier_sessions(self, live):
+        live._baseline_processed = 1000      # resumed with 1000 already done
+        live.processed_tracks = 1020
+        live.total_tracks = 2000
+        live._active_seconds = 100
+        assert live.calculate_estimated_time() == "Working out how long this will take…"
+
+    def test_no_measured_time_no_estimate(self, live):
+        live._baseline_processed = 0
+        live.processed_tracks = 500
+        live.total_tracks = 1000
+        live._active_seconds = 0
+        assert live.calculate_estimated_time() == "Working out how long this will take…"
+
+    def test_only_time_spent_moving_counts_towards_the_rate(self, live):
+        t = 1000.0
+        with patch('src.ui.screens.migration_progress_screen.time.time', side_effect=[t, t + 1, t + 2, t + 3]):
+            live.mode = MODE_RUNNING
+            live._track_rate(_batch(RUNNING))                  # first tick, nothing to add
+            live._track_rate(_batch(RUNNING))                  # +1 s moving
+            live.mode = MODE_PAUSED
+            live._track_rate(_batch(RUNNING))                  # paused: not counted
+            live.mode = MODE_RUNNING
+            live._track_rate(_batch(RUNNING, throttle={'throttled': True, 'reason': 'rate',
+                                                       'until': None, 'message': ''}))  # throttled: not counted
+        assert live._active_seconds == 1.0
+
+    def test_eta_line_while_paused_auth_throttled_and_complete(self, live):
+        refresh(live, [_job('A', 'paused_auth', 1, 10, 1, 0)], _status(auth_required=True))
+        assert live.time_text.value == "Waiting for you to reconnect"
+
+        until = time.time() + 900
+        thr = {'throttled': True, 'reason': 'rate', 'until': until, 'message': ''}
+        refresh(live, [_job('A', 'in_progress', 1, 10, 1, 0)], _status(throttle=thr), throttle=thr)
+        assert live.time_text.value == f"Resuming at {hhmm(until)}"
+
+        refresh(live, [_job('A', 'queued', 1, 10, 1, 0)], _status(is_paused=True))
+        assert live.time_text.value == "Paused"
+
+        refresh(live, [_job('A', 'completed', 10, 10, 10, 0)], _status())
+        assert live.time_text.value == "All done — opening your results…"
+
+    def test_resumed_eta_line_mentions_songs_already_moved(self, mock_page, app_state):
+        app_state['resume_job_ids'] = ['job-A']
+        s = MigrationProgressScreen(mock_page, app_state)
+        s.build()
+        s.migration_manager = Mock()
         s.migration_manager.get_migration_status.return_value = _status()
-        s.refresh_from_manager()
-        assert s.wait_banner_holder.visible is False
-        assert s.wait_banner_holder.content is None
-        assert s.time_text.value.startswith("Estimated time")
+        s.job_ids = ['job-A']
+        s._schedule_poll = Mock()
+        refresh(s, [_job('A', 'in_progress', 1467, 3000, 1440, 27)])
+        assert s.time_text.value.startswith("Resumed — 1,467 songs were already moved · ")
 
-    def test_banner_is_rebuilt_only_on_change(self, polling_screen):
-        s = polling_screen
+
+# ----------------------------------------------------------------------------
+# wait banners: copy, kinds, priority
+# ----------------------------------------------------------------------------
+
+class TestBanners:
+
+    def test_youtube_auth_banner_and_reconnect_button(self, live):
+        done = refresh(live, [_job('A', 'completed', 5, 5, 5, 0), _job('B', 'paused_auth', 1, 10, 1, 0)],
+                       _status(auth_required=True))
+        assert done is False and live.is_complete is False
+        assert live.banner_holder.visible is True
+        assert banner_kinds(live) == ['banner:error']
+        text = texts(live.banner_holder)
+        assert "YouTube Music signed you out — click Reconnect to continue. Nothing is lost." in text
+        assert live.reconnect_button.text == "Reconnect YouTube Music"
+        for word in ("401", "403", "token", "cookie", "SAPISID", "header", "json"):
+            assert word.lower() not in text.lower()
+        assert "Pop Hits" not in live.now_line.value   # current playlist is B, not A
+        assert live.now_line.value == "B"
+
+    def test_spotify_auth_banner(self, live):
+        batch = _batch([_job('A', 'paused_auth', 1, 10, 1, 0)])
+        batch['auth_service'] = 'spotify'
+        live.migration_manager.get_batch_progress.return_value = batch
+        live.refresh_from_manager()
+        assert "Spotify signed you out — click Reconnect to continue. Nothing is lost." in texts(live.banner_holder)
+        assert live.reconnect_button.text == "Reconnect Spotify"
+
+    def test_rate_throttle_banner_has_the_time(self, live):
+        until = time.time() + 900
+        thr = {'throttled': True, 'reason': 'rate', 'until': until, 'message': ''}
+        done = refresh(live, [_job('A', 'in_progress', 20, 50, 19, 1), _job('B', 'queued', 0, 30, 0, 0)],
+                       _status(throttle=thr), throttle=thr)
+        assert done is False
+        assert banner_kinds(live) == ['banner:warning']
+        assert (f"Taking a short break until {hhmm(until)} — YouTube Music asked us to slow down. "
+                "This is normal.") in texts(live.banner_holder)
+        bold = [s for c in walk(live.banner_holder) if isinstance(c, ft.Text) for s in c.spans
+                if s.text == hhmm(until)]
+        assert bold and bold[0].style.weight == ft.FontWeight.W_700
+
+    def test_quota_throttle_banner(self, live):
+        until = time.time() + 3600
+        thr = {'throttled': True, 'reason': 'quota', 'until': until, 'message': ''}
+        refresh(live, RUNNING, _status(throttle=thr), throttle=thr)
+        assert (f"Daily limit reached — continuing at {hhmm(until)}. You don't need to do anything."
+                in texts(live.banner_holder))
+
+    def test_throttle_text_without_a_time(self):
+        assert MigrationProgressScreen._throttle_message({'throttled': True, 'reason': 'rate', 'until': None}
+                                                         ).startswith("Taking a short break")
+        assert MigrationProgressScreen._throttle_message({'throttled': True, 'reason': 'quota', 'until': None}
+                                                         ).startswith("Daily limit reached")
+
+    def test_paused_info_banner_has_no_button_of_its_own(self, live):
+        refresh(live, [_job('A', 'queued', 5, 10, 5, 0)], _status(is_paused=True))
+        assert live.mode == MODE_PAUSED
+        assert banner_kinds(live) == ['banner:info']
+        assert "Paused. Click Resume when you're ready." in texts(live.banner_holder)
+
+    def test_auth_beats_throttle_beats_paused(self, live):
+        thr = {'throttled': True, 'reason': 'rate', 'until': time.time() + 60, 'message': ''}
+        refresh(live, [_job('A', 'paused_auth', 1, 10, 1, 0)], _status(auth_required=True, throttle=thr,
+                                                                        is_paused=True), throttle=thr)
+        assert live.wait_banner_kind == BANNER_AUTH
+
+        refresh(live, [_job('A', 'queued', 1, 10, 1, 0)], _status(throttle=thr, is_paused=True), throttle=thr)
+        assert live.wait_banner_kind == BANNER_THROTTLE
+
+        refresh(live, [_job('A', 'queued', 1, 10, 1, 0)], _status(is_paused=True))
+        assert live.wait_banner_kind == BANNER_PAUSED
+
+    def test_only_one_banner_at_a_time(self, live):
+        thr = {'throttled': True, 'reason': 'rate', 'until': time.time() + 60, 'message': ''}
+        refresh(live, [_job('A', 'paused_auth', 1, 10, 1, 0)], _status(auth_required=True, throttle=thr),
+                throttle=thr)
+        assert len(banner_kinds(live)) == 1
+
+    def test_banner_clears_and_reconnected_message_shows_for_five_seconds(self, live):
+        refresh(live, [_job('A', 'paused_auth', 1, 10, 1, 0)], _status(auth_required=True))
+        assert live.wait_banner_kind == BANNER_AUTH
+
+        refresh(live, [_job('A', 'in_progress', 4, 10, 4, 0)], _status())
+        assert live.wait_banner_kind == BANNER_RECONNECTED
+        assert banner_kinds(live) == ['banner:success']
+        assert "Reconnected automatically." in texts(live.banner_holder)
+
+        live._reconnected_until = time.time() - 1          # 5 s have passed
+        refresh(live, [_job('A', 'in_progress', 5, 10, 5, 0)], _status())
+        assert live.wait_banner_kind is None
+        assert live.banner_holder.visible is False
+
+    def test_no_banner_while_simply_running(self, live):
+        refresh(live, RUNNING)
+        assert live.banner_holder.visible is False and live.wait_banner_kind is None
+
+    def test_banner_is_rebuilt_only_on_change(self, live):
         jobs = [_job('A', 'paused_auth', 1, 10, 1, 0)]
-        s.migration_manager.get_batch_progress.return_value = _batch(jobs)
-        s.migration_manager.get_migration_status.return_value = _status(auth_required=True)
-        s.refresh_from_manager()
-        first = s.wait_banner_holder.content
-        s.refresh_from_manager()
-        assert s.wait_banner_holder.content is first
+        refresh(live, jobs, _status(auth_required=True))
+        first = live.banner_holder.controls[0]
+        live.refresh_from_manager()
+        assert live.banner_holder.controls[0] is first
 
     def test_refresh_without_manager_or_jobs_is_a_noop(self, screen):
         assert screen.refresh_from_manager() is False
         screen.migration_manager = Mock()
         assert screen.refresh_from_manager() is False
         screen.migration_manager.get_batch_progress.assert_not_called()
+
+    def test_start_failure_is_an_error_banner_with_a_way_back(self, screen):
+        screen.build()
+        screen._fail_start("No playlists selected")
+        assert "No playlists selected" in texts(screen.banner_holder)
+        assert "Choose playlists" in texts(screen.banner_holder)
+
+
+# ----------------------------------------------------------------------------
+# reconnect
+# ----------------------------------------------------------------------------
+
+class TestReconnect:
+
+    def _auth(self, live):
+        refresh(live, [_job('A', 'paused_auth', 1, 10, 1, 0)], _status(auth_required=True))
+
+    def test_without_a_hub_it_says_to_restart(self, live):
+        self._auth(live)
+        live._on_reconnect_click()
+        assert "restart the app" in live.reconnect_status.value.lower()
+
+    def test_success_swaps_the_client(self, live):
+        self._auth(live)
+        res = Mock(ok=True, client='new-client')
+        live._on_reconnect_result(res)
+        assert live.app_state['youtube_client'] == 'new-client'
+        assert live.reconnect_status.value == "Reconnected."
+
+    @pytest.mark.parametrize("code", ["no_extension", "signed_out", "network", "rate_limited"])
+    def test_failures_are_explained_in_plain_language(self, live, code):
+        self._auth(live)
+        live._on_reconnect_result(Mock(ok=False, code=code))
+        assert live.reconnect_status.value == MigrationProgressScreen.RECONNECT_MESSAGES[code]
+        assert live.reconnect_button.disabled is False
+
+    def test_click_runs_capture_off_the_ui_thread_and_disables_the_button(self, live):
+        self._auth(live)
+        hub = Mock()
+        hub.request_capture.return_value = Mock(ok=True, client='c')
+        live.app_state['capture_hub'] = hub
+        with patch('src.ui.screens.migration_progress_screen.threading.Thread') as thread:
+            live._on_reconnect_click()
+            thread.return_value.start.assert_called_once()
+        assert live.reconnect_button.disabled is True
+        assert live.reconnect_status.value == "Reconnecting..."
+        thread.call_args.kwargs['target']()     # run the worker body inline
+        hub.request_capture.assert_called_once_with("reauth")
+        assert live.app_state['youtube_client'] == 'c'
+
+
+# ----------------------------------------------------------------------------
+# pause / resume
+# ----------------------------------------------------------------------------
+
+class TestPauseResume:
+
+    def test_pause_asks_the_engine_and_says_it_waits_for_the_playlist(self, live):
+        refresh(live, RUNNING)
+        live.on_pause_click(None)
+        live.migration_manager.pause_migrations.assert_called_once()
+        assert live.is_paused is True and live.mode == MODE_PAUSING
+        assert "Pausing after this playlist…" in texts(live.actions_row)
+        assert find(live.actions_row, 'pause') is None
+
+    def test_paused_once_the_playlist_has_finished(self, live):
+        refresh(live, RUNNING, _status(is_paused=True))
+        assert live.mode == MODE_PAUSING
+        refresh(live, [_job('A', 'completed', 5, 5, 5, 0), _job('B', 'queued', 0, 5, 0, 0)],
+                _status(is_paused=True))
+        assert live.mode == MODE_PAUSED
+        assert find(live.actions_row, 'resume') is not None
+        assert find(live.actions_row, 'pause') is None
+        assert live.now_block.visible is False          # nothing is "right now" while paused
+
+    def test_resume_asks_the_engine_and_clears_the_paused_banner(self, live):
+        refresh(live, [_job('A', 'queued', 5, 10, 5, 0)], _status(is_paused=True))
+        assert live.wait_banner_kind == BANNER_PAUSED
+        live.on_resume_click(None)
+        live.migration_manager.resume_migrations.assert_called_once()
+        assert live.is_paused is False and live.mode == MODE_RUNNING
+        assert live.banner_holder.visible is False
+        assert find(live.actions_row, 'pause') is not None
+
+    def test_pause_and_resume_without_a_manager_do_nothing(self, screen):
+        screen.build()
+        screen.on_pause_click(None)
+        screen.on_resume_click(None)
+        assert screen.is_paused is False
+
+    def test_pause_failure_is_shown_not_raised(self, live):
+        live.migration_manager.pause_migrations.side_effect = RuntimeError("not started")
+        live.on_pause_click(None)
+        assert "Couldn't pause" in texts(live.banner_holder)
+
+
+# ----------------------------------------------------------------------------
+# stop
+# ----------------------------------------------------------------------------
+
+class TestStop:
+
+    def test_stop_opens_the_confirm_dialog_with_the_design_copy(self, live):
+        live.on_cancel_click(None)
+        dialog = live.stop_dialog
+        assert dialog in live.page.overlay and dialog.open is True
+        text = texts(dialog)
+        assert "Stop moving music?" in text
+        assert ("Playlists already finished stay on YouTube Music. Anything half-finished stays "
+                "half-finished — you can run it again later and the finished songs won't be "
+                "duplicated.") in text
+        assert "lost" not in text.lower()
+        assert [a.text for a in dialog.actions] == ["Keep going", "Stop"]
+
+    def test_keep_going_closes_the_dialog_and_leaves_the_job_alone(self, live):
+        live.on_cancel_click(None)
+        live._close_stop_dialog()
+        assert live.stop_dialog.open is False
+        live.migration_manager.cancel_all.assert_not_called()
+        assert live.is_cancelled is False
+
+    def test_confirm_cancels_every_job_stops_the_engine_and_returns_to_choose(self, live):
+        live.app_state['migration_manager'] = live.migration_manager
+        live.on_cancel_click(None)
+        confirm = live.stop_dialog.actions[1]
+        with patch.object(live, 'navigate_to') as nav:
+            confirm.on_click(None)
+            from src.ui.screens.playlist_selection_screen import PlaylistSelectionScreen
+            nav.assert_called_once()
+            assert nav.call_args[0][0] is PlaylistSelectionScreen
+        live.migration_manager.cancel_all.assert_called_once_with(force=True)
+        live.migration_manager.stop.assert_called_once()
+        assert live.is_cancelled is True
+        assert live.app_state['migration_manager'] is None    # background survival sees no job
+        assert live.stop_dialog.open is False
+
+    def test_a_cancelled_screen_stops_polling_and_ignores_completion(self, live):
+        live._handle_cancel_confirmed()
+        live._schedule_poll.reset_mock()
+        with patch.object(live, 'navigate_to') as nav:
+            live.on_migration_complete(batch=_batch([_job('A', 'completed', 1, 1, 1, 0)]))
+            nav.assert_not_called()
+        live._schedule_poll()
+        assert live.is_cancelled is True
+
+    def test_stop_failure_is_reported(self, live):
+        live.migration_manager.cancel_all.side_effect = RuntimeError("db locked")
+        with patch.object(live, 'navigate_to') as nav:
+            live._handle_cancel_confirmed()
+            nav.assert_not_called()
+        assert "Couldn't stop the migration" in texts(live.banner_holder)
+
+
+# ----------------------------------------------------------------------------
+# multi-playlist completion and the hand-off to S4
+# ----------------------------------------------------------------------------
+
+DONE_JOBS = [_job('Rock Classics', 'completed', 50, 50, 48, 2, ids=['yt1']),
+             _job('Pop Hits', 'completed', 30, 30, 30, 0, ids=['yt2a', 'yt2b'])]
+
+
+class TestCompletion:
+
+    def test_all_done_shows_the_full_bar_and_hides_the_buttons(self, live):
+        assert refresh(live, DONE_JOBS) is True
+        assert live.mode == MODE_COMPLETE
+        assert live.progress_bar.value == 1.0
+        assert live.bar_label.value == "80 of 80 songs · 100%"
+        assert live.actions_row.controls == []
+        assert live.time_text.value == "All done — opening your results…"
+
+    def test_all_done_hands_off_to_results_with_aggregates(self, live):
+        refresh(live, DONE_JOBS)
+        with patch.object(live, 'navigate_to') as nav:
+            live.on_migration_complete(batch=live.last_batch)
+            from src.ui.screens.results_screen import ResultsScreen
+            nav.assert_called_once()
+            assert nav.call_args[0][0] is ResultsScreen
+        r = live.app_state['migration_results']
+        assert (r['total_playlists'], r['total_tracks'], r['matched_count'], r['failed_count']) == (2, 80, 78, 2)
+        assert r['playlists_created'] == 3 and r['failed_playlists'] == 0 and r['duration'] > 0
+        per = live.app_state['playlist_results']
+        assert [p['name'] for p in per] == ['Rock Classics', 'Pop Hits']
+        assert per[0]['youtube_playlist_url'].endswith('list=yt1') and per[1]['shard_count'] == 2
+
+    def test_hold_then_go_after_two_seconds(self, live):
+        with patch('src.ui.screens.migration_progress_screen.threading.Timer') as timer_cls:
+            live._finish({'all_done': True, 'jobs': []})
+            timer_cls.assert_called_once()
+            assert timer_cls.call_args[0][0] == MigrationProgressScreen.COMPLETION_DELAY_SECONDS == 2.0
+            assert timer_cls.call_args[0][1] == live.on_migration_complete
+            timer_cls.return_value.start.assert_called_once()
+        assert live.is_complete is True
+        with patch('src.ui.screens.migration_progress_screen.threading.Timer') as timer_cls:
+            live._finish({'all_done': True, 'jobs': []})
+            timer_cls.assert_not_called()
+
+    def test_poll_cycle_finishes_once_all_jobs_terminal(self, live):
+        running = _batch([_job('Rock Classics', 'in_progress', 20, 50, 19, 1), _job('Pop Hits', 'queued', 0, 30, 0, 0)])
+        done = _batch([_job('Rock Classics', 'completed', 50, 50, 48, 2, ids=['a']),
+                       _job('Pop Hits', 'failed', 12, 30, 11, 1, ids=['b'], error='boom')])
+        live.migration_manager.get_batch_progress.side_effect = [running, running, done]
+        with patch.object(live, '_finish') as finish:
+            live._poll_status()
+            live._poll_status()
+            assert finish.call_count == 0
+            assert live._schedule_poll.call_count == 2
+            live._poll_status()
+            finish.assert_called_once()
+            assert finish.call_args[0][0]['all_done'] is True    # a failed job is still terminal
+
+    def test_single_playlist_still_completes(self, live):
+        live.job_ids = ['job-Only']
+        assert refresh(live, [_job('Only', 'completed', 14, 14, 14, 0, ids=['yt'])]) is True
+        assert live.progress_bar.value == 1.0
+        with patch.object(live, 'navigate_to') as nav:
+            live.on_migration_complete(batch=live.last_batch)
+            nav.assert_called_once()
+        assert live.app_state['migration_results']['total_tracks'] == 14
+
+    def test_failed_job_is_counted_in_results(self, live):
+        refresh(live, [_job('A', 'completed', 5, 5, 5, 0), _job('B', 'failed', 3, 9, 3, 0, error='x')])
+        with patch.object(live, 'navigate_to'):
+            live.on_migration_complete(batch=live.last_batch)
+        assert live.app_state['migration_results']['failed_playlists'] == 1
+        assert live.app_state['playlist_results'][1]['status'] == 'failed'
+
+    def test_without_a_batch_it_falls_back_to_screen_counters(self, screen):
+        screen.total_playlists, screen.total_tracks = 1, 12
+        screen.matched_count, screen.failed_count = 12, 0
+        screen.start_time = time.time()
+        with patch.object(screen, 'navigate_to'):
+            screen.on_migration_complete()
+        assert screen.app_state['migration_results']['matched_count'] == 12
+        assert screen.app_state['playlist_results'] == []
+
+    def test_a_paused_auth_batch_is_not_complete(self, live):
+        assert refresh(live, [_job('A', 'paused_auth', 1, 10, 1, 0)], _status(auth_required=True)) is False
+        assert live.is_complete is False
+
+
+# ----------------------------------------------------------------------------
+# start-up wiring
+# ----------------------------------------------------------------------------
+
+class TestStartMigration:
+
+    def _start(self, screen, fake_manager):
+        screen.show_error = Mock()
+        screen._schedule_poll = Mock()
+        with patch('src.ui.screens.migration_progress_screen.MigrationManager', return_value=fake_manager):
+            asyncio.run(screen.start_migration())
+
+    def test_publishes_the_manager_to_app_state(self, screen, app_state):
+        """main.py's close-with-job and sleep inhibition read this key (contract §4.3)."""
+        screen.build()
+        fake = Mock()
+        fake.migrate_playlists.return_value = ['job1']
+        assert app_state.get('migration_manager') is None
+        self._start(screen, fake)
+        assert app_state['migration_manager'] is fake and screen.migration_manager is fake
+        fake.start.assert_called_once()
+
+    def test_begins_polling_and_records_job_ids(self, screen, app_state):
+        screen.build()
+        fake = Mock()
+        fake.migrate_playlists.return_value = ['j1', 'j2']
+        self._start(screen, fake)
+        assert screen.job_ids == ['j1', 'j2'] and app_state['migration_job_ids'] == ['j1', 'j2']
+        screen._schedule_poll.assert_called_once()
+
+    def test_attaches_the_capture_hub_for_silent_reconnect(self, screen, app_state):
+        screen.build()
+        app_state['capture_hub'] = Mock()
+        fake = Mock()
+        fake.migrate_playlists.return_value = ['j1']
+        self._start(screen, fake)
+        app_state['capture_hub'].attach_engine.assert_called_once_with(fake)
+
+    def test_nothing_queued_tells_the_user_and_does_not_poll(self, screen):
+        screen.build()
+        fake = Mock()
+        fake.migrate_playlists.return_value = []
+        self._start(screen, fake)
+        assert "Nothing to migrate" in texts(screen.banner_holder)
+        screen._schedule_poll.assert_not_called()
+
+    @pytest.mark.parametrize("missing,message", [
+        ('selected_playlists', "No playlists selected for migration"),
+        ('spotify_client', "Spotify client not initialized"),
+        ('youtube_client', "YouTube Music client not initialized"),
+        ('cache_manager', "Cache manager not initialized"),
+    ])
+    def test_missing_prerequisites_are_reported(self, screen, app_state, missing, message):
+        screen.build()
+        del app_state[missing]
+        self._start(screen, Mock())
+        assert message in texts(screen.banner_holder)
+
+    def test_resume_mode_tracks_existing_jobs_without_requeueing(self, mock_page, app_state):
+        app_state['resume_job_ids'] = ['j1', 'j2']
+        existing = Mock()
+        app_state['migration_manager'] = existing
+        s = MigrationProgressScreen(mock_page, app_state)
+        s.build()
+        s._schedule_poll = Mock()
+        asyncio.run(s.start_migration())
+        existing.migrate_playlists.assert_not_called()
+        assert s.job_ids == ['j1', 'j2']
+        s._schedule_poll.assert_called_once()
+
+
+# ----------------------------------------------------------------------------
+# first-close toast (main.py hook)
+# ----------------------------------------------------------------------------
+
+class TestBackgroundToast:
+
+    def test_build_installs_the_hook_main_calls(self, screen, app_state):
+        screen.build()
+        assert app_state['on_hidden_to_background'] == screen._on_hidden_to_background
+
+    def test_first_hide_shows_the_tray_toast_once(self, screen, app_state):
+        screen.build()
+        with patch('src.ui.screens.migration_progress_screen.kit.toast') as toast:
+            app_state['on_hidden_to_background']('tray')
+            app_state['on_hidden_to_background']('tray')
+            toast.assert_called_once_with(
+                screen.page, "Still running in the background. Find me in the system tray.")
+
+    def test_minimized_fallback_does_not_mention_the_tray(self, screen):
+        screen.build()
+        with patch('src.ui.screens.migration_progress_screen.kit.toast') as toast:
+            screen._on_hidden_to_background('minimized')
+            assert "tray" not in toast.call_args[0][1]
+
+    def test_hook_is_released_when_leaving_the_screen(self, live):
+        with patch.object(live, 'navigate_to'):
+            live.on_migration_complete(batch=_batch(DONE_JOBS))
+        assert live.app_state['on_hidden_to_background'] is None

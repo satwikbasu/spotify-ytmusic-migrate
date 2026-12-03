@@ -146,6 +146,20 @@ def _progress(hub):
     return s
 
 
+def _show_auth_banner(s):
+    """Reach the auth banner the way the app does: a poll that reports paused_auth."""
+    s.migration_manager = Mock()
+    s.job_ids = ["j1"]
+    job = {"job_id": "j1", "playlist_name": "A", "status": "paused_auth", "processed_tracks": 0,
+           "total_tracks": 1, "matched_tracks": 0, "failed_tracks": 0, "youtube_playlist_ids": []}
+    s.migration_manager.get_batch_progress.return_value = {
+        "jobs": [job], "total_tracks": 1, "processed_tracks": 0, "matched_tracks": 0, "failed_tracks": 0,
+        "all_done": False, "auth_required": True, "completed_jobs": 0, "in_progress_jobs": 0,
+        "throttle": {"throttled": False}}
+    s.migration_manager.get_migration_status.return_value = {"auth_required": True}
+    s.refresh_from_manager()
+
+
 def test_start_migration_attaches_engine_to_hub(hub):
     s = _progress(hub)
     mgr = Mock()
@@ -158,8 +172,8 @@ def test_start_migration_attaches_engine_to_hub(hub):
 
 def test_reconnect_button_shown_for_auth_and_calls_hub(hub):
     s = _progress(hub)
-    s._set_wait_banner("auth", "x")
-    assert s.reconnect_row.visible is True
+    _show_auth_banner(s)
+    assert s.reconnect_button.text == "Reconnect YouTube Music"
     hub.request_capture.return_value = res(True, client=Mock())
 
     class Inline:
@@ -169,13 +183,16 @@ def test_reconnect_button_shown_for_auth_and_calls_hub(hub):
         s._on_reconnect_click()
     hub.request_capture.assert_called_once_with("reauth")
     assert s.reconnect_status.value == "Reconnected."
-    s._set_wait_banner(None, "")
-    assert s.reconnect_row.visible is False
+    s.migration_manager.get_batch_progress.return_value["auth_required"] = False
+    s.migration_manager.get_batch_progress.return_value["jobs"][0]["status"] = "in_progress"
+    s.migration_manager.get_migration_status.return_value = {"auth_required": False}
+    s.refresh_from_manager()
+    assert s.reconnect_button is None   # the banner (and its button) is gone
 
 
 def test_reconnect_failure_message(hub):
     s = _progress(hub)
-    s._set_wait_banner("auth", "x")
+    _show_auth_banner(s)
     hub.request_capture.return_value = res(False, code="signed_out")
     class Inline:
         def __init__(self, target, **kw): self.t = target
