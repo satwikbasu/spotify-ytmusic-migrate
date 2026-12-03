@@ -73,3 +73,45 @@ def test_searcher_passes_the_filter_and_tags_video_results():
         out = s.search_track('Naina Banjare', ['Pinky Maidasani'], filter_type='videos')
     assert yt.search.call_args.kwargs['filter'] == 'videos'
     assert out[0]['resultType'] == 'video'
+
+
+# ------------------------------------------------------------ cases from a real run
+
+BISHONNO = {'name': 'Bishonno Shundor', 'artists': ['Popeye Bangladesh'], 'duration_ms': 355000}
+YE_DIL = {'name': 'Ye Dil Tum Bin Lagta Nahin',
+          'artists': ['Lata Mangeshkar', 'Mohammed Rafi', 'Laxmikant–Pyarelal'],
+          'duration_ms': 352000}
+
+
+def test_native_script_and_unbracketed_video_words_are_ignored():
+    """Missed on a real run: title_score was 65."""
+    c = video('Popeye (Bangladesh) - Bishonno Shundor (বিষণ্ণ '
+              'সুন্দর) Official Lyrics Video',
+              "Sazzadul Islam vlog's", 357)
+    assert TrackMatcher(75).calculate_similarity(BISHONNO, c) >= 75
+
+
+def test_every_separator_is_split_and_credits_compare_as_a_set():
+    """Missed on a real run: the artist part was 'Rafi, Lata | Izzat 1968 Songs'."""
+    c = video('Yeh Dil Tum Bin Kahin Lagta Nahin | Mohammed Rafi, Lata Mangeshkar | '
+              'Izzat 1968 Songs', 'Goldmines Gaane Sune Ansune', 371)
+    assert TrackMatcher(75).calculate_similarity(YE_DIL, c) >= 75
+
+
+@pytest.mark.parametrize("spotify,candidate", [
+    (BISHONNO, video('"TIKTO SHOTTO" | Popeye Bangladesh | OFFICIAL MUSIC VIDEO', 'Fahd Kabir', 208)),
+    (YE_DIL, video('Ye Dil Tum Bin | The Amruta Kolatkar Studio -  Season 1', 'amruta kolatkar', 253)),
+    (YE_DIL, video('Ye dil tum bin kahi lagta nahi hum kya kare (SONU NIGAM).', 'Satish Kumar Das', 233)),
+    (YE_DIL, video('Yeh Dil Tum Bin Kahin Lagta Nahin | Cover | Mohammed Rafi, Lata Mangeshkar',
+                   'Some Singer', 352)),
+    (YE_DIL, video('Yeh Dil Tum Bin Kahin Lagta Nahin (Karaoke) | Mohammed Rafi, Lata Mangeshkar',
+                   'Karaoke Hub', 352)),
+])
+def test_the_other_results_of_those_searches_stay_rejected(spotify, candidate):
+    assert TrackMatcher(75).calculate_similarity(spotify, candidate) < 75
+
+
+def test_a_spotify_cover_can_still_match_a_cover_video():
+    sp = {'name': 'Hallelujah (Cover)', 'artists': ['Some Singer'], 'duration_ms': 240000}
+    c = video('Some Singer - Hallelujah (Cover)', 'Some Singer', 240)
+    assert TrackMatcher(75).calculate_similarity(sp, c) >= 75

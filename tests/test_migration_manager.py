@@ -392,11 +392,11 @@ def test_pause_migrations_already_paused(manager):
 
 
 def test_pause_migrations_not_started(manager):
-    """Test pause fails if manager not started."""
+    """Was: raised 'MigrationManager is not started'. Controls are idempotent
+    now: a click arriving after the engine stopped must not crash the screen."""
     manager._mock_worker.is_running.is_set.return_value = False
-    
-    with pytest.raises(RuntimeError, match="MigrationManager is not started"):
-        manager.pause_migrations()
+    manager.pause_migrations()
+    assert manager._paused is True
 
 
 def test_resume_migrations(manager):
@@ -418,11 +418,11 @@ def test_resume_migrations_not_paused(manager):
 
 
 def test_resume_migrations_not_started(manager):
-    """Test resume fails if manager not started."""
+    """Was: raised. Idempotent now (see test_pause_migrations_not_started)."""
     manager._mock_worker.is_running.is_set.return_value = False
-    
-    with pytest.raises(RuntimeError, match="MigrationManager is not started"):
-        manager.resume_migrations()
+    manager._paused = True
+    manager.resume_migrations()
+    assert manager._paused is False
 
 
 # ============================================================================
@@ -430,43 +430,27 @@ def test_resume_migrations_not_started(manager):
 # ============================================================================
 
 def test_cancel_all_with_force(manager):
-    """Test cancelling all migrations with force=True."""
-    manager._mock_worker.job_queue.qsize.return_value = 5
-    
-    # Setup mock context manager
-    mock_mutex = MagicMock()
-    mock_queue = Mock()
-    mock_queue.clear = Mock()
-    manager._mock_worker.job_queue.mutex = mock_mutex
-    manager._mock_worker.job_queue.queue = mock_queue
-    
+    """Stop hands over to the worker, which drops the queue AND ends the
+    playlist in progress (the old version only cleared the queue, so the
+    current playlist ran to the end and stop() timed out after 30 s)."""
+    manager._mock_worker.request_stop = Mock(return_value=5)
     count = manager.cancel_all(force=True)
-    
     assert count == 5
-    mock_queue.clear.assert_called_once()
-
-
-def test_cancel_all_without_force(manager):
-    """Test cancel_all without force raises ValueError."""
-    with pytest.raises(ValueError, match="Cancellation requires confirmation"):
-        manager.cancel_all(force=False)
+    manager._mock_worker.request_stop.assert_called_once()
 
 
 def test_cancel_all_empty_queue(manager):
-    """Test cancel_all with empty queue."""
-    manager._mock_worker.job_queue.qsize.return_value = 0
-    
-    count = manager.cancel_all(force=True)
-    
-    assert count == 0
+    """Test cancel_all with nothing to cancel."""
+    manager._mock_worker.request_stop = Mock(return_value=0)
+    assert manager.cancel_all(force=True) == 0
 
 
 def test_cancel_all_not_started(manager):
-    """Test cancel_all fails if manager not started."""
+    """Was: raised 'MigrationManager is not started', which is exactly what a
+    second Stop click hit on a real machine. Now harmless."""
     manager._mock_worker.is_running.is_set.return_value = False
-    
-    with pytest.raises(RuntimeError, match="MigrationManager is not started"):
-        manager.cancel_all(force=True)
+    manager._mock_worker.request_stop = Mock(return_value=0)
+    assert manager.cancel_all(force=True) == 0
 
 
 # ============================================================================

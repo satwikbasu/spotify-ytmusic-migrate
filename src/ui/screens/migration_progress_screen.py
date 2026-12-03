@@ -451,7 +451,7 @@ class MigrationProgressScreen(BaseScreen):
             job = jobs[idx]
             self.current_playlist_name = job.get('playlist_name') or self.current_playlist_name
             self.current_playlist_total = int(job.get('total_tracks') or 0)
-            if job.get('status') in ('completed', 'failed'):
+            if job.get('status') in ('completed', 'failed', 'cancelled'):
                 self.current_track_index = self.current_playlist_total
 
     # ---- wait state / banners ------------------------------------------------
@@ -828,7 +828,7 @@ class MigrationProgressScreen(BaseScreen):
         status = job.get('status')
         if status == 'completed':
             return CHIP_DONE
-        if status == 'failed':
+        if status in ('failed', 'cancelled'):
             return CHIP_STOPPED
         if status == MigrationManager.PAUSED_AUTH_STATUS:
             return CHIP_RECONNECT
@@ -1012,17 +1012,31 @@ class MigrationProgressScreen(BaseScreen):
     def _handle_cancel_confirmed(self, e=None) -> None:
         """Stop for good: cancel every job, stop the engine, back to Choose."""
         self._close_stop_dialog()
+        if self.is_cancelled:
+            return  # a second click while leaving: already stopping
+        self.is_cancelled = True
+        self._cancel_poll()
+        manager = self.migration_manager
+        if manager is not None:
+            try:
+                # Returns at once: queued playlists are dropped, the one in
+                # progress ends after the song in hand with its matches saved.
+                manager.cancel_all(force=True)
+            except Exception as ex:  # noqa: BLE001 - leaving must still work
+                logger.error(f"Stop failed: {ex}", exc_info=True)
+            # Let the engine wind down off the UI thread (it can take a few
+            # seconds to finish the song in hand); never freeze the window.
+            threading.Thread(target=self._finish_stopping, args=(manager,),
+                             name="stop-migration", daemon=True).start()
+        self.app_state['migration_manager'] = None
+        self._go_back_to_selection()
+
+    @staticmethod
+    def _finish_stopping(manager) -> None:
         try:
-            self.is_cancelled = True
-            self._cancel_poll()
-            if self.migration_manager:
-                self.migration_manager.cancel_all(force=True)
-                self.migration_manager.stop()
-            self.app_state['migration_manager'] = None
-            self._go_back_to_selection()
-        except Exception as ex:
-            logger.error(f"Stop failed: {ex}", exc_info=True)
-            self._set_banner_content(error=f"Couldn't stop the migration: {ex}")
+            manager.stop(timeout=120.0)
+        except Exception as ex:  # noqa: BLE001
+            logger.warning(f"Engine still winding down: {ex}")
 
     def _go_back_to_selection(self, e=None) -> None:
         self._release_background_hook()

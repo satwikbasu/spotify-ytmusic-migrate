@@ -11,7 +11,7 @@ from typing import List, Dict, Optional, Callable, Any, Generator
 from ytmusicapi import YTMusic
 from ytmusicapi.exceptions import YTMusicServerError, YTMusicUserError
 
-from src.utils.errors import YouTubeAuthError, is_auth_error
+from src.utils.errors import MigrationStopped, YouTubeAuthError, is_auth_error
 from src.searchers.youtube_searcher import YouTubeSearcher
 from src.matchers.track_matcher import TrackMatcher
 from src.utils.cache_manager import CacheManager
@@ -130,7 +130,8 @@ class PlaylistMigrator:
         progress_callback: Optional[Callable[[int, int, str], None]] = None,
         resume_state: Optional[Dict[str, Any]] = None,
         state_callback: Optional[Callable[..., None]] = None,
-        playlist_id: Optional[str] = None
+        playlist_id: Optional[str] = None,
+        should_stop: Optional[Callable[[], bool]] = None
     ) -> Dict[str, Any]:
         """Migrate a Spotify playlist to YouTube Music.
         
@@ -345,6 +346,12 @@ class PlaylistMigrator:
         
         # Process each track past the resume point
         for idx in range(start_index + 1, total_tracks + 1):
+            if should_stop is not None and should_stop():
+                # Stop: write what is already matched, record the resume point,
+                # then end this playlist. Nothing is lost or duplicated later.
+                flush(idx - 1)
+                logger.info(f"Stopped '{playlist_name}' at track {idx - 1}/{total_tracks}")
+                raise MigrationStopped(f"Stopped at {idx - 1} of {total_tracks}")
             spotify_track = tracks[idx - 1]
             track_name = spotify_track.get('name', 'Unknown Track')
             

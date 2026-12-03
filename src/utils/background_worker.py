@@ -28,7 +28,8 @@ from typing import Optional, List, Dict, Any, Callable
 import sqlite3
 
 from src.utils.cache_manager import CacheManager
-from src.utils.errors import YouTubeAuthError
+from src.utils.errors import MigrationStopped, YouTubeAuthError
+import time
 from src.utils.notifier import Notifier
 
 logger = logging.getLogger(__name__)
@@ -56,6 +57,11 @@ class BackgroundWorker:
             cache_manager (CacheManager): Database manager for job persistence.
         """
         self.cache_manager = cache_manager
+        # Pause: no new job starts (the current playlist finishes first).
+        self.pause_requested = threading.Event()
+        # Stop: the current playlist ends after the song in hand (its matches
+        # are written first) and nothing else from this run starts.
+        self.stop_requested = threading.Event()
         self.db_path = cache_manager.db_path  # Store path for thread-safe connections
         self.job_queue: queue.Queue = queue.Queue()
         self.worker_thread: Optional[threading.Thread] = None
@@ -104,6 +110,9 @@ class BackgroundWorker:
     # is included: on restart the client is rebuilt from stored credentials,
     # so it gets another go (and simply pauses again if they are still stale).
     RESUMABLE_STATUSES = ('queued', 'in_progress', PAUSED_AUTH_STATUS)
+    # Stopped by the user: never resumed at launch (it was a choice), but a
+    # destination it created is remembered so a re-run tops it up.
+    CANCELLED_STATUS = 'cancelled'
     
     @staticmethod
     def _ensure_column(cursor: sqlite3.Cursor, table: str, column: str, decl: str) -> None:
@@ -216,6 +225,7 @@ class BackgroundWorker:
         
         logger.info("Stopping BackgroundWorker...")
         self.is_running.clear()
+        self.pause_requested.clear()  # a paused loop must still exit
         
         if self.worker_thread and self.worker_thread.is_alive():
             self.worker_thread.join(timeout=timeout)
@@ -356,6 +366,10 @@ class BackgroundWorker:
         try:
             while self.is_running.is_set():
                 try:
+                    # Paused: take no new job; the current one has finished.
+                    if self.pause_requested.is_set():
+                        time.sleep(0.25)
+                        continue
                     # Try to get a job from queue (timeout to allow checking is_running)
                     try:
                         job = self.job_queue.get(timeout=1.0)
@@ -364,7 +378,13 @@ class BackgroundWorker:
                     
                     job_id = job['id']
                     playlist_name = job['playlist_name']
-                    
+                    if self.stop_requested.is_set():
+                        # Queued after Stop was pressed: never start it.
+                        self._update_job_status(job_id, self.CANCELLED_STATUS,
+                                                completed_at=datetime.now(),
+                                                error_message="Stopped")
+                        self.job_queue.task_done()
+                        continue
                     logger.info(f"Processing job {job_id}: '{playlist_name}'")
                     
                     # Session already known to be invalid: park the job without
@@ -453,6 +473,11 @@ class BackgroundWorker:
                             playlist_url=playlist_url
                         )
                     
+                    except MigrationStopped:
+                        logger.info(f"Job {job_id} '{playlist_name}' stopped by the user")
+                        self._update_job_status(
+                            job_id, self.CANCELLED_STATUS, completed_at=datetime.now(),
+                            error_message="Stopped")
                     except YouTubeAuthError as e:
                         # Pause, don't fail. Progress is already durable: the
                         # migrator reported every write through state_callback
@@ -498,6 +523,35 @@ class BackgroundWorker:
         
         logger.info("Worker loop stopped")
     
+    def request_stop(self) -> int:
+        """Stop this run: drop the queued jobs and end the current playlist
+        after the song in hand. Returns immediately (never blocks the UI).
+
+        Every job of the run is marked cancelled in the database right away,
+        so a new run or the next launch can never resume one of them; the
+        current one keeps its resume state, so re-running it tops it up.
+        Returns the number of jobs cancelled."""
+        self.stop_requested.set()
+        self.pause_requested.clear()
+        cancelled: List[str] = []
+        with self.job_queue.mutex:
+            for job in list(self.job_queue.queue):
+                cancelled.append(job['id'])
+            self.job_queue.queue.clear()
+            self.job_queue.unfinished_tasks = 0
+            self.job_queue.all_tasks_done.notify_all()
+        with self.current_job_lock:
+            if self.current_job is not None:
+                cancelled.append(self.current_job['id'])
+        for job_id in cancelled:
+            try:
+                self._update_job_status(job_id, self.CANCELLED_STATUS,
+                                        completed_at=datetime.now(), error_message="Stopped")
+            except sqlite3.Error as e:
+                logger.error(f"Could not mark job {job_id} stopped: {e}")
+        logger.info(f"Stop requested: {len(cancelled)} job(s) of this run cancelled")
+        return len(cancelled)
+
     def _pause_for_auth(self, job_id: str, playlist_name: str, reason: str) -> None:
         """Park ``job_id`` as paused_auth and tell the user to reconnect.
 
@@ -651,6 +705,8 @@ class BackgroundWorker:
             params = {}
         if 'resume_state' in params:
             kwargs['resume_state'] = job.get('resume_state')
+        if 'should_stop' in params:
+            kwargs['should_stop'] = self.stop_requested.is_set
         if 'state_callback' in params:
             kwargs['state_callback'] = state_callback
         if 'playlist_id' in params:
@@ -967,7 +1023,9 @@ class BackgroundWorker:
             playlist_ids: Spotify playlist ids to look up.
 
         Returns:
-            One entry per requested id: ``completed`` (bool), ``completed_at``
+            One entry per requested id: ``completed`` (bool), ``partial``
+            (bool: the latest run was stopped part-way and made a playlist,
+            which a re-run should top up), ``completed_at``
             (latest completion time as stored, or None), ``youtube_playlist_ids``
             (destination ids of that latest job), ``run_count`` (completed jobs)
             and ``all_youtube_playlist_ids`` (every destination id across
@@ -975,7 +1033,7 @@ class BackgroundWorker:
         """
         ids = [pid for pid in dict.fromkeys(playlist_ids or []) if pid]
         result: Dict[str, Dict[str, Any]] = {
-            pid: {'completed': False, 'completed_at': None,
+            pid: {'completed': False, 'partial': False, 'completed_at': None,
                   'youtube_playlist_ids': [], 'run_count': 0,
                   'all_youtube_playlist_ids': []}
             for pid in ids
@@ -988,9 +1046,10 @@ class BackgroundWorker:
                 chunk = ids[start:start + 500]
                 marks = ','.join('?' * len(chunk))
                 cursor.execute(
-                    f"""SELECT playlist_id, completed_at, youtube_playlist_ids
+                    f"""SELECT playlist_id, status, completed_at, youtube_playlist_ids
                         FROM migrations
-                        WHERE status = 'completed' AND playlist_id IN ({marks})
+                        WHERE status IN ('completed', '{self.CANCELLED_STATUS}')
+                          AND playlist_id IN ({marks})
                         ORDER BY completed_at ASC, rowid ASC""",
                     chunk
                 )
@@ -1000,7 +1059,15 @@ class BackgroundWorker:
                     except (TypeError, ValueError):
                         yt_ids = []
                     entry = result[row['playlist_id']]
+                    if row['status'] != 'completed':
+                        # Stopped part-way: only matters if it made a playlist.
+                        if yt_ids:
+                            entry['partial'] = not entry['completed']
+                            entry['youtube_playlist_ids'] = list(yt_ids)
+                            entry['all_youtube_playlist_ids'].extend(yt_ids)
+                        continue
                     entry['completed'] = True
+                    entry['partial'] = False  # ascending: a later full run wins
                     entry['completed_at'] = row['completed_at']  # ascending: last wins
                     entry['youtube_playlist_ids'] = list(yt_ids)
                     entry['run_count'] += 1

@@ -477,7 +477,8 @@ class PlaylistSelectionScreen(BaseScreen):
                     cache = self.app_state.get('cache_manager') or CacheManager()
                     worker = BackgroundWorker(cache)
                 found = worker.get_completed_migrations(ids)
-            return {pid: info for pid, info in (found or {}).items() if info.get('completed')}
+            return {pid: info for pid, info in (found or {}).items()
+                    if info.get('completed') or info.get('partial')}
         except Exception as e:  # noqa: BLE001 - a missing badge must never block choosing
             logger.warning(f"Could not read migration history: {e}")
             return {}
@@ -685,7 +686,9 @@ class PlaylistSelectionScreen(BaseScreen):
                 tooltip=(f"YouTube Music playlists hold at most 5,000 songs, so this one becomes "
                          f"'{name} (1)', '{name} (2)', …")))
         if p.get('id') in self.already_moved:
-            out.append(self._badge("Already moved", "successContainer", "onSuccessContainer",
+            partly = not self.already_moved[p['id']].get('completed', True)
+            out.append(self._badge("Partly moved" if partly else "Already moved",
+                                   "successContainer", "onSuccessContainer",
                                    ft.Icons.CHECK_ROUNDED, kind="already-moved",
                                    tooltip="Moved before. Starting it again lets you top it up with any missing songs."))
         if n == 0 and not self._is_unreadable(p):
@@ -874,7 +877,9 @@ class PlaylistSelectionScreen(BaseScreen):
             self._proceed(rest)
 
         name = repeats[0].get('name') or 'this playlist'
-        title = (f"You've already moved \u201c{name}\u201d" if one
+        partly = one and not (self.already_moved.get(repeats[0].get('id')) or {}).get('completed', True)
+        title = (f"You started moving \u201c{name}\u201d before" if partly
+                 else f"You've already moved \u201c{name}\u201d" if one
                  else f"You've already moved {len(repeats)} of these")
         body = ("Top up adds only the songs that are missing from "
                 + ("it" if one else "them") + " on YouTube Music \u2014 nothing gets doubled. "

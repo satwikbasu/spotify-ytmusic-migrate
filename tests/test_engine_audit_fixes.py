@@ -326,7 +326,7 @@ def test_completed_migrations_lookup(cache):
     assert res['sp_done']['run_count'] == 2
     assert res['sp_done']['all_youtube_playlist_ids'] == ['PLa', 'PLb', 'PLc']
     for pid in ('sp_failed', 'sp_paused', 'sp_never'):
-        assert res[pid] == {'completed': False, 'completed_at': None,
+        assert res[pid] == {'completed': False, 'partial': False, 'completed_at': None,
                             'youtube_playlist_ids': [], 'run_count': 0,
                             'all_youtube_playlist_ids': []}
 

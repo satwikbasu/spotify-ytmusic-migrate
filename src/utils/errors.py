@@ -10,6 +10,12 @@ from typing import Optional
 from ytmusicapi.exceptions import YTMusicError, YTMusicServerError, YTMusicUserError
 
 
+class MigrationStopped(Exception):
+    """The user pressed Stop. Raised by the migrator between songs, after the
+    songs matched so far were written, so the half-finished playlist can be
+    topped up later without duplicates (UX_FLOW 4.2)."""
+
+
 class YouTubeAuthError(Exception):
     """The YouTube Music session is no longer valid.
 

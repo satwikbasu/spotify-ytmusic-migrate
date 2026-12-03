@@ -215,11 +215,30 @@ class TrackMatcher:
     def _is_video(youtube_track: Dict[str, Any]) -> bool:
         return str(youtube_track.get('resultType', '')).lower() == 'video'
 
+    # Bracketed text with no Latin letters: a transliteration ("(বিষণ্ণ সুন্দর)").
+    _NON_LATIN_GROUP = re.compile(r"[\(\[][^\)\]A-Za-z]*[\)\]]")
+    # Trailing "Official Lyrics Video", "Full Audio Song", "Music Video", ...
+    _TRAILING_VIDEO_WORDS = re.compile(
+        r"(?:\s+(?:official|lyrics?|lyrical|music|full|video|audio|song|visuali[sz]er|hd|4k|mv))+\s*$",
+        re.IGNORECASE)
+    # A video that is not the original recording, unless Spotify's title says so too.
+    _NOT_ORIGINAL = re.compile(
+        r"\b(?:cover|karaoke|instrumental|reaction|nightcore|slowed|reverb|8d|sped\s*up|tutorial|lesson)\b",
+        re.IGNORECASE)
+
+    def _video_segment(self, text: str) -> str:
+        text = self._NON_LATIN_GROUP.sub(' ', text)
+        stripped = self._TRAILING_VIDEO_WORDS.sub('', text).strip()
+        return stripped or text.strip()
+
     def _video_scores(self, norm_spotify: Dict[str, Any], youtube_track: Dict[str, Any],
                       title_score: float, artist_score: float) -> Tuple[float, float]:
         """Best (title, artist) pair for a video result; never worse than the
         plain reading. Pairs are kept together so a title from one reading is
-        never combined with an artist from another."""
+        never combined with an artist from another. Titles like
+        "Song | Artist A, Artist B | Film 1968 Songs" are split on every
+        separator and each part is tried as the title, the others (and the
+        channel) as the artist."""
         sp_title = norm_spotify['title']
         sp_artists = ' '.join(norm_spotify['artists'])
         sp_primary = norm_spotify['artists'][0] if norm_spotify['artists'] else ''
@@ -228,23 +247,30 @@ class TrackMatcher:
             name = normalize_string(name)
             if not name:
                 return 0.0
-            return max(fuzz.ratio(sp_artists, name), fuzz.ratio(sp_primary, name))
+            # Credits are listed in any order and often partly: compare names as a set.
+            return max(fuzz.token_set_ratio(sp_artists, name), fuzz.ratio(sp_primary, name))
 
-        raw = self._VIDEO_NOISE.sub('', youtube_track.get('title', '') or '')
+        original = youtube_track.get('title', '') or ''
+        if self._NOT_ORIGINAL.search(original) and not self._NOT_ORIGINAL.search(
+                norm_spotify.get('raw_title', '') or sp_title):
+            return 0.0, 0.0
+
+        raw = self._VIDEO_NOISE.sub('', original)
         raw = strip_version_tags(remove_noise_words(raw)).strip()
         channels = [a.get('name', '') for a in youtube_track.get('artists') or []
                     if isinstance(a, dict)]
         channel = max((artist_vs(self._CHANNEL_NOISE.sub('', c)) for c in channels), default=0.0)
 
-        pairs = [(title_score, artist_score),
-                 (fuzz.token_sort_ratio(sp_title, normalize_string(raw)), channel)]
-        parts = self._VIDEO_SEPARATOR.split(raw, maxsplit=1)
-        if len(parts) == 2:
-            left, right = (part.strip() for part in parts)
-            for song, artist in ((right, left), (left, right)):
-                song_title, _ = extract_featured_artists(song)
-                pairs.append((fuzz.token_sort_ratio(sp_title, normalize_string(song_title)),
-                              max(artist_vs(artist), channel)))
+        def title_vs(text: str) -> float:
+            song, _ = extract_featured_artists(self._video_segment(text))
+            return fuzz.token_sort_ratio(sp_title, normalize_string(strip_version_tags(song)))
+
+        pairs = [(title_score, artist_score), (title_vs(raw), channel)]
+        segments = [seg.strip() for seg in self._VIDEO_SEPARATOR.split(raw) if seg.strip()]
+        if len(segments) > 1:
+            for i, seg in enumerate(segments):
+                others = [artist_vs(self._video_segment(o)) for k, o in enumerate(segments) if k != i]
+                pairs.append((title_vs(seg), max(others + [channel])))
         return max(pairs, key=lambda p: p[0] * self.TITLE_WEIGHT + p[1] * self.ARTIST_WEIGHT)
 
     def explain_candidates(
@@ -400,6 +426,7 @@ class TrackMatcher:
             
             # Normalize track title
             normalized['title'] = normalize_string(clean_name)
+            normalized['raw_title'] = track_name  # for 'cover'/'karaoke' checks on videos
             
             # Normalize artist names (combine main + featured)
             artists = track.get('artists', [])

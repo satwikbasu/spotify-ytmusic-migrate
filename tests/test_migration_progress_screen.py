@@ -717,12 +717,13 @@ class TestStop:
         live._schedule_poll()
         assert live.is_cancelled is True
 
-    def test_stop_failure_is_reported(self, live):
+    def test_stop_always_leaves_even_if_the_engine_errors(self, live):
+        """Was: an error kept the user on Move with a banner. Stop must always
+        get the user out; the engine's own error is logged."""
         live.migration_manager.cancel_all.side_effect = RuntimeError("db locked")
         with patch.object(live, 'navigate_to') as nav:
             live._handle_cancel_confirmed()
-            nav.assert_not_called()
-        assert "Couldn't stop the migration" in texts(live.banner_holder)
+        nav.assert_called_once()
 
 
 # ----------------------------------------------------------------------------

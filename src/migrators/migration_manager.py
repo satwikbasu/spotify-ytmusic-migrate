@@ -340,9 +340,14 @@ class MigrationManager:
         """
         logger.info("Stopping MigrationManager...")
         
-        # Stop background worker
-        self.background_worker.stop(timeout=timeout)
-        logger.info("Background worker stopped")
+        # Stop background worker. A playlist in progress may take a moment to
+        # end (the song in hand finishes first); never fail the caller for it.
+        try:
+            self.background_worker.stop(timeout=timeout)
+            logger.info("Background worker stopped")
+        except TimeoutError:
+            logger.warning(f"Worker still finishing its current song after {timeout}s; "
+                           f"it ends by itself")
 
         # Flush persisted rate-limit counters.
         close = getattr(self.rate_limiter, 'close', None)
@@ -517,16 +522,10 @@ class MigrationManager:
         
         logger.info(f"Successfully queued {len(job_ids)} migration jobs")
         
-        # Send notification for batch start
-        if job_ids:
-            total_playlists = len(job_ids)
-            if total_playlists > 1:
-                self.notifier.notify_progress_milestone(
-                    current=0,
-                    total=total_playlists,
-                    milestone_type="batch_started"
-                )
-        
+        # (No 'batch started' notification: its call used an argument the
+        # Notifier doesn't take and crashed every multi-playlist start after
+        # the jobs were queued. The user just pressed Start; they know.)
+
         return job_ids
     
     def get_migration_status(self) -> Dict[str, Any]:
@@ -613,7 +612,7 @@ class MigrationManager:
         return status
 
     # Job statuses after which a job will never do more work.
-    TERMINAL_STATUSES = ('completed', 'failed')
+    TERMINAL_STATUSES = ('completed', 'failed', 'cancelled')
 
     # Text of the errors YouTube Music gives for a playlist that no longer exists.
     _GONE_MARKERS = ("404", "not found", "does not exist", "doesn't exist", "unavailable")
@@ -946,125 +945,50 @@ class MigrationManager:
         return self.get_migration_status()['auth_required']
     
     def pause_migrations(self) -> None:
-        """Pause migrations after current job completes.
-        
-        Sets pause flag - no new jobs will start processing after the current
-        job finishes. Does not interrupt the currently running job.
-        
-        Jobs remain in the queue and can be resumed with resume_migrations().
-        
-        Note: This is a soft pause - the background worker continues running
-        but won't process new jobs from the queue.
-        
-        Raises:
-            RuntimeError: If manager is not started.
-        
-        Example:
-            >>> manager.pause_migrations()
-            >>> # Current job finishes, then pauses
-            >>> manager.resume_migrations()  # Continue processing
-        """
-        if not self.background_worker.is_running.is_set():
-            raise RuntimeError("MigrationManager is not started")
-        
+        """Pause after the current playlist: no new playlist starts until
+        resume_migrations(). Safe to call when not running or already paused."""
         with self._paused_lock:
             if self._paused:
-                logger.warning("Migrations are already paused")
                 return
-            
             self._paused = True
-            logger.info("Migrations paused - current job will complete, then pause")
-        
-        # Note: Actual pause implementation would require modifying BackgroundWorker
-        # to check a pause flag before processing next job. For now, this is a
-        # state flag that can be checked by migrate_playlists().
-        
-        logger.warning(
-            "Note: pause_migrations() sets flag but BackgroundWorker "
-            "will continue processing queued jobs. To fully implement, "
-            "modify BackgroundWorker._worker_loop to check pause flag."
-        )
-    
+        self.background_worker.pause_requested.set()
+        logger.info("Migrations paused - the current playlist finishes, then nothing new starts")
+
     def resume_migrations(self) -> None:
-        """Resume migrations after being paused.
-        
-        Clears the pause flag, allowing background worker to process
-        queued jobs again.
-        
-        Raises:
-            RuntimeError: If manager is not started.
-        
-        Example:
-            >>> manager.pause_migrations()
-            >>> # ... later ...
-            >>> manager.resume_migrations()  # Continue processing queue
-        """
-        if not self.background_worker.is_running.is_set():
-            raise RuntimeError("MigrationManager is not started")
-        
+        """Let queued playlists start again. Safe to call when not paused."""
         with self._paused_lock:
             if not self._paused:
-                logger.warning("Migrations are not paused")
                 return
-            
             self._paused = False
-            logger.info("Migrations resumed - processing will continue")
-    
+        self.background_worker.pause_requested.clear()
+        logger.info("Migrations resumed")
+
     def cancel_all(self, force: bool = False) -> int:
-        """Cancel all queued migrations and clear the queue.
-        
-        WARNING: This will discard all queued jobs. In-progress job will
-        complete first, but all waiting jobs will be lost.
-        
+        """Stop this run: queued playlists are dropped and the one in progress
+        ends after the song in hand, with its matches written so a re-run tops
+        it up (UX_FLOW 4.2). Returns at once; safe to call more than once or
+        after the engine stopped.
+
         Args:
-            force (bool): If True, skip confirmation and force cancellation.
-                Defaults to False (requires confirmation).
-        
+            force: must be True (the UI asks the user first).
+
         Returns:
-            int: Number of jobs cancelled.
-        
+            Number of jobs cancelled.
+
         Raises:
-            RuntimeError: If manager is not started.
             ValueError: If force=False (caller must confirm cancellation).
-        
-        Example:
-            >>> # With confirmation
-            >>> try:
-            ...     count = manager.cancel_all(force=False)
-            ... except ValueError:
-            ...     if user_confirms("Cancel all migrations?"):
-            ...         count = manager.cancel_all(force=True)
-            >>> 
-            >>> # Direct cancellation
-            >>> count = manager.cancel_all(force=True)
-            >>> print(f"Cancelled {count} jobs")
         """
-        if not self.background_worker.is_running.is_set():
-            raise RuntimeError("MigrationManager is not started")
-        
         if not force:
             raise ValueError(
                 "Cancellation requires confirmation. "
                 "Call cancel_all(force=True) to proceed, or prompt user first."
             )
-        
-        # Count jobs in queue before clearing
-        queue_size = self.background_worker.job_queue.qsize()
-        
-        if queue_size == 0:
-            logger.info("No jobs to cancel - queue is empty")
-            return 0
-        
-        logger.warning(f"Cancelling {queue_size} queued migrations...")
-        
-        # Clear the queue
-        with self.background_worker.job_queue.mutex:
-            self.background_worker.job_queue.queue.clear()
-        
-        logger.info(f"Cancelled {queue_size} migrations - queue cleared")
-        
-        return queue_size
-    
+        with self._paused_lock:
+            self._paused = False
+        count = self.background_worker.request_stop()
+        logger.warning(f"Stopped by the user: {count} migration(s) cancelled")
+        return count
+
     def get_error_log(self) -> List[Dict[str, Any]]:
         """Get aggregated error log from all migrations.
         
