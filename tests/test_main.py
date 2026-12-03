@@ -388,3 +388,14 @@ class TestIntegration:
                 
                 # Verify screen was shown
                 mock_screen.show.assert_called_once()
+
+
+def test_assets_dir_is_absolute_and_holds_the_fonts():
+    """Flet resolves a relative assets_dir against the running script; an
+    absolute one keeps the bundled fonts loading from any entry point."""
+    import main
+    from src.ui import theme
+    assert main.ASSETS_DIR.is_absolute()
+    for rel in theme.FONTS.values():
+        assert (main.ASSETS_DIR / rel).is_file()
+    assert "assets_dir=str(ASSETS_DIR)" in Path(main.__file__).read_text(encoding="utf-8")

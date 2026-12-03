@@ -295,7 +295,10 @@ def claim_single_instance(run_dir: Optional[str] = None, ask=ask_running_instanc
 # Tray art: the designer's mono mark, rasterised from assets/brand/tray-*.svg into
 # assets/icons/tray-{idle|migrating}-on-{light|dark}-{16|24|32|48}.png. "on-dark" is the
 # light-ink variant for a dark taskbar. Migrating adds the dot top-right.
-TRAY_ICON_DIR = Path(__file__).resolve().parent / "assets" / "icons"
+# Absolute, so fonts and icons load however the app is launched (Flet resolves a
+# relative assets_dir against the running script, not this file).
+ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+TRAY_ICON_DIR = ASSETS_DIR / "icons"
 TRAY_ICON_PATH = TRAY_ICON_DIR / "tray-idle-on-dark-32.png"   # default / fallback
 TRAY_ICON_SIZES = (16, 24, 32, 48)
 
@@ -797,7 +800,7 @@ if __name__ == "__main__":
         # Start the Flet application
         logger.info("Starting Flet application...")
         _FORCE_EXIT_FN = os._exit
-        ft.app(target=main)
+        ft.app(target=main, assets_dir=str(ASSETS_DIR))
 
         # The window is gone. Make sure resources are released, then end the
         # process directly instead of waiting on Flet's teardown threads.
