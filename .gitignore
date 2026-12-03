@@ -141,6 +141,8 @@ client_secret*.json
 oauth_token*
 credentials*.json
 token*.json
+# ...except the designer's colour/typography tokens (no secrets inside)
+!docs/design/tokens.json
 
 # YouTube Music browser authentication
 headers.json

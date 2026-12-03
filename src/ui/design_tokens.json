@@ -1,0 +1,76 @@
+{
+  "meta": {
+    "name": "Playlist Migrator tokens",
+    "version": "0.1.0",
+    "target": "Flet 0.28 / Flutter Material 3 — ft.Theme(color_scheme=ft.ColorScheme(**color.<mode>)) plus extras via a ThemeExtension or a Python dict",
+    "fonts": "Figtree (SIL OFL 1.1) + JetBrains Mono (SIL OFL 1.1), bundle the TTFs in assets/fonts"
+  },
+  "color": {
+    "light": {
+      "primary": "#5A47B8", "onPrimary": "#FFFFFF", "primaryContainer": "#E7E0FF", "onPrimaryContainer": "#1E1060",
+      "secondary": "#605A71", "onSecondary": "#FFFFFF", "secondaryContainer": "#E6DFF4", "onSecondaryContainer": "#1D192B",
+      "tertiary": "#8A4F1C", "onTertiary": "#FFFFFF", "tertiaryContainer": "#FFDCC1", "onTertiaryContainer": "#2F1500",
+      "error": "#B3261E", "onError": "#FFFFFF", "errorContainer": "#F9DEDC", "onErrorContainer": "#410E0B",
+      "surface": "#FCF8F4", "onSurface": "#1E1B18", "onSurfaceVariant": "#4D4640",
+      "surfaceContainerLowest": "#FFFFFF", "surfaceContainerLow": "#F7F2EC", "surfaceContainer": "#F2ECE5", "surfaceContainerHigh": "#ECE6DF", "surfaceContainerHighest": "#E6E0D9",
+      "outline": "#7E766E", "outlineVariant": "#D2C8BE",
+      "inverseSurface": "#33302C", "onInverseSurface": "#F6EFE8", "inversePrimary": "#C9BEFF",
+      "shadow": "#000000", "scrim": "#000000",
+      "success": "#126B5A", "onSuccess": "#FFFFFF", "successContainer": "#C6EFE2", "onSuccessContainer": "#00201A",
+      "warning": "#7A5500", "onWarning": "#FFFFFF", "warningContainer": "#FFDFA6", "onWarningContainer": "#271900",
+      "info": "#2D5DA8", "onInfo": "#FFFFFF", "infoContainer": "#D8E2FF", "onInfoContainer": "#001A41",
+      "disabledContainer": "#E6E0D9", "onDisabled": "#756D66"
+    },
+    "dark": {
+      "primary": "#C9BEFF", "onPrimary": "#2E1D86", "primaryContainer": "#44339E", "onPrimaryContainer": "#E7E0FF",
+      "secondary": "#C9C2DB", "onSecondary": "#322E41", "secondaryContainer": "#484459", "onSecondaryContainer": "#E6DFF4",
+      "tertiary": "#FFB77C", "onTertiary": "#4D2600", "tertiaryContainer": "#6C3A0A", "onTertiaryContainer": "#FFDCC1",
+      "error": "#F2B8B5", "onError": "#601410", "errorContainer": "#8C1D18", "onErrorContainer": "#F9DEDC",
+      "surface": "#151311", "onSurface": "#E9E1DA", "onSurfaceVariant": "#CFC5BB",
+      "surfaceContainerLowest": "#100E0C", "surfaceContainerLow": "#1D1B18", "surfaceContainer": "#221F1C", "surfaceContainerHigh": "#2C2926", "surfaceContainerHighest": "#373431",
+      "outline": "#998F86", "outlineVariant": "#4D4640",
+      "inverseSurface": "#E9E1DA", "onInverseSurface": "#33302C", "inversePrimary": "#5A47B8",
+      "shadow": "#000000", "scrim": "#000000",
+      "success": "#7FD8BE", "onSuccess": "#00382D", "successContainer": "#005143", "onSuccessContainer": "#C6EFE2",
+      "warning": "#F5BE48", "onWarning": "#412D00", "warningContainer": "#5D4200", "onWarningContainer": "#FFDFA6",
+      "info": "#ADC6FF", "onInfo": "#002E69", "infoContainer": "#10448F", "onInfoContainer": "#D8E2FF",
+      "disabledContainer": "#373431", "onDisabled": "#9A918A"
+    }
+  },
+  "typography": {
+    "families": { "sans": "Figtree", "mono": "JetBrains Mono" },
+    "styles": {
+      "displaySmall":   { "family": "Figtree", "size": 36, "weight": 600, "lineHeight": 44, "letterSpacing": -0.25 },
+      "headlineMedium": { "family": "Figtree", "size": 28, "weight": 600, "lineHeight": 36, "letterSpacing": -0.2 },
+      "headlineSmall":  { "family": "Figtree", "size": 24, "weight": 600, "lineHeight": 32, "letterSpacing": 0 },
+      "titleLarge":     { "family": "Figtree", "size": 20, "weight": 600, "lineHeight": 28, "letterSpacing": 0 },
+      "titleMedium":    { "family": "Figtree", "size": 16, "weight": 600, "lineHeight": 24, "letterSpacing": 0.1 },
+      "titleSmall":     { "family": "Figtree", "size": 14, "weight": 600, "lineHeight": 20, "letterSpacing": 0.1 },
+      "bodyLarge":      { "family": "Figtree", "size": 16, "weight": 400, "lineHeight": 24, "letterSpacing": 0.1 },
+      "bodyMedium":     { "family": "Figtree", "size": 14, "weight": 400, "lineHeight": 20, "letterSpacing": 0.15 },
+      "bodySmall":      { "family": "Figtree", "size": 12, "weight": 500, "lineHeight": 16, "letterSpacing": 0.3 },
+      "labelLarge":     { "family": "Figtree", "size": 14, "weight": 600, "lineHeight": 20, "letterSpacing": 0.1 },
+      "labelMedium":    { "family": "Figtree", "size": 12, "weight": 600, "lineHeight": 16, "letterSpacing": 0.4 },
+      "labelSmall":     { "family": "Figtree", "size": 12, "weight": 500, "lineHeight": 16, "letterSpacing": 0.4 },
+      "mono":           { "family": "JetBrains Mono", "size": 14, "weight": 500, "lineHeight": 20, "letterSpacing": 0 }
+    }
+  },
+  "spacing": { "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24, "2xl": 32, "3xl": 48 },
+  "radius": { "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 28, "full": 999 },
+  "elevation": {
+    "level0": [],
+    "level1": [ { "x": 0, "y": 1, "blur": 2, "spread": 0, "color": "shadow", "opacityLight": 0.12, "opacityDark": 0.40 } ],
+    "level2": [ { "x": 0, "y": 2, "blur": 6, "spread": 0, "color": "shadow", "opacityLight": 0.10, "opacityDark": 0.35 }, { "x": 0, "y": 1, "blur": 2, "spread": 0, "color": "shadow", "opacityLight": 0.08, "opacityDark": 0.30 } ],
+    "level3": [ { "x": 0, "y": 8, "blur": 24, "spread": -4, "color": "shadow", "opacityLight": 0.18, "opacityDark": 0.50 }, { "x": 0, "y": 2, "blur": 4, "spread": 0, "color": "shadow", "opacityLight": 0.08, "opacityDark": 0.30 } ],
+    "scrimOpacity": 0.40
+  },
+  "motion": {
+    "stateLayer":    { "ms": 120, "curve": "easeOut",        "use": "hover / pressed / focus colour changes" },
+    "standard":      { "ms": 240, "curve": "easeInOutCubic", "use": "AnimatedSwitcher between card states, chip colour" },
+    "enter":         { "ms": 320, "curve": "easeOutCubic",   "use": "dialogs, sheets, banners, toasts appearing (opacity + scale 0.96→1 or offset 8px)" },
+    "exit":          { "ms": 180, "curve": "easeInCubic",    "use": "anything leaving" },
+    "progress":      { "ms": 600, "curve": "easeInOut",      "use": "progress bar value changes" },
+    "skeletonPulse": { "ms": 1400, "curve": "easeInOut",     "use": "skeleton opacity 0.5 ↔ 1.0, repeat reverse" },
+    "toastHold":     { "ms": 5000, "curve": null,            "use": "toast / 'Reconnected automatically' visible time" }
+  }
+}
