@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=block">
+<style>
+body{margin:0;background:#E6E0D9}
+a{color:#5A47B8}
+a:hover{color:#44339E}
+</style>
+</helmet>
+<div style="padding:64px;display:flex;flex-direction:column;gap:96px;font-family:Figtree,sans-serif;color:#1E1B18;width:max-content">
+  <header style="display:flex;flex-direction:column;gap:12px;max-width:900px">
+    <span style="font:600 14px/20px 'JetBrains Mono',monospace;color:#4D4640">Playlist Migrator · batch 5</span>
+    <h1 style="margin:0;font:600 48px/56px Figtree,sans-serif;letter-spacing:-0.5px">S5 Settings — every state, Light + Dark</h1>
+    <p style="margin:0;font:400 18px/28px Figtree,sans-serif;color:#4D4640;text-wrap:pretty">Frame names follow <code style="font-family:'JetBrains Mono',monospace">&lt;screen&gt;/&lt;element&gt;/&lt;state&gt;/&lt;theme&gt;</code>. Reached from the gear on S1, S2 and S4 (disabled on S3). Settings apply on change — there is no Save button (§6). The prototype frames are wired: Back returns to the screen you came from, Appearance re-themes the frame live, and Delete everything lands on S1 first-run. Other screens: <a href="S1%20Connect.dc.html">S1</a> · <a href="S2%20Choose.dc.html">S2</a> · <a href="S3%20Move.dc.html">S3</a> · <a href="S4%20Done.dc.html">S4</a> · <a href="Rationale%20%26%20Tokens.dc.html">Rationale &amp; Tokens</a>.</p>
+  </header>
+
+  <sc-for list="{{ groups }}" as="g" hint-placeholder-count="2">
+    <section style="display:flex;flex-direction:column;gap:32px">
+      <div style="display:flex;flex-direction:column;gap:8px;max-width:1100px">
+        <h2 style="margin:0;font:600 32px/40px Figtree,sans-serif;letter-spacing:-0.3px">{{ g.title }}</h2>
+        <p style="margin:0;font:400 16px/24px Figtree,sans-serif;color:#4D4640;text-wrap:pretty">{{ g.desc }}</p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:48px 40px;max-width:2400px;align-items:flex-start">
+        <sc-for list="{{ g.frames }}" as="f">
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:#4D4640">{{ f.name }}</span>
+            <div style="border-radius:12px;overflow:hidden;box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.18), 0 2px 4px rgb(0 0 0 / 0.08)">
+              <dc-import name="S5Frame" theme="{{ f.theme }}" from="{{ f.from }}" sp="{{ f.sp }}" ext="{{ f.ext }}" overlay="{{ f.overlay }}" toast="{{ f.toast }}" threshold="{{ f.threshold }}" new-id="{{ f.newId }}" copied="{{ f.copied }}" dlg-svc="{{ f.dlgSvc }}" landed="{{ f.landed }}" scroll="{{ f.scroll }}" w="{{ f.w }}" h="{{ f.h }}" interactive="{{ f.interactive }}" frame-name="{{ f.name }}" hint-size="1100px,760px"></dc-import>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const T = ["light", "dark"];
+    const mk = (el, state, o) => T.map(theme => ({
+      name: `S5-settings/${el}/${state}/${theme}`, theme, from: "S2", sp: "connected", ext: "connected", overlay: "none", toast: "none",
+      threshold: 75, newId: "", copied: false, dlgSvc: "Spotify", landed: "none", scroll: "", w: 1100, h: 760, interactive: false, ...o
+    }));
+    const flat = a => a.flat();
+    const small = { w: 860, h: 600 };
+    return {
+      groups: [
+        { title: "Prototype", desc: "Opened from S2's gear. Try: drag the slider (Reset appears), switch Appearance, Clear cache, Use a different Spotify app… (paste any 32-char lowercase hex), Delete everything → lands on S1 first-run, Back → S2.",
+          frames: flat([mk("screen", "prototype", { interactive: true })]) },
+        { title: "Screen states · 1100 × 760", desc: "One 640 column of section cards — same card, list-row and button anatomy as S1/S2. Section labels are titleSmall in primary. Only one filled button can appear (Connect Spotify, when it's missing). The extension warning uses warningContainer because it blocks the next migration.",
+          frames: flat([
+            mk("screen", "default-both-connected", {}),
+            mk("screen", "default-scrolled-storage-about", { scroll: "bottom" }),
+            mk("screen", "spotify-not-connected", { sp: "not_connected" }),
+            mk("screen", "extension-not-detected", { ext: "missing" }),
+            mk("matching", "slider-moved-reset-visible", { threshold: 85 })
+          ]) },
+        { title: "Minimum window · 860 × 600", desc: "Column unchanged; body scrolls under the app bar. Dialogs cap at the frame height and scroll their body.",
+          frames: flat([
+            mk("screen", "default-860", small),
+            mk("matching", "slider-moved-860", { threshold: 68, ...small }),
+            mk("spotify-app", "replace-client-id-860", { overlay: "spapp", newId: "8b2e7d10c4a94f6e9d3b5a1c7e0f2d48", ...small })
+          ]) },
+        { title: "Use a different Spotify app…", desc: "Small dialog in the wizard's shell: current Client ID read-only with Copy, plus a field validated exactly like A2 (same helper texts). Connect → stays disabled until the new ID passes; success reuses S1's toast. 'Show the setup steps' re-opens wizard A1 for anyone who needs to create a new app (§6).",
+          frames: flat([
+            mk("spotify-app", "empty", { overlay: "spapp" }),
+            mk("spotify-app", "copied-invalid", { overlay: "spapp", copied: true, newId: "My Playlist Mover 2" }),
+            mk("spotify-app", "valid", { overlay: "spapp", newId: "8b2e7d10c4a94f6e9d3b5a1c7e0f2d48" })
+          ]) },
+        { title: "Dialogs & toasts", desc: "Disconnect is the S1 dialog, unchanged. Delete is a two-step confirm: step 1 carries the §6 wording with an outlined error Continue; step 2 is the commit, with the only error-filled button. After Delete the app lands on S1 first-run (last frame).",
+          frames: flat([
+            mk("dialog", "disconnect-spotify", { overlay: "disconnect" }),
+            mk("dialog", "disconnect-youtube-music", { overlay: "disconnect", dlgSvc: "YouTube Music" }),
+            mk("toast", "cache-cleared", { toast: "cleared", scroll: "bottom" }),
+            mk("dialog", "delete-step-1", { overlay: "delete1", scroll: "bottom" }),
+            mk("dialog", "delete-step-2", { overlay: "delete2", scroll: "bottom" }),
+            mk("screen", "after-delete-lands-on-S1-first-run", { landed: "s1" })
+          ]) }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

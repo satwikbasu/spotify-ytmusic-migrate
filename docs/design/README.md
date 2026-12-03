@@ -14,5 +14,4 @@ on `file://`. Serve the folder instead, e.g.
 `python3 -m http.server 8799 --directory docs/design`, and open
 `http://127.0.0.1:8799/S2%20Choose.dc.html`.
 
-Still to come from the designer: Settings (S5), the "Songs we couldn't find"
-view, an S2 density pass, A3 timeout copy, and tray icon sizes.
+Includes S5 Settings, the "Songs we couldn't find" view (S4 not-found/*), tray icons (`Tray Icons.dc.html`, `assets/tray-*.svg`).

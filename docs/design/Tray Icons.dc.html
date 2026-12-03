@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=block">
+<style>
+body{margin:0;background:#E6E0D9}
+a{color:#5A47B8}
+a:hover{color:#44339E}
+</style>
+</helmet>
+<div style="padding:64px;display:flex;flex-direction:column;gap:64px;font-family:Figtree,sans-serif;color:#1E1B18;width:max-content">
+  <header style="display:flex;flex-direction:column;gap:12px;max-width:900px">
+    <span style="font:600 14px/20px 'JetBrains Mono',monospace;color:#4D4640">Playlist Migrator · icons</span>
+    <h1 style="margin:0;font:600 48px/56px Figtree,sans-serif;letter-spacing:-0.5px">Tray icon — idle + migrating</h1>
+    <p style="margin:0;font:400 18px/28px Figtree,sans-serif;color:#4D4640;text-wrap:pretty">Master: <code style="font-family:'JetBrains Mono',monospace">assets/mark-mono.svg</code> (the app-icon's violet tile turns into a blob at 16 px and fights the OS's own tray styling; the mono mark is the same two circles, single colour). Migrating adds a dot top-right with a 4-unit knockout so it reads at 16 px — new master <code style="font-family:'JetBrains Mono',monospace">assets/tray-migrating.svg</code> (currentColor). Ready-to-ship exports: <code style="font-family:'JetBrains Mono',monospace">tray-{idle|migrating}-on-{light|dark}.svg</code>. Ink = onSurface; dot = primary on light, tertiary (apricot) on dark — existing tokens, no new ones. macOS: ship the mono masters as template images (the dot then follows the menu-bar ink).</p>
+  </header>
+  <sc-for list="{{ rows }}" as="r" hint-placeholder-count="4">
+    <section style="display:flex;flex-direction:column;gap:16px">
+      <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif">{{ r.title }}</h2>
+      <div style="display:flex;gap:32px;flex-wrap:wrap;align-items:flex-start">
+        <sc-for list="{{ r.cells }}" as="c">
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:#4D4640">{{ c.name }}</span>
+            <div data-screen-label="{{ c.name }}" style="{{ c.bar }}">
+              <img src="{{ c.src }}" width="{{ c.px }}" height="{{ c.px }}" alt="" style="display:block">
+              <img src="{{ c.src }}" width="{{ c.px2 }}" height="{{ c.px2 }}" alt="" style="display:block">
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const rows = [];
+    for (const v of ["idle", "migrating"]) for (const t of ["light", "dark"]) {
+      rows.push({
+        title: `${v === "idle" ? "Idle" : "Migrating"} · ${t} taskbar (1× and 2×)`,
+        cells: [16, 24, 32, 48].map(px => ({
+          name: `tray/icon/${v}-${px}/${t}`, px, px2: px * 2, src: `assets/tray-${v}-on-${t}.svg`,
+          bar: { display: "flex", alignItems: "center", gap: 24, height: 128, padding: "0 28px", borderRadius: 12, background: t === "light" ? "#F2ECE5" : "#100E0C", border: "1px solid " + (t === "light" ? "#D2C8BE" : "#4D4640") }
+        }))
+      });
+    }
+    return { rows };
+  }
+}
+</script>
+</body>
+</html>

@@ -34,7 +34,7 @@ a:hover{color:#44339E}
           <div style="display:flex;flex-direction:column;gap:10px">
             <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:#4D4640">{{ f.name }}</span>
             <div style="border-radius:12px;overflow:hidden;box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.18), 0 2px 4px rgb(0 0 0 / 0.08)">
-              <dc-import name="S3Frame" theme="{{ f.theme }}" mode="{{ f.mode }}" dataset="{{ f.dataset }}" overlay="{{ f.overlay }}" toast="{{ f.toast }}" w="{{ f.w }}" h="{{ f.h }}" interactive="{{ f.interactive }}" frame-name="{{ f.name }}" hint-size="1100px,760px"></dc-import>
+              <dc-import name="S3Frame" theme="{{ f.theme }}" mode="{{ f.mode }}" dataset="{{ f.dataset }}" overlay="{{ f.overlay }}" toast="{{ f.toast }}" gear-tip="{{ f.gearTip }}" w="{{ f.w }}" h="{{ f.h }}" interactive="{{ f.interactive }}" frame-name="{{ f.name }}" hint-size="1100px,760px"></dc-import>
             </div>
           </div>
         </sc-for>
@@ -48,7 +48,7 @@ class Component extends DCLogic {
   renderVals() {
     const T = ["light", "dark"];
     const mk = (el, state, o) => T.map(theme => ({
-      name: `S3-move/${el}/${state}/${theme}`, theme, mode: "running", dataset: "normal", overlay: "none", toast: "none", w: 1100, h: 760, interactive: false, ...o
+      name: `S3-move/${el}/${state}/${theme}`, theme, mode: "running", dataset: "normal", overlay: "none", toast: "none", gearTip: false, w: 1100, h: 760, interactive: false, ...o
     }));
     const flat = a => a.flat();
     const small = { w: 860, h: 600 };
@@ -80,10 +80,12 @@ class Component extends DCLogic {
             mk("banner", "throttle-daily-quota", { mode: "quota" }),
             mk("banner", "job-stopped-early", { mode: "job-failed" })
           ]) },
-        { title: "Dialogs & toasts", desc: "Stop never says progress will be lost. Keep going is the safe text action; Stop is destructive filled. Tray toast shows once, the first time the window is closed mid-run.",
+        { title: "Dialogs, toasts & tooltip", desc: "Stop never says progress will be lost. Keep going is the safe text action; Stop is destructive filled. Tray toast shows once, the first time the window is closed mid-run. The gear stays visible but disabled (38%) while a job runs; hover/focus shows 'Finish or stop the migration first' (§6).",
           frames: flat([
             mk("dialog", "stop-confirm", { overlay: "stop" }),
-            mk("toast", "still-running-in-tray", { toast: "tray" })
+            mk("toast", "still-running-in-tray", { toast: "tray" }),
+            mk("header", "settings-disabled-tooltip", { gearTip: true }),
+            mk("header", "settings-disabled-tooltip-860", { gearTip: true, ...small })
           ]) }
       ]
     };
