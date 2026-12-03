@@ -738,6 +738,24 @@ class CacheManager:
             logger.error(f"Failed to clear cache: {str(e)}")
             raise
     
+    def clear_match_cache(self) -> None:
+        """Forget cached song matches only (Settings > Clear cache).
+
+        Migration history (playlists, tracks, failed_tracks, migration jobs) is
+        left alone. The file is compacted afterwards so the size shown drops.
+        """
+        try:
+            with self.connection:
+                self.connection.execute("DELETE FROM match_cache")
+            logger.info("Match cache cleared")
+        except sqlite3.Error as e:
+            logger.error(f"Failed to clear match cache: {str(e)}")
+            raise
+        try:
+            self.connection.execute("VACUUM")
+        except sqlite3.Error as e:
+            logger.debug(f"Could not compact cache database: {e}")
+
     def clear_playlist_cache(self, playlist_id: str) -> None:
         """Clear cached data for a specific playlist.
         

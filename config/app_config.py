@@ -35,6 +35,8 @@ WINDOW_MIN_WIDTH = 860
 WINDOW_MIN_HEIGHT = 600
 
 WINDOW_TITLE = "Spotify to YouTube Music Migrator"
+APP_NAME = "Playlist Migrator"
+APP_VERSION = "1.0.0"
 """Application window title."""
 
 

@@ -24,6 +24,7 @@ from src.utils.cache_manager import CacheManager
 from src.utils.rate_limiter import RateLimiter
 from src.utils.background_worker import BackgroundWorker
 from src.utils.notifier import Notifier
+from src.utils import user_config
 from src.searchers.youtube_searcher import YouTubeSearcher
 from src.matchers.track_matcher import TrackMatcher
 from src.migrators.playlist_migrator import PlaylistMigrator
@@ -163,9 +164,11 @@ class MigrationManager:
         )
         logger.info("Initialized YouTubeSearcher")
         
-        # Initialize track matcher (75% threshold for balanced precision)
-        self.track_matcher = TrackMatcher(threshold=75)
-        logger.info("Initialized TrackMatcher with 75% threshold")
+        # Track matcher: strictness comes from Settings > Matching (default 75),
+        # read when a migration starts so a change applies to the next one.
+        threshold = user_config.get_match_threshold()
+        self.track_matcher = TrackMatcher(threshold=threshold)
+        logger.info(f"Initialized TrackMatcher with {threshold}% threshold")
         
         # Initialize playlist migrator
         self.playlist_migrator = PlaylistMigrator(
