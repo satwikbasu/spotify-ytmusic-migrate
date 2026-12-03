@@ -4,6 +4,7 @@ This module provides a unified token management system that combines authenticat
 and encryption for both Spotify and YouTube Music services.
 """
 
+import json
 import os
 import logging
 from typing import Optional
@@ -13,6 +14,7 @@ import spotipy
 from ytmusicapi import YTMusic
 
 from ..auth.spotify_auth import SpotifyAuthenticator
+from ..auth.token_cache import EncryptedTokenCache
 from ..auth.youtube_auth import YouTubeAuthenticator
 from ..capture.session_store import SessionStore
 from ..utils.encryption import (
@@ -50,6 +52,8 @@ class TokenManager:
     MASTER_KEY_PATH = os.path.expanduser("~/.playlist_migrator/master.key")
     
     SPOTIFY_CACHE_NAME = ".spotify_cache"
+    # Where earlier builds left a PLAINTEXT Spotify token; imported once, then deleted.
+    LEGACY_SPOTIFY_CACHE = os.path.expanduser("~/.spotify_cache")
     YOUTUBE_CACHE_NAME = "youtube_oauth.json"
     
     def __init__(
@@ -122,10 +126,37 @@ class TokenManager:
         
         self.tokens_dir = self.TOKENS_DIR
 
+        # The Spotify token lives only in this encrypted store, which spotipy
+        # reads on every API call and writes on login and every refresh.
+        self.spotify_auth.cache_handler = EncryptedTokenCache(
+            self._get_encrypted_path(self.SPOTIFY_CACHE_NAME), self.encryption_key
+        )
+        self._retire_legacy_plaintext_token()
+
         # Captured YouTube Music session (extension -> Native Messaging),
         # Fernet-encrypted under ~/.playlist_migrator/credentials/.
         self.youtube_session_store = SessionStore(key=self.encryption_key)
     
+    def _retire_legacy_plaintext_token(self) -> None:
+        """Import a plaintext token left by an earlier build, then delete it."""
+        legacy = self.LEGACY_SPOTIFY_CACHE
+        if not os.path.exists(legacy):
+            return
+        try:
+            handler = self.spotify_auth.cache_handler
+            if handler.get_cached_token() is None:
+                with open(legacy, "r", encoding="utf-8") as f:
+                    handler.save_token_to_cache(json.load(f))
+                logger.info("Imported a plaintext Spotify token from an earlier version")
+        except Exception as e:
+            logger.warning(f"Could not import legacy Spotify token ({type(e).__name__})")
+        finally:
+            try:
+                os.remove(legacy)
+                logger.info("Removed plaintext Spotify token left by an earlier version")
+            except OSError as e:
+                logger.warning(f"Could not remove plaintext Spotify token: {e}")
+
     def _get_encrypted_path(self, cache_name: str) -> str:
         """Get the path for an encrypted token file.
         
@@ -231,14 +262,8 @@ class TokenManager:
             sp_client = self.spotify_auth.authenticate(cancel_event=cancel_event)
             logger.info("Spotify authentication successful")
             
-            # Encrypt the cache file
-            cache_path = self.spotify_auth.cache_path
-            
-            if os.path.exists(cache_path):
-                self._encrypt_token_file(cache_path, self.SPOTIFY_CACHE_NAME)
-                logger.info("Spotify token encrypted and stored")
-            else:
-                logger.warning("Spotify cache file not found after authentication")
+            # Nothing to encrypt here: the token was written straight into the
+            # encrypted store, and the client keeps reading from it.
             
             return sp_client
             
@@ -281,35 +306,14 @@ class TokenManager:
                 logger.debug("No cached Spotify credentials found")
                 return None
             
-            # Decrypt token to temporary location
-            temp_cache = self._decrypt_to_temp(self.SPOTIFY_CACHE_NAME)
-            
-            try:
-                # Update the authenticator's cache path to use decrypted file.
-                # Drop any previously built auth manager so the new path (and a
-                # freshly resolved loopback port) is actually picked up.
-                original_cache_path = self.spotify_auth.cache_path
-                self.spotify_auth.cache_path = temp_cache
-                self.spotify_auth._sp_oauth = None
+            # The auth manager reads the encrypted store directly, so this client
+            # keeps working (and refreshing) for as long as it is used.
+            self.spotify_auth._sp_oauth = None
+            sp_client = spotipy.Spotify(auth_manager=self.spotify_auth._get_oauth_manager())
+            sp_client.current_user()  # confirm the saved login still works
+            logger.info("Spotify client created from cached credentials")
+            return sp_client
 
-                # Create authenticated client
-                sp_client = spotipy.Spotify(auth_manager=self.spotify_auth._get_oauth_manager())
-                
-                # Test the connection
-                sp_client.current_user()
-                logger.info("Spotify client created from cached credentials")
-                
-                return sp_client
-                
-            finally:
-                # Restore original cache path
-                self.spotify_auth.cache_path = original_cache_path
-                
-                # Clean up temporary file
-                if os.path.exists(temp_cache):
-                    os.remove(temp_cache)
-                    logger.debug("Temporary Spotify cache file removed")
-            
         except Exception as e:
             logger.error(f"Failed to load cached Spotify credentials: {str(e)}")
             return None

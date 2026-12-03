@@ -93,3 +93,37 @@ def test_verify_classifies_errors():
     lim.backoff_seconds = 60
     r = verify_identity(c, lim)
     assert r.code == "rate_limited" and r.retry_after_s == 60
+
+
+def test_unexplained_rejection_logs_the_real_exception(caplog):
+    """First Windows run: "YouTube Music connect failed: rejected" twice, then
+    success, with nothing in app.log saying why. Whatever made the identity
+    check fail must be logged (type and message), never just swallowed."""
+    import logging
+    from unittest.mock import MagicMock
+    from src.capture.verify import verify_identity
+    client = MagicMock()
+    client.get_account_info.side_effect = KeyError(
+        "Unable to find 'header' using path ['actions', 0, 'openPopupAction']")
+    limiter = MagicMock()
+    with caplog.at_level(logging.WARNING, logger="src.capture.verify"):
+        result = verify_identity(client, rate_limiter=limiter)
+    assert result.ok is False
+    logged = " ".join(r.getMessage() for r in caplog.records)
+    assert "KeyError" in logged and "openPopupAction" in logged
+
+
+def test_extension_error_message_is_logged(caplog):
+    """An 'error' sent by the extension was resolved as 'rejected' silently."""
+    import logging
+    from unittest.mock import MagicMock
+    from src.capture.hub import CaptureHub
+    hub = CaptureHub.__new__(CaptureHub)
+    hub._resolve = MagicMock()
+    hub._emit = MagicMock()
+    port = MagicMock(browser="chrome")
+    with caplog.at_level(logging.WARNING, logger="src.capture.hub"):
+        hub._on_extension_message(port, {"type": "error", "code": "cookies_unavailable",
+                                         "message": "cookies.getAll failed", "request_id": "r1"})
+    logged = " ".join(r.getMessage() for r in caplog.records)
+    assert "cookies_unavailable" in logged and "cookies.getAll failed" in logged

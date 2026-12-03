@@ -17,3 +17,12 @@ def _ui_background_work_runs_inline(monkeypatch):
     import src.ui.screens.welcome_screen as ws
     if hasattr(ws, "run_in_background"):
         monkeypatch.setattr(ws, "run_in_background", lambda fn: fn())
+
+
+@pytest.fixture(autouse=True)
+def _never_touch_the_real_legacy_spotify_token(tmp_path, monkeypatch):
+    """TokenManager imports-then-deletes ~/.spotify_cache on construction; tests
+    must never reach the real one."""
+    from src.auth.token_manager import TokenManager
+    monkeypatch.setattr(TokenManager, "LEGACY_SPOTIFY_CACHE",
+                        str(tmp_path / "legacy_spotify_cache_isolated"))

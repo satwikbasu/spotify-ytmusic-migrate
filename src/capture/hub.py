@@ -237,6 +237,8 @@ class CaptureHub:
             port.to_extension(protocol.identity_failed(msg.get("request_id"), "signed_out"))
             self._emit("identity_failed", code="signed_out", browser=port.browser)
         elif t == "error":
+            logger.warning("Extension reported an error: %s %s",
+                           msg.get("code"), str(msg.get("message") or "")[:200])
             self._resolve(msg.get("request_id"),
                           CaptureResult(False, code="rejected", browser=port.browser))
         # ping is answered by the host; nothing to do here.

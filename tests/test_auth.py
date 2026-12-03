@@ -590,21 +590,10 @@ def test_spotify_authenticate_with_only_client_id_runs_pkce_flow(temp_dir, mock_
     mock_spotify.assert_called_once_with(auth_manager=pkce)
 
 
-def test_token_manager_spotify_cache_still_encrypted_at_rest(temp_dir, mock_spotify_token):
-    """After a PKCE login the plaintext cache is encrypted into TOKENS_DIR."""
-    manager = _manager_without_google_creds(temp_dir)
-    cache_path = os.path.join(temp_dir, ".spotify_cache_plain")
-    manager.spotify_auth.cache_path = cache_path
-    with open(cache_path, "w") as f:
-        json.dump(mock_spotify_token, f)
-
-    with patch.object(manager.spotify_auth, 'authenticate', return_value=MagicMock()):
-        manager.authenticate_spotify()
-
-    assert not os.path.exists(cache_path)
-    enc_path = manager._get_encrypted_path(TokenManager.SPOTIFY_CACHE_NAME)
-    assert os.path.exists(enc_path)
-    assert decrypt_json_file(enc_path, manager.encryption_key) == mock_spotify_token
+# test_token_manager_spotify_cache_still_encrypted_at_rest was removed: it asserted
+# the old write-plaintext-then-encrypt step, which deleted the token the client
+# still needed. The token now lives only in an encrypted spotipy cache handler;
+# see tests/test_spotify_token_store.py (real spotipy, real encryption).
 
 
 def test_token_manager_passes_registered_redirect_uri_through(temp_dir):

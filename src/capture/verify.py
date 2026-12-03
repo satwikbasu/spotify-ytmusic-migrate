@@ -60,7 +60,13 @@ def verify_identity(client: Any, rate_limiter=None) -> VerifyResult:
         except ImportError:  # pragma: no cover
             net = ()
         if isinstance(exc, net + (ConnectionError, TimeoutError, OSError)):
+            logger.warning("YouTube Music identity check: network error (%s: %s)",
+                           type(exc).__name__, text[:200])
             return VerifyResult(False, "network")
+        # Not an auth, rate or network error. Record what it actually was:
+        # "rejected" alone left the first real-machine failures unexplained.
+        logger.warning("YouTube Music identity check failed unexpectedly (%s: %s)",
+                       type(exc).__name__, text[:300])
         return VerifyResult(False, "rejected")
     finally:
         try:

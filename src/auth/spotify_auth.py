@@ -188,6 +188,9 @@ class SpotifyAuthenticator:
         self.redirect_uri: str = self.registered_redirect_uri
         self.scope = self.REQUIRED_SCOPES
         self.cache_path = os.path.expanduser("~/.spotify_cache")
+        # When set (TokenManager does), the token lives only in this encrypted
+        # store and cache_path is unused.
+        self.cache_handler = None
 
         self._sp_oauth: Optional[SpotifyPKCE] = None
 
@@ -198,12 +201,14 @@ class SpotifyAuthenticator:
             SpotifyPKCE: Configured PKCE auth manager.
         """
         if self._sp_oauth is None:
+            storage = ({"cache_handler": self.cache_handler} if self.cache_handler is not None
+                       else {"cache_path": self.cache_path})
             self._sp_oauth = SpotifyPKCE(
                 client_id=self.client_id,
                 redirect_uri=self.redirect_uri,
                 scope=self.scope,
-                cache_path=self.cache_path,
                 open_browser=False,  # we open it ourselves (_browser_login)
+                **storage,
             )
             # API calls must never start a login (see _refuse_interactive_login).
             self._sp_oauth._get_auth_response = _refuse_interactive_login
