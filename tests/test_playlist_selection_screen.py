@@ -45,6 +45,20 @@ def page():
 def screen(page, tmp_path, monkeypatch):
     from config import app_config
     monkeypatch.setattr(app_config, "APP_DATA_DIR", tmp_path)  # isolate user_config
+    # Most tests here describe a user who has switched Everything on (the
+    # switch now starts OFF; see TestFirstArrival). That state is set
+    # explicitly instead of relying on a default.
+    s = PlaylistSelectionScreen(page, {'spotify_client': Mock(), 'youtube_client': Mock(),
+                                       mod.EVERYTHING_KEY: True})
+    s.build()
+    return s
+
+
+@pytest.fixture
+def fresh(page, tmp_path, monkeypatch):
+    """S2 as a user first sees it in a session."""
+    from config import app_config
+    monkeypatch.setattr(app_config, "APP_DATA_DIR", tmp_path)
     s = PlaylistSelectionScreen(page, {'spotify_client': Mock(), 'youtube_client': Mock()})
     s.build()
     return s
@@ -97,7 +111,7 @@ class TestInitAndBuild:
         assert s.playlists == [] and s.filtered_playlists == []
         assert s.selected_playlists == set()
         assert s.fetcher is None and s.search_query == ""
-        assert s.everything is True          # first-run default
+        assert s.everything is False         # first-run default: off, nothing picked
         assert s.FULL_SCREEN is True
 
     def test_ui_references_none_before_build(self, page):
@@ -203,6 +217,40 @@ class TestLoadPlaylists:
 
 # ---------------------------------------------------------------- Everything switch
 
+class TestFirstArrival:
+    """Owner decision: Everything starts OFF and nothing is picked; once the
+    user turns Everything on it stays on for the session (never persisted)."""
+
+    def test_everything_is_off_and_nothing_is_picked(self, fresh, sample):
+        load(fresh, sample)
+        assert fresh.everything is False
+        assert fresh.chosen_playlists() == []
+        assert fresh.start_button.disabled is True
+        assert fresh._toolbar.visible is True
+
+    def test_turning_everything_on_is_remembered_for_the_session(self, fresh, sample, page):
+        load(fresh, sample)
+        fresh.on_everything_toggle()
+        again = PlaylistSelectionScreen(page, fresh.app_state)
+        again.build()
+        assert again.everything is True
+
+    def test_it_is_never_saved_across_restarts(self, fresh, sample, page):
+        load(fresh, sample)
+        fresh.on_everything_toggle()
+        restarted = PlaylistSelectionScreen(page, {'spotify_client': Mock()})
+        restarted.build()
+        assert restarted.everything is False
+
+    def test_turning_it_back_off_is_remembered_too(self, fresh, sample, page):
+        load(fresh, sample)
+        fresh.on_everything_toggle()
+        fresh.on_everything_toggle()
+        again = PlaylistSelectionScreen(page, fresh.app_state)
+        again.build()
+        assert again.everything is False
+
+
 class TestEverything:
     def test_everything_on_selects_all_selectable_including_private_and_liked(self, screen, sample):
         private = pl('priv', 'Secret', 10, public=False)
@@ -227,10 +275,13 @@ class TestEverything:
         assert screen._toolbar.visible is True
         assert all(r.on_click is not None for r in screen.playlist_list.controls)
 
-    def test_turning_off_starts_from_full_selection(self, screen, sample):
+    def test_turning_off_leaves_nothing_picked(self, screen, sample):
+        """Was: turning off ticked everything. Now nothing is picked until the
+        user picks (owner decision: 0 selected by default)."""
         load(screen, sample)
         screen.on_everything_toggle()
-        assert screen.selected_playlists == {'playlist1', 'playlist2', 'playlist3'}
+        assert screen.selected_playlists == set()
+        assert screen.start_button.disabled is True
 
     def test_turning_back_on_selects_everything_again(self, screen, sample):
         load(screen, sample)
@@ -318,7 +369,8 @@ class TestSelectionAndStart:
 
     def test_select_none_clears_only_filtered_view(self, screen, sample):
         load(screen, sample)
-        screen.on_everything_toggle()           # all three picked
+        screen.on_everything_toggle()           # manual picking, nothing picked
+        screen.on_select_all_click()            # all three picked
         search(screen, "jazz")
         screen.on_deselect_all_click()
         assert screen.selected_playlists == {'playlist1', 'playlist3'}
@@ -446,7 +498,8 @@ class TestRowsAndBadges:
         assert "badge:already-moved" not in badge_kinds(rows['row:o'])
         screen.on_everything_toggle()
         assert any(r.data == 'row:w' and r.on_click is not None for r in screen.playlist_list.controls)
-        assert 'w' in {p['id'] for p in screen.chosen_playlists()}  # still migrated
+        screen.on_playlist_toggle('w')
+        assert 'w' in {p['id'] for p in screen.chosen_playlists()}  # still selectable
 
     def test_unreadable_playlist_is_skipped_with_line(self, screen):
         load(screen, [pl('u', 'Editorial', 0, unreadable=True), pl('a', 'A', 5)])

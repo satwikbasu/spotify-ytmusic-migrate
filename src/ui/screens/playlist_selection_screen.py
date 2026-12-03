@@ -64,6 +64,14 @@ LIBRARY_KEY = "spotify_library"
 SNAPSHOT_MAX_AGE_DAYS = 7
 # Picks survive a trip to Settings (Back to Connect still clears them).
 SELECTION_KEY = "s2_selection"
+# The Everything switch starts OFF with nothing picked; once the user turns it
+# on it stays on for the rest of the session (never across restarts, where a
+# forgotten switch could start a whole-library run).
+EVERYTHING_KEY = "s2_everything"
+# Playlist ids in the user's YouTube Music library, read once per session so a
+# playlist deleted there stops showing "Already moved". Cleared when a
+# migration starts (it creates playlists) and on Refresh.
+YT_LIBRARY_KEY = "yt_library_playlist_ids"
 
 
 def cached_library(app_state: dict, spotify_client, include_liked: bool) -> Optional[Dict[str, Any]]:
@@ -135,7 +143,7 @@ class PlaylistSelectionScreen(BaseScreen):
         self.already_moved: Dict[str, Dict[str, Any]] = {}
         self.fetcher: Optional[SpotifyFetcher] = None
         self.search_query: str = ""
-        self.everything: bool = True
+        self.everything: bool = False
         self.lib_state: str = LOADING
         self.include_liked_songs: bool = True
         self.library_fetched_at: Optional[datetime] = None
@@ -202,6 +210,7 @@ class PlaylistSelectionScreen(BaseScreen):
     def build(self) -> ft.Control:
         page = self.page
         self.include_liked_songs = user_config.get_include_liked_songs()
+        self.everything = bool(self.app_state.get(EVERYTHING_KEY, False))
         saved = self.app_state.pop(SELECTION_KEY, None)
         if saved is not None:
             self.everything, self.selected_playlists = saved[0], set(saved[1])
@@ -295,6 +304,7 @@ class PlaylistSelectionScreen(BaseScreen):
                 None, self._lookup_already_moved, items)
             self.library_fetched_at = cached.get("fetched_at")
             self.set_playlists(items, moved)
+            await self._forget_deleted_playlists()
             return
 
         logger.info("Loading playlists from Spotify")
@@ -325,6 +335,7 @@ class PlaylistSelectionScreen(BaseScreen):
             await asyncio.get_running_loop().run_in_executor(None, self._save_snapshot, items)
             self.library_fetched_at = entry["fetched_at"]
             self.set_playlists(items, moved)
+            await self._forget_deleted_playlists()
         except ValueError as e:
             logger.error(f"Configuration error: {e}")
             self.lib_state = ERROR
@@ -335,6 +346,62 @@ class PlaylistSelectionScreen(BaseScreen):
             self.lib_state = NETWORK if (isinstance(e, (ConnectionError, TimeoutError))
                                          or any(w in text for w in _NETWORK_WORDS)) else ERROR
             self._render()
+
+    async def _forget_deleted_playlists(self) -> None:
+        """Drop "Already moved" for playlists whose YouTube Music copy was
+        deleted, after the list is already on screen. Never blocks it."""
+        if not self.already_moved:
+            return
+        try:
+            kept = await asyncio.get_running_loop().run_in_executor(
+                None, self._without_deleted, dict(self.already_moved))
+        except Exception as e:  # noqa: BLE001 - badges just stay as they are
+            logger.debug(f"Library check skipped: {e}")
+            return
+        if kept != self.already_moved:
+            self.already_moved = kept
+            self._render()
+
+    def _without_deleted(self, moved: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+        ids = self._youtube_library_ids()
+        if ids is None:
+            return moved
+        kept = {}
+        for pid, info in moved.items():
+            made = [i for i in (info.get('youtube_playlist_ids') or []) if i]
+            if not made or any(i in ids for i in made):
+                kept[pid] = info
+            else:
+                logger.info(f"YouTube Music copy of {pid} is no longer in the library; "
+                            f"treating it as not moved")
+        return kept
+
+    def _youtube_library_ids(self) -> Optional[Set[str]]:
+        """Playlist ids in the YouTube Music library, or None when unknown.
+        One get_library_playlists call per session (ytmusicapi pages it
+        internally, ~25 per request), through the shared YouTube limiter."""
+        if YT_LIBRARY_KEY in self.app_state:
+            return self.app_state[YT_LIBRARY_KEY]
+        yt = self.app_state.get('youtube_client')
+        if yt is None:
+            return None
+        from src.capture.verify import _get_fallback_limiter
+        limiter = _get_fallback_limiter()
+        try:
+            limiter.check_limit()
+            lists = yt.get_library_playlists(limit=None) or []
+            for _ in range(max(1, -(-len(lists) // 25))):
+                limiter.record_request()
+        except Exception as e:  # noqa: BLE001 - unknown, keep every badge
+            logger.info(f"Could not read the YouTube Music library: {e}")
+            return None
+        ids = {str(p.get('playlistId'))[2:] if str(p.get('playlistId', '')).startswith('VL')
+               else p.get('playlistId') for p in lists if p.get('playlistId')}
+        if not ids:
+            # A signed-out session also answers with an empty library: unknown.
+            return None
+        self.app_state[YT_LIBRARY_KEY] = ids
+        return ids
 
     def _remember(self, client, items, fetched_at) -> Dict[str, Any]:
         entry = {"client": client, "items": items, "fetched_at": fetched_at,
@@ -684,10 +751,8 @@ class PlaylistSelectionScreen(BaseScreen):
     def on_everything_toggle(self, e=None) -> None:
         if self.lib_state != READY:
             return
-        if self.everything and not self.selected_playlists:
-            # switching to manual picking starts from the full set, like the design
-            self.selected_playlists = {p['id'] for p in self._selectable()}
         self.everything = not self.everything
+        self.app_state[EVERYTHING_KEY] = self.everything
         self._render()
 
     def on_playlist_toggle(self, playlist_id: str) -> None:
@@ -728,6 +793,7 @@ class PlaylistSelectionScreen(BaseScreen):
         self.page.run_task(self._reload_fresh)
 
     async def _reload_fresh(self) -> None:
+        self.app_state.pop(YT_LIBRARY_KEY, None)
         await self.load_playlists(use_cache=False)
 
     def on_open_spotify(self, e=None) -> None:
@@ -871,6 +937,7 @@ class PlaylistSelectionScreen(BaseScreen):
     def _start_migration(self, playlists: Optional[List[Dict[str, Any]]] = None) -> None:
         """Hand the chosen playlist dicts to S3 via app_state and navigate."""
         chosen = self.chosen_playlists() if playlists is None else playlists
+        self.app_state.pop(YT_LIBRARY_KEY, None)  # this run creates playlists
         self.app_state['selected_playlists'] = chosen
         logger.info(f"Stored {len(chosen)} playlists in app state")
         from src.ui.screens.migration_progress_screen import MigrationProgressScreen

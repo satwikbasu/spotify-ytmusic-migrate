@@ -112,11 +112,10 @@ def test_a_failed_fetch_is_not_cached():
 
 def test_picks_survive_a_trip_to_settings():
     state = {'spotify_client': Mock()}
-    s = _visit(state, _fetcher())
-    s.on_everything_toggle()          # Everything off → pick some
+    s = _visit(state, _fetcher())     # Everything starts off
     s.on_playlist_toggle('p2')
     before = set(s.selected_playlists)
-    assert before and before != {'p1', 'p2'}
+    assert before == {'p2'}
     with patch("src.ui.screens.settings_screen.SettingsScreen.open_from"):
         s._open_settings()
     back = _visit(state, _fetcher())
@@ -255,7 +254,8 @@ def test_clear_cache_in_settings_forgets_the_saved_library(db):
 # ------------------------------------------------------------ re-run warning
 
 def _ready(state=None, moved=None):
-    s = _visit(state or {'spotify_client': Mock()}, _fetcher())
+    # Everything on: both playlists picked (the switch starts off by default)
+    s = _visit(state or {'spotify_client': Mock(), mod.EVERYTHING_KEY: True}, _fetcher())
     s.already_moved = moved or {}
     return s
 
@@ -390,3 +390,74 @@ def _walk(control):
         for c in (child if isinstance(child, list) else [child] if child is not None else []):
             if isinstance(c, ft.Control):
                 yield from _walk(c)
+
+
+# ------------------------------------------------------------ deleted on YouTube Music
+
+class _YT:
+    def __init__(self, library):
+        self.library, self.calls = library, 0
+
+    def get_library_playlists(self, limit=25):
+        self.calls += 1
+        if isinstance(self.library, Exception):
+            raise self.library
+        return [{'playlistId': i} for i in self.library]
+
+
+def _moved_screen(yt, moved, state=None):
+    state = state or {'spotify_client': Mock(), 'youtube_client': yt}
+    with patch.object(PlaylistSelectionScreen, "_lookup_already_moved", return_value=dict(moved)):
+        return _visit(state, _fetcher()), state
+
+
+MOVED_P1 = {'p1': {'completed': True, 'youtube_playlist_ids': ['PL_A']}}
+
+
+def test_a_playlist_deleted_on_youtube_music_is_no_longer_already_moved():
+    s, _ = _moved_screen(_YT(['PL_OTHER']), MOVED_P1)
+    assert s.already_moved == {}
+
+
+def test_a_playlist_still_there_keeps_its_badge():
+    s, _ = _moved_screen(_YT(['PL_A']), MOVED_P1)
+    assert s.already_moved == MOVED_P1
+
+
+def test_library_ids_with_the_browse_prefix_still_match():
+    s, _ = _moved_screen(_YT(['VLPL_A']), MOVED_P1)
+    assert s.already_moved == MOVED_P1
+
+
+def test_the_library_is_read_once_per_session():
+    yt = _YT(['PL_A'])
+    _, state = _moved_screen(yt, MOVED_P1)
+    _moved_screen(yt, MOVED_P1, state)
+    assert yt.calls == 1
+
+
+def test_an_empty_answer_is_unknown_not_everything_deleted():
+    """A signed-out session also returns an empty library."""
+    s, _ = _moved_screen(_YT([]), MOVED_P1)
+    assert s.already_moved == MOVED_P1
+
+
+def test_a_failed_read_keeps_every_badge():
+    s, _ = _moved_screen(_YT(ConnectionError("reset")), MOVED_P1)
+    assert s.already_moved == MOVED_P1
+
+
+def test_nothing_moved_means_no_library_call():
+    yt = _YT(['PL_A'])
+    _moved_screen(yt, {})
+    assert yt.calls == 0
+
+
+def test_starting_a_migration_forgets_the_library_snapshot():
+    """The run creates playlists the old snapshot doesn't have."""
+    yt = _YT(['PL_A'])
+    s, state = _moved_screen(yt, MOVED_P1)
+    assert mod.YT_LIBRARY_KEY in state
+    with patch.object(s, "navigate_to"):
+        s._start_migration([LIB[0]])
+    assert mod.YT_LIBRARY_KEY not in state
