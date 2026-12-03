@@ -289,7 +289,8 @@ class MigrationProgressScreen(BaseScreen):
     async def start_migration(self) -> None:
         """Create/attach the manager, queue the playlists, start polling."""
         try:
-            resume_ids = list(self.app_state.get('resume_job_ids') or [])
+            # Consumed once: a later run from Choose must not look like a resume.
+            resume_ids = list(self.app_state.pop('resume_job_ids', None) or [])
             for key, message in (
                 ('spotify_client', "Spotify client not initialized"),
                 ('youtube_client', "YouTube Music client not initialized"),
@@ -344,7 +345,19 @@ class MigrationProgressScreen(BaseScreen):
                     None, lambda: self.migration_manager.migrate_playlists(
                         playlists=selected_playlists, progress_callback=self.on_progress_update))
 
-            self.job_ids = list(job_ids or [])
+            # Starting the engine resumes interrupted jobs from an earlier session
+            # (they run first). Follow every active job, not only the ones just
+            # picked: otherwise the screen waits on its own queued playlists
+            # while the log shows others being migrated.
+            try:
+                active = list(self.migration_manager.get_active_job_ids() or [])
+            except Exception as ex:  # noqa: BLE001 - fall back to this run's jobs
+                logger.debug(f"Could not list active jobs: {ex}")
+                active = []
+            self.job_ids = list(dict.fromkeys(active + list(job_ids or [])))
+            if len(self.job_ids) > len(job_ids or []):
+                logger.info(f"Following {len(self.job_ids) - len(job_ids or [])} interrupted "
+                            f"migration(s) resumed alongside this run")
             self.app_state['migration_job_ids'] = self.job_ids
             self.total_playlists = len(self.job_ids) or self.total_playlists
 

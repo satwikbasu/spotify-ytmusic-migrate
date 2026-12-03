@@ -657,10 +657,22 @@ class WelcomeScreen(BaseScreen):
             )
             return
 
-        logger.info("Both services authenticated, proceeding to playlist selection")
         self.app_state['spotify_client'] = self.spotify_client
         self.app_state['youtube_client'] = self.youtube_client
         self.app_state['token_manager'] = self.token_manager
+
+        # Work interrupted last time (the app quit or crashed mid-run) picks up
+        # where it left off, visibly: Move in its "Welcome back" state, with
+        # Pause and Stop, instead of resuming unseen when the next run starts.
+        interrupted = self._interrupted_job_ids()
+        if interrupted:
+            logger.info(f"Resuming {len(interrupted)} interrupted migration(s)")
+            self.app_state['resume_job_ids'] = interrupted
+            from src.ui.screens.migration_progress_screen import MigrationProgressScreen
+            self.navigate_to(MigrationProgressScreen)
+            return
+
+        logger.info("Both services authenticated, proceeding to playlist selection")
 
         from src.ui.screens.playlist_selection_screen import PlaylistSelectionScreen
         self.navigate_to(PlaylistSelectionScreen, show_back=True, progress_text="Step 2 of 5")
@@ -771,6 +783,23 @@ class WelcomeScreen(BaseScreen):
             self._start_spotify_connect()
             return
         self._start_youtube_connect()
+
+    def _interrupted_job_ids(self) -> list:
+        """Jobs left unfinished by an earlier session (queued, in progress or
+        waiting for a reconnect), oldest first. None while a run is live in
+        this session: those belong to the screen already following them."""
+        manager = self.app_state.get('migration_manager')
+        if manager is not None:
+            return []
+        cache = self.app_state.get('cache_manager')
+        if cache is None:
+            return []
+        try:
+            from src.utils.background_worker import BackgroundWorker
+            return list(BackgroundWorker(cache).get_active_job_ids())
+        except Exception as e:  # noqa: BLE001 - never block reaching Choose
+            logger.warning(f"Could not check for interrupted migrations: {e}")
+            return []
 
     # ------------------------------------------------------------------
     # YouTube Music: extension bridge (CaptureHub)
