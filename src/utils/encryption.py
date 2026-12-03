@@ -462,3 +462,18 @@ def ensure_master_key(key_path: str = DEFAULT_KEY_PATH) -> bytes:
     except Exception as e:
         logger.debug("OS keystore failed (%s); using file fallback", e)
         return _file_key_fallback(key_path)
+
+
+def delete_master_key(key_path: str = DEFAULT_KEY_PATH) -> None:
+    """Forget the master key everywhere it can live: the OS keystore entry for
+    ``key_path`` and the fallback/legacy key file. Used by "Delete everything";
+    afterwards ``ensure_master_key`` makes a fresh key. Never raises."""
+    if keyring is not None:
+        try:
+            keyring.delete_password(KEYRING_SERVICE, _keyring_account(key_path))
+        except Exception as e:  # not found / no keystore: nothing to forget
+            logger.debug("No keystore master key removed (%s)", type(e).__name__)
+    try:
+        os.remove(os.path.expanduser(key_path))
+    except OSError:
+        pass

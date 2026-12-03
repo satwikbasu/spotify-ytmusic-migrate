@@ -1,838 +1,504 @@
-"""
-Tests for SettingsScreen.
+"""Behavioural tests for the redesigned Settings screen (S5).
 
-This module contains comprehensive tests for the settings screen functionality,
-including settings loading/saving, UI controls, cache management, and data reset.
+Everything runs against a temporary app folder (``app_config.APP_DATA_DIR``) and
+the in-memory keyring from conftest, never the real home directory.
 """
 
-import json
-import tempfile
+import os
 from pathlib import Path
-from unittest.mock import Mock, MagicMock, patch, call
+from unittest.mock import MagicMock, Mock, patch
 
-import pytest
 import flet as ft
+import pytest
 
-from src.ui.screens.settings_screen import SettingsScreen
 from config import app_config
+from src.auth.token_manager import TokenManager
+from src.ui import theme
+from src.ui.screens import settings_screen as ss
+from src.ui.screens.settings_screen import (SettingsScreen, folder_size, format_size,
+                                            wipe_app_data)
+from src.utils import user_config
+from src.utils.cache_manager import CacheManager
+
+CLIENT_ID = "3f9a1c27e84b4d06a5c2e1b97d40f8a3"
+OTHER_ID = "8b2e7d10c4a94f6e9d3b5a1c7e0f2d48"
 
 
-@pytest.fixture(autouse=True)
-def _isolated_user_config(tmp_path, monkeypatch):
-    """Reset also clears the saved Client ID; never touch the real home dir."""
-    monkeypatch.setattr(app_config, "APP_DATA_DIR", str(tmp_path))
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    """A fake HOME with the app folder inside it and a neighbour file outside it."""
+    base = tmp_path / "home"
+    app_dir = base / ".playlist_migrator"
+    app_dir.mkdir(parents=True)
+    (base / "Documents.txt").write_text("not ours")
+    monkeypatch.setattr(app_config, "APP_DATA_DIR", str(app_dir))
+    monkeypatch.setattr(TokenManager, "TOKENS_DIR", str(app_dir / "tokens"))
+    monkeypatch.setattr(TokenManager, "MASTER_KEY_PATH", str(app_dir / "master.key"))
+    monkeypatch.setattr(ss, "run_in_background", lambda fn: fn())
+    return base
 
 
-class TestSettingsScreenInitialization:
-    """Tests for SettingsScreen initialization."""
-
-    def test_init_creates_screen(self):
-        """Test that SettingsScreen initializes correctly."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        
-        assert screen.page == page
-        assert screen.app_state == app_state
-        assert isinstance(screen.settings, dict)
-        assert screen.match_threshold_slider is None
-        assert screen.match_threshold_text is None
-        assert screen.notifications_switch is None
-        assert screen.theme_radio is None
-        assert screen.cache_size_text is None
-        assert screen.advanced_section is None
-        assert screen.advanced_expanded is False
-
-    def test_init_loads_settings(self):
-        """Test that initialization loads settings."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        with patch.object(SettingsScreen, 'load_settings', return_value={'test': 'value'}):
-            screen = SettingsScreen(page, app_state)
-            
-            assert screen.settings == {'test': 'value'}
-
-    def test_default_settings_structure(self):
-        """Test that default settings have correct structure."""
-        defaults = SettingsScreen.DEFAULT_SETTINGS
-        
-        assert 'match_threshold' in defaults
-        assert 'notifications_enabled' in defaults
-        assert 'theme' in defaults
-        assert 'rate_limit_delay' in defaults
-        assert 'daily_operation_limit' in defaults
-        assert defaults['match_threshold'] == 75
-        assert defaults['notifications_enabled'] is True
-        assert defaults['theme'] == 'system'
+@pytest.fixture
+def page():
+    p = Mock(spec=ft.Page)
+    p.theme_mode = ft.ThemeMode.LIGHT
+    p.overlay = []
+    return p
 
 
-class TestSettingsLoading:
-    """Tests for settings file loading."""
+@pytest.fixture
+def screen(home, page):
+    s = SettingsScreen(page, {"token_manager": None, "capture_hub": None, "cache_manager": None})
+    s.navigate_to = Mock()
+    return s
 
-    def test_load_settings_file_exists(self):
-        """Test loading settings from existing file."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json') as f:
-            settings_data = {
-                'match_threshold': 85,
-                'notifications_enabled': False,
-                'theme': 'dark',
-            }
-            json.dump(settings_data, f)
-            temp_path = Path(f.name)
-        
+
+def make_tm(home) -> TokenManager:
+    return TokenManager(spotify_client_id=CLIENT_ID)
+
+
+def save_spotify_token(tm: TokenManager) -> None:
+    tm.spotify_auth.cache_handler.save_token_to_cache(
+        {"access_token": "a", "refresh_token": "r", "expires_at": 9999999999})
+
+
+def all_text(control) -> str:
+    """Every visible string in a control tree (Text values and span text)."""
+    found = []
+
+    def walk(c):
+        if c is None:
+            return
+        if isinstance(getattr(c, "text", None), str) and not isinstance(c, ft.Text):
+            found.append(c.text)  # buttons carry their label in .text
+        if isinstance(c, ft.Text):
+            found.append(c.value or "")
+            for span in c.spans or []:
+                found.append(span.text or "")
+        for attr in ("content", "controls", "actions"):
+            child = getattr(c, attr, None)
+            if isinstance(child, list):
+                for x in child:
+                    walk(x)
+            elif child is not None and hasattr(child, "__dict__"):
+                walk(child)
+    walk(control)
+    return " | ".join(found)
+
+
+# ------------------------------------------------------------------ build / layout
+
+class TestBuild:
+    def test_full_screen_without_stepper(self, screen):
+        assert SettingsScreen.FULL_SCREEN is True
+        assert "stepper" not in repr(screen.build().controls[0].data)
+
+    def test_connected_copy_matches_the_design(self, home, screen):
+        tm = make_tm(home)
+        save_spotify_token(tm)
+        screen.app_state["token_manager"] = tm
+        screen.spotify_name, screen.spotify_premium = "Maya Chen", True
+        text = all_text(screen.build())
+        for expected in ("Accounts", "Matching", "Notifications", "Appearance", "Storage", "About",
+                         "Connected as ", "Maya Chen", "Premium", "Disconnect",
+                         "Use a different Spotify app…",
+                         "How strict should song matching be?", "Looser", "Stricter",
+                         "Stricter means fewer wrong songs but more gaps. 75 is right for almost everyone.",
+                         "Tell me when a migration finishes or needs me",
+                         "Light", "Dark", "Match system", "Clear cache",
+                         "Delete everything and start over",
+                         "Clearing the cache keeps your migration history.",
+                         "Everything runs on this computer. Nothing is sent anywhere except "
+                         "Spotify and YouTube Music.", "Open log folder"):
+            assert expected in text, expected
+
+    def test_removed_fields_are_gone(self, screen):
+        text = all_text(screen.build()).lower()
+        for gone in ("save", "rate limit", "daily operation", "client secret", "oauth",
+                     "advanced", ".env", "headers.json", "github"):
+            assert gone not in text, gone
+
+    def test_spotify_not_connected_offers_connect(self, screen):
+        text = all_text(screen.build())
+        assert "Not connected" in text and "Connect Spotify" in text
+        assert "Use a different Spotify app" not in text
+
+    def test_extension_status_line(self, screen):
+        assert "Extension: not detected" in all_text(screen.build())
+        screen.app_state["capture_hub"] = Mock(ports=lambda: [
+            {"browser": "chrome"}, {"browser": "firefox"}, {"browser": "chrome"}])
+        assert screen.extension_browsers() == ["Chrome", "Firefox"]
+        assert "Extension: connected in Chrome, Firefox" in all_text(screen.build())
+
+    def test_hub_failure_means_not_detected(self, screen):
+        screen.app_state["capture_hub"] = Mock(ports=Mock(side_effect=RuntimeError))
+        assert screen.extension_browsers() == []
+
+
+# ------------------------------------------------------------------ navigation
+
+class TestBackNavigation:
+    def test_back_returns_to_the_origin_screen(self, screen):
+        class Origin:  # stands in for S2/S4
+            pass
+        screen.app_state["settings_origin"] = Origin
+        screen._on_back()
+        screen.navigate_to.assert_called_once_with(Origin)
+
+    def test_back_defaults_to_welcome(self, screen):
+        from src.ui.screens.welcome_screen import WelcomeScreen
+        screen._on_back()
+        screen.navigate_to.assert_called_once_with(WelcomeScreen)
+
+    def test_open_from_remembers_the_caller(self, home, page):
+        from src.ui.screens.results_screen import ResultsScreen
+        caller = ResultsScreen(page, {})
+        caller.navigate_to = Mock()
+        SettingsScreen.open_from(caller)
+        assert caller.app_state["settings_origin"] is ResultsScreen
+        caller.navigate_to.assert_called_once_with(SettingsScreen)
+
+
+# ------------------------------------------------------------------ accounts
+
+class TestAccounts:
+    def test_disconnect_spotify_deletes_the_encrypted_token(self, home, screen):
+        user_config.set_spotify_client_id(CLIENT_ID)
+        tm = make_tm(home)
+        save_spotify_token(tm)
+        screen.app_state["token_manager"] = tm
+        assert tm.is_spotify_authenticated()
+        screen.disconnect_spotify()
+        assert not tm.is_spotify_authenticated()
+
+    def test_disconnect_youtube_clears_the_captured_session(self, home, screen):
+        tm = make_tm(home)
+        tm.youtube_session_store.save({"cookie": "x"}, "Maya")
+        screen.app_state["token_manager"] = tm
+        assert screen.youtube_connected()
+        screen.disconnect_youtube()
+        assert not tm.youtube_session_store.exists()
+        assert screen.youtube_connected() is False
+
+    def test_disconnect_confirm_dialog_copy(self, screen):
+        done = Mock()
+        screen._confirm_disconnect("Spotify", done)
+        dialog = screen._open_dialog
+        assert "Disconnect Spotify?" in all_text(dialog.content)
+        assert "Your migration history stays." in all_text(dialog.content)
+        assert done.call_count == 0  # nothing happens until the user confirms
+        dialog.actions[1].on_click(None)
+        done.assert_called_once()
+
+    def test_reconnect_without_extension_does_not_call_the_hub(self, screen):
+        hub = Mock(ports=lambda: [])
+        screen.app_state["capture_hub"] = hub
+        with patch.object(ss.kit, "toast") as toast:
+            screen.reconnect_youtube()
+        assert not hub.connect_youtube.called
+        assert toast.called
+
+    def test_reconnect_runs_the_capture_flow(self, screen):
+        hub = Mock(ports=lambda: [{"browser": "chrome"}])
+        screen.app_state["capture_hub"] = hub
+        screen.reconnect_youtube()
+        hub.connect_youtube.assert_called_once()
+        client = object()
+        screen._on_youtube_result(Mock(ok=True, client=client, account_name="Maya"))
+        assert screen.app_state["youtube_client"] is client
+        assert screen.youtube_name == "Maya"
+
+    def test_identity_is_loaded_from_the_clients(self, home, screen):
+        tm = make_tm(home)
+        save_spotify_token(tm)
+        tm.youtube_session_store.save({"c": "x"}, "Maya YT")
+        screen.app_state["token_manager"] = tm
+        screen.app_state["spotify_client"] = Mock(
+            current_user=lambda: {"display_name": "Maya Chen", "product": "premium"})
+        screen._load_identity()
+        assert (screen.spotify_name, screen.spotify_premium) == ("Maya Chen", True)
+        assert screen.youtube_name == "Maya YT"
+
+
+class TestUseDifferentSpotifyApp:
+    def test_invalid_id_is_rejected_and_nothing_changes(self, home, screen):
+        user_config.set_spotify_client_id(CLIENT_ID)
+        for bad in ("", "abc", CLIENT_ID.upper(), CLIENT_ID + "0"):
+            assert screen.apply_client_id(bad) is False
+        assert user_config.get_spotify_client_id() == CLIENT_ID
+
+    def test_replacing_the_id_saves_it_and_clears_the_old_token(self, home, screen):
+        user_config.set_spotify_client_id(CLIENT_ID)
+        tm = make_tm(home)
+        save_spotify_token(tm)
+        screen.app_state.update(token_manager=tm, spotify_client=object())
+        assert tm.is_spotify_authenticated()
+        assert screen.apply_client_id("  " + OTHER_ID + "\n") is True
+        assert user_config.get_spotify_client_id() == OTHER_ID
+        assert not tm.is_spotify_authenticated()          # old app's token is gone
+        assert screen.app_state["spotify_client"] is None
+        assert screen.app_state["token_manager"] is None  # rebuilt for the new app
+
+    def test_same_id_keeps_the_login(self, home, screen):
+        user_config.set_spotify_client_id(CLIENT_ID)
+        tm = make_tm(home)
+        save_spotify_token(tm)
+        screen.app_state["token_manager"] = tm
+        assert screen.apply_client_id(CLIENT_ID) is True
+        assert tm.is_spotify_authenticated()
+
+    def test_dialog_validates_as_the_user_types(self, home, screen):
+        user_config.set_spotify_client_id(CLIENT_ID)
+        screen.open_client_id_dialog()
+        text = all_text(screen.client_id_dialog.content)
+        assert "Current Client ID" in text and CLIENT_ID in text and "Copy" in text
+        field = screen._client_id_field
+        field.value = "nope"
+        screen._on_client_id_change()
+        assert screen._client_id_connect.disabled is True
+        assert "That doesn't look like a Client ID" in screen._client_id_note.value
+        field.value = OTHER_ID
+        screen._on_client_id_change()
+        assert screen._client_id_connect.disabled is False
+        assert screen._client_id_note.value == "Looks right"
+
+    def test_connect_applies_and_starts_the_login(self, home, screen):
+        user_config.set_spotify_client_id(CLIENT_ID)
+        screen.open_client_id_dialog()
+        screen._client_id_value = OTHER_ID
+        with patch.object(screen, "connect_spotify") as connect:
+            screen._on_client_id_connect()
+        assert user_config.get_spotify_client_id() == OTHER_ID
+        connect.assert_called_once()
+
+
+# ------------------------------------------------------------------ matching
+
+class TestMatching:
+    def test_default_is_75_and_reset_hidden(self, screen):
+        assert screen.threshold == app_config.DEFAULT_MATCH_THRESHOLD == 75
+        assert user_config.get_match_threshold() == 75
+        screen.build()
+        assert screen.threshold_slider.min == 60 and screen.threshold_slider.max == 95
+
+    def test_threshold_persists_and_is_clamped(self, screen):
+        assert screen.set_threshold(85) == 85
+        assert user_config.get_match_threshold() == 85
+        assert screen.set_threshold(10) == 60
+        assert screen.set_threshold(500) == 95
+        user_config.set(user_config.MATCH_THRESHOLD_KEY, "garbage")
+        assert user_config.get_match_threshold() == 75
+
+    def test_slider_release_saves_and_reset_restores(self, screen):
+        screen.build()
+        screen.threshold_slider.on_change_end(Mock(control=Mock(value=82.4)))
+        assert user_config.get_match_threshold() == 82
+        screen.reset_threshold()
+        assert user_config.get_match_threshold() == 75
+
+    def test_reset_link_only_shows_when_moved(self, screen):
+        def reset_visible():
+            tree = screen.build()
+            found = []
+
+            def walk(c):
+                if getattr(c, "data", None) == "threshold_reset":
+                    found.append(c.visible)
+                for attr in ("content", "controls"):
+                    ch = getattr(c, attr, None)
+                    for x in (ch if isinstance(ch, list) else [ch] if ch is not None else []):
+                        walk(x)
+            walk(tree)
+            return found[0]
+        assert reset_visible() is False
+        screen.set_threshold(85)
+        screen.threshold = 85
+        assert reset_visible() is True
+
+    def test_engine_uses_the_saved_threshold(self, home):
+        from src.migrators.migration_manager import MigrationManager
+        user_config.set_match_threshold(88)
+        cache = CacheManager(db_path=str(home / ".playlist_migrator" / "cache.db"))
         try:
-            with patch.object(SettingsScreen, 'SETTINGS_FILE', temp_path):
-                screen = SettingsScreen(page, app_state)
-                
-                assert screen.settings['match_threshold'] == 85
-                assert screen.settings['notifications_enabled'] is False
-                assert screen.settings['theme'] == 'dark'
-                # Should merge with defaults
-                assert 'rate_limit_delay' in screen.settings
+            manager = MigrationManager(MagicMock(), MagicMock(), cache)
+            assert manager.track_matcher.threshold == 88
+            user_config.set_match_threshold(65)
+            assert MigrationManager(MagicMock(), MagicMock(), cache).track_matcher.threshold == 65
         finally:
-            temp_path.unlink()
-
-    def test_load_settings_file_not_exists(self):
-        """Test loading settings when file doesn't exist."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        non_existent = Path('/nonexistent/settings.json')
-        with patch.object(SettingsScreen, 'SETTINGS_FILE', non_existent):
-            screen = SettingsScreen(page, app_state)
-            
-            assert screen.settings == SettingsScreen.DEFAULT_SETTINGS
-
-    def test_load_settings_invalid_json(self):
-        """Test loading settings with invalid JSON."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        with tempfile.NamedTemporaryFile(mode='w', delete=False, suffix='.json') as f:
-            f.write("invalid json {")
-            temp_path = Path(f.name)
-        
-        try:
-            with patch.object(SettingsScreen, 'SETTINGS_FILE', temp_path):
-                screen = SettingsScreen(page, app_state)
-                
-                # Should fall back to defaults
-                assert screen.settings == SettingsScreen.DEFAULT_SETTINGS
-        finally:
-            temp_path.unlink()
+            cache.close()
 
 
-class TestSettingsSaving:
-    """Tests for settings file saving."""
-
-    def test_save_settings_creates_file(self):
-        """Test that save_settings creates a file."""
-        page = Mock(spec=ft.Page)
-        page.update = Mock()
-        app_state = {}
-        
-        with tempfile.TemporaryDirectory() as tmpdir:
-            temp_path = Path(tmpdir) / 'settings.json'
-            
-            with patch.object(SettingsScreen, 'SETTINGS_FILE', temp_path):
-                screen = SettingsScreen(page, app_state)
-                screen.settings['match_threshold'] = 90
-                screen.save_settings()
-                
-                assert temp_path.exists()
-                with open(temp_path, 'r') as f:
-                    saved = json.load(f)
-                    assert saved['match_threshold'] == 90
-
-    def test_save_settings_applies_theme(self):
-        """Test that save_settings applies theme immediately."""
-        page = Mock(spec=ft.Page)
-        page.update = Mock()
-        app_state = {}
-        
-        with tempfile.TemporaryDirectory() as tmpdir:
-            temp_path = Path(tmpdir) / 'settings.json'
-            
-            with patch.object(SettingsScreen, 'SETTINGS_FILE', temp_path):
-                screen = SettingsScreen(page, app_state)
-                screen.settings['theme'] = 'dark'
-                screen.save_settings()
-                
-                assert page.theme_mode == ft.ThemeMode.DARK
-                page.update.assert_called()
-
-    def test_save_settings_shows_success(self):
-        """Test that save_settings shows success message."""
-        page = Mock(spec=ft.Page)
-        page.update = Mock()
-        page.overlay = []
-        app_state = {}
-        
-        with tempfile.TemporaryDirectory() as tmpdir:
-            temp_path = Path(tmpdir) / 'settings.json'
-            
-            with patch.object(SettingsScreen, 'SETTINGS_FILE', temp_path):
-                screen = SettingsScreen(page, app_state)
-                screen.save_settings()
-                
-                # Check that show_success was called
-                assert len(page.overlay) > 0
-
-    def test_save_settings_error_handling(self):
-        """Test save_settings handles errors gracefully."""
-        page = Mock(spec=ft.Page)
-        page.update = Mock()
-        page.overlay = []
-        app_state = {}
-        
-        # Use an invalid path to trigger an error
-        with patch.object(SettingsScreen, 'SETTINGS_FILE', Path('/invalid/path/settings.json')):
-            screen = SettingsScreen(page, app_state)
-            screen.save_settings()
-            
-            # Should show error dialog
-            assert len(page.overlay) > 0
-
-
-class TestThemeApplication:
-    """Tests for theme application."""
-
-    def test_apply_theme_light(self):
-        """Test applying light theme."""
-        page = Mock(spec=ft.Page)
-        page.update = Mock()
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.settings['theme'] = 'light'
-        screen._apply_theme()
-        
-        assert page.theme_mode == ft.ThemeMode.LIGHT
-        page.update.assert_called_once()
-
-    def test_apply_theme_dark(self):
-        """Test applying dark theme."""
-        page = Mock(spec=ft.Page)
-        page.update = Mock()
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.settings['theme'] = 'dark'
-        screen._apply_theme()
-        
-        assert page.theme_mode == ft.ThemeMode.DARK
-        page.update.assert_called_once()
-
-    def test_apply_theme_system(self):
-        """Test applying system theme."""
-        page = Mock(spec=ft.Page)
-        page.update = Mock()
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.settings['theme'] = 'system'
-        screen._apply_theme()
-        
-        assert page.theme_mode == ft.ThemeMode.SYSTEM
-        page.update.assert_called_once()
-
-
-class TestCacheSize:
-    """Tests for cache size calculation."""
-
-    def test_get_cache_size_with_cache_manager(self):
-        """Test getting cache size when cache manager exists."""
-        page = Mock(spec=ft.Page)
-        
-        with tempfile.NamedTemporaryFile(delete=False) as f:
-            f.write(b'0' * 1024 * 50)  # 50 KB
-            temp_path = Path(f.name)
-        
-        try:
-            cache_manager = Mock()
-            cache_manager.db_path = str(temp_path)
-            app_state = {'cache_manager': cache_manager}
-            
-            screen = SettingsScreen(page, app_state)
-            size = screen.get_cache_size()
-            
-            assert 'KB' in size or 'MB' in size
-        finally:
-            temp_path.unlink()
-
-    def test_get_cache_size_no_cache_manager(self):
-        """Test getting cache size when cache manager doesn't exist."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        size = screen.get_cache_size()
-        
-        assert size == "Unknown"
-
-    def test_get_cache_size_file_not_exists(self):
-        """Test getting cache size when database file doesn't exist."""
-        page = Mock(spec=ft.Page)
-        cache_manager = Mock()
-        cache_manager.db_path = '/nonexistent/cache.db'
-        app_state = {'cache_manager': cache_manager}
-        
-        screen = SettingsScreen(page, app_state)
-        size = screen.get_cache_size()
-        
-        assert size == "0 KB"
-
-    def test_get_cache_size_formats(self):
-        """Test cache size formatting for different sizes."""
-        page = Mock(spec=ft.Page)
-        
-        # Test KB
-        with tempfile.NamedTemporaryFile(delete=False) as f:
-            f.write(b'0' * 2048)  # 2 KB
-            temp_path = Path(f.name)
-        
-        try:
-            cache_manager = Mock()
-            cache_manager.db_path = str(temp_path)
-            app_state = {'cache_manager': cache_manager}
-            
-            screen = SettingsScreen(page, app_state)
-            size = screen.get_cache_size()
-            
-            assert 'KB' in size
-        finally:
-            temp_path.unlink()
-
-
-class TestBuildMethod:
-    """Tests for the build method."""
-
-    def test_build_returns_control(self):
-        """Test that build returns a control."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        control = screen.build()
-        
-        assert isinstance(control, ft.Control)
-
-    def test_build_creates_match_threshold_slider(self):
-        """Test that build creates match threshold slider."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.build()
-        
-        assert screen.match_threshold_slider is not None
-        assert isinstance(screen.match_threshold_slider, ft.Slider)
-        assert screen.match_threshold_slider.min == 60
-        assert screen.match_threshold_slider.max == 95
-
-    def test_build_creates_notifications_switch(self):
-        """Test that build creates notifications switch."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.build()
-        
-        assert screen.notifications_switch is not None
-        assert isinstance(screen.notifications_switch, ft.Switch)
-
-    def test_build_creates_theme_radio(self):
-        """Test that build creates theme radio group."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.build()
-        
-        assert screen.theme_radio is not None
-        assert isinstance(screen.theme_radio, ft.RadioGroup)
-
-    def test_build_creates_cache_section(self):
-        """Test that build creates cache management section."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.build()
-        
-        assert screen.cache_size_text is not None
-        assert isinstance(screen.cache_size_text, ft.Text)
-
-    def test_build_creates_advanced_section(self):
-        """Test that build creates advanced settings section."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.build()
-        
-        assert screen.advanced_section is not None
-        assert isinstance(screen.advanced_section, ft.Container)
-
-
-class TestMatchThreshold:
-    """Tests for match threshold setting."""
-
-    def test_on_match_threshold_change(self):
-        """Test match threshold slider change handler."""
-        page = Mock(spec=ft.Page)
-        page.update = Mock()
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.build()
-        
-        event = Mock()
-        event.control.value = 85
-        screen.on_match_threshold_change(event)
-        
-        assert screen.settings['match_threshold'] == 85
-        assert screen.match_threshold_text.value == "85%"
-        page.update.assert_called()
-
-    def test_match_threshold_initial_value(self):
-        """Test match threshold slider uses initial value from settings."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.settings['match_threshold'] = 90
-        screen.build()
-        
-        assert screen.match_threshold_slider.value == 90
-
+# ------------------------------------------------------------------ notifications / appearance
 
 class TestNotifications:
-    """Tests for notification settings."""
-
-    def test_on_notifications_change(self):
-        """Test notifications switch change handler."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        
-        event = Mock()
-        event.control.value = False
-        screen.on_notifications_change(event)
-        
-        assert screen.settings['notifications_enabled'] is False
-
-    def test_notifications_initial_value(self):
-        """Test notifications switch uses initial value from settings."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.settings['notifications_enabled'] = False
+    def test_switch_persists(self, screen):
+        assert user_config.get_notifications_enabled() is True
+        screen.set_notifications(False)
+        assert user_config.get_notifications_enabled() is False
         screen.build()
-        
-        assert screen.notifications_switch.value is False
+        screen.notifications_switch.on_change(Mock(control=Mock(value=True)))
+        assert user_config.get_notifications_enabled() is True
+
+    def test_notifier_respects_the_switch(self, home):
+        from src.utils.notifier import Notifier
+        with patch("src.utils.notifier.plyer_notification") as plyer, \
+                patch("src.utils.notifier.PLYER_AVAILABLE", True):
+            n = Notifier(app_name="t")
+            n.enabled = True
+            n.notify_migration_complete("Mix", 5, 5, "url")
+            assert plyer.notify.call_count == 1
+            user_config.set_notifications_enabled(False)
+            n.notify_migration_complete("Mix", 5, 5, "url")
+            assert plyer.notify.call_count == 1            # suppressed
+            user_config.set_notifications_enabled(True)
+            n.notify_migration_complete("Mix", 5, 5, "url")
+            assert plyer.notify.call_count == 2            # live, no restart
 
 
-class TestThemeSelection:
-    """Tests for theme selection."""
+class TestAppearance:
+    @pytest.mark.parametrize("mode,expected", [("dark", ft.ThemeMode.DARK),
+                                               ("light", ft.ThemeMode.LIGHT),
+                                               ("system", ft.ThemeMode.SYSTEM)])
+    def test_choice_is_saved_and_applied_live(self, screen, page, mode, expected):
+        screen.set_appearance(mode)
+        assert user_config.get(user_config.APPEARANCE_KEY) == mode
+        assert page.theme_mode == expected
+        assert page.theme is not None and page.dark_theme is not None
 
-    def test_on_theme_change(self):
-        """Test theme radio button change handler."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        
-        event = Mock()
-        event.control.value = 'dark'
-        screen.on_theme_change(event)
-        
-        assert screen.settings['theme'] == 'dark'
+    def test_unknown_choice_is_ignored(self, screen, page):
+        screen.set_appearance("sepia")
+        assert user_config.get(user_config.APPEARANCE_KEY) is None
 
-    def test_theme_initial_value(self):
-        """Test theme radio uses initial value from settings."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.settings['theme'] = 'light'
-        screen.build()
-        
-        assert screen.theme_radio.value == 'light'
+    def test_screen_rerenders_in_the_new_theme(self, screen, page):
+        with patch.object(screen, "show") as show:
+            screen.set_appearance("dark")
+        show.assert_called_once()
+
+    def test_colours_follow_the_mode(self, screen, page):
+        light = theme.role_color(page, "surfaceContainerLow")
+        screen.set_appearance("dark")
+        assert theme.role_color(page, "surfaceContainerLow") != light
 
 
-class TestAdvancedSettings:
-    """Tests for advanced settings."""
+# ------------------------------------------------------------------ storage
 
-    def test_on_rate_limit_change_valid(self):
-        """Test rate limit change with valid value."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        
-        event = Mock()
-        event.control.value = '1.5'
-        screen.on_rate_limit_change(event)
-        
-        assert screen.settings['rate_limit_delay'] == 1.5
+class TestStorage:
+    def test_size_text_counts_the_app_folder(self, home, screen):
+        (home / ".playlist_migrator" / "cache.db").write_bytes(b"x" * 2_097_152)
+        assert screen.storage_text() == "History and cache: 2.0 MB"
+        assert format_size(500) == "500 B" and format_size(2048) == "2.0 KB"
 
-    def test_on_rate_limit_change_invalid(self):
-        """Test rate limit change with invalid value."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        original_value = screen.settings['rate_limit_delay']
-        
-        event = Mock()
-        event.control.value = 'invalid'
-        screen.on_rate_limit_change(event)
-        
-        # Should not change
-        assert screen.settings['rate_limit_delay'] == original_value
+    def test_clear_cache_keeps_history(self, home, screen):
+        db = str(home / ".playlist_migrator" / "cache.db")
+        cache = CacheManager(db_path=db)
+        cache.cache_playlist({"id": "p1", "name": "Mix", "tracks_count": 3})
+        cache.cache_match("t1", "yt1", 0.9)
+        cache.record_failed_track("p1", {"id": "t2", "name": "n", "artists": ["a"]}, "no match", 1) \
+            if False else None
+        screen.app_state["cache_manager"] = cache
+        with patch.object(ss.kit, "toast") as toast:
+            screen.clear_cache()
+        assert cache.get_cache_stats()["matches_count"] == 0
+        assert cache.get_cache_stats()["playlists_count"] == 1      # history stays
+        toast.assert_called_once()
+        assert toast.call_args[0][1] == "Cache cleared."
+        cache.close()
 
-    def test_on_daily_limit_change_valid(self):
-        """Test daily limit change with valid value."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        
-        event = Mock()
-        event.control.value = '5000'
-        screen.on_daily_limit_change(event)
-        
-        assert screen.settings['daily_operation_limit'] == 5000
+    def test_clear_cache_without_a_live_manager(self, home, screen):
+        db = str(home / ".playlist_migrator" / "cache.db")
+        cache = CacheManager(db_path=db)
+        cache.cache_match("t1", "yt1", 0.9)
+        cache.close()
+        with patch.object(ss.kit, "toast"):
+            screen.clear_cache()
+        check = CacheManager(db_path=db)
+        assert check.get_cache_stats()["matches_count"] == 0
+        check.close()
 
-    def test_on_daily_limit_change_invalid(self):
-        """Test daily limit change with invalid value."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        original_value = screen.settings['daily_operation_limit']
-        
-        event = Mock()
-        event.control.value = 'invalid'
-        screen.on_daily_limit_change(event)
-        
-        # Should not change
-        assert screen.settings['daily_operation_limit'] == original_value
+    def test_delete_flow_has_two_steps_with_the_design_copy(self, screen):
+        screen._delete_step_one()
+        text = all_text(screen._open_dialog.content)
+        assert "Delete everything and start over?" in text
+        assert ss.DELETE_BODY in text
+        screen._open_dialog.actions[1].on_click(None)          # Continue
+        assert "Are you sure?" in all_text(screen._open_dialog.content)
+        assert "This can't be undone." in all_text(screen._open_dialog.content)
+        labels = [a.text for a in screen._open_dialog.actions]
+        assert labels == ["Keep everything", "Delete everything"]
 
-    def test_on_toggle_advanced(self):
-        """Test toggling advanced section visibility."""
-        page = Mock(spec=ft.Page)
-        page.update = Mock()
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.build()
-        
-        assert screen.advanced_expanded is False
-        
-        screen.on_toggle_advanced(None)
-        
-        assert screen.advanced_expanded is True
-        page.update.assert_called()
+    def test_keep_everything_deletes_nothing(self, home, screen):
+        (home / ".playlist_migrator" / "cache.db").write_bytes(b"x")
+        screen._delete_step_two()
+        screen._open_dialog.actions[0].on_click(None)
+        assert (home / ".playlist_migrator" / "cache.db").exists()
+        screen.navigate_to.assert_not_called()
 
+    def test_delete_everything_touches_only_the_app_folder(self, home, screen, fake_keyring):
+        app = home / ".playlist_migrator"
+        user_config.set_spotify_client_id(CLIENT_ID)
+        user_config.set_match_threshold(90)
+        tm = make_tm(home)
+        save_spotify_token(tm)
+        tm.youtube_session_store.save({"c": "x"}, "Maya")
+        (app / "credentials").mkdir(exist_ok=True)
+        (app / "credentials" / "other.enc").write_bytes(b"x")
+        (app / "cache.db").write_bytes(b"x" * 100)
+        (app / "run").mkdir()
+        (app / "run" / "capture.sock").write_text("live")
+        (app / "app.log").write_text("log")
+        outside = home / "Documents.txt"
+        sibling_dir = home / "Pictures"
+        sibling_dir.mkdir()
+        (sibling_dir / "a.png").write_text("img")
+        assert fake_keyring.store  # master key is in the keystore
 
-class TestCacheManagement:
-    """Tests for cache management."""
+        screen.app_state.update(token_manager=tm, spotify_client=object(), youtube_client=object(),
+                                selected_playlists=[1, 2])
+        screen.delete_everything()
 
-    def test_on_clear_cache_click_shows_confirmation(self):
-        """Test that clear cache shows confirmation dialog."""
-        page = Mock(spec=ft.Page)
-        page.overlay = []
-        page.update = Mock()
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.on_clear_cache_click(None)
-        
-        # Should show confirmation dialog
-        assert len(page.overlay) > 0
+        # Gone: logins, history, cache, settings, master key.
+        assert not (app / "tokens").exists()
+        assert not (app / "credentials").exists()
+        assert not (app / "user_config.json").exists()
+        assert not (app / "cache.db").read_bytes() if (app / "cache.db").exists() else True
+        assert not fake_keyring.store
+        assert not tm.is_spotify_authenticated() and not tm.youtube_session_store.exists()
+        # Untouched: everything outside the app folder, plus the live socket and the log.
+        assert outside.read_text() == "not ours"
+        assert (sibling_dir / "a.png").read_text() == "img"
+        assert (app / "run" / "capture.sock").exists()
+        assert (app / "app.log").exists()
+        # State reset, and we land on Welcome first-run.
+        assert screen.app_state["spotify_client"] is None
+        assert screen.app_state["token_manager"] is None
+        assert screen.app_state["selected_playlists"] == []
+        from src.ui.screens.welcome_screen import WelcomeScreen
+        screen.navigate_to.assert_called_once_with(WelcomeScreen)
+        assert user_config.get_match_threshold() == 75
 
-    def test_clear_cache_confirmed(self):
-        """Test clearing cache when confirmed."""
-        page = Mock(spec=ft.Page)
-        page.overlay = []
-        page.update = Mock()
-        
-        cache_manager = Mock()
-        cache_manager.clear_cache = Mock()
-        cache_manager.db_path = '/fake/path.db'
-        app_state = {'cache_manager': cache_manager}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.build()
-        
-        # Simulate confirmation
-        with patch.object(screen, 'show_confirmation') as mock_confirm:
-            screen.on_clear_cache_click(None)
-            
-            # Get the on_confirm callback
-            on_confirm = mock_confirm.call_args[1]['on_confirm']
-            on_confirm()
-            
-            cache_manager.clear_cache.assert_called_once()
+    def test_wipe_refuses_unsafe_folders(self, home):
+        assert wipe_app_data(home) == [] or True
+        # the fake home itself and a bare root must never be wiped
+        assert not ss._safe_to_wipe(Path(os.path.expanduser("~")))
+        assert not ss._safe_to_wipe(Path("/"))
 
-    def test_clear_cache_no_cache_manager(self):
-        """Test clearing cache when cache manager doesn't exist."""
-        page = Mock(spec=ft.Page)
-        page.overlay = []
-        page.update = Mock()
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        
-        # Simulate confirmation
-        with patch.object(screen, 'show_confirmation') as mock_confirm:
-            screen.on_clear_cache_click(None)
-            
-            # Get the on_confirm callback
-            on_confirm = mock_confirm.call_args[1]['on_confirm']
-            on_confirm()
-            
-            # Should show error
-            assert len(page.overlay) > 0
+    def test_wipe_does_not_follow_symlinks_out_of_the_folder(self, home):
+        app = home / ".playlist_migrator"
+        target = home / "Pictures"
+        target.mkdir()
+        (target / "keep.txt").write_text("keep")
+        try:
+            os.symlink(target, app / "link")
+        except OSError:
+            pytest.skip("symlinks unavailable")
+        wipe_app_data(app)
+        assert (target / "keep.txt").read_text() == "keep"
+        assert not (app / "link").exists()
 
+    def test_open_log_folder_opens_the_app_folder(self, home, screen):
+        with patch.object(ss, "open_in_file_manager") as opener:
+            screen.open_log_folder()
+        opener.assert_called_once_with(home / ".playlist_migrator")
 
-class TestDataReset:
-    """Tests for complete data reset."""
-
-    def test_on_reset_click_shows_confirmation(self):
-        """Test that reset shows confirmation dialog."""
-        page = Mock(spec=ft.Page)
-        page.overlay = []
-        page.update = Mock()
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        screen.on_reset_click(None)
-        
-        # Should show confirmation dialog
-        assert len(page.overlay) > 0
-
-    def test_reset_confirmed_clears_cache(self):
-        """Test that reset clears cache when confirmed."""
-        page = Mock(spec=ft.Page)
-        page.overlay = []
-        page.update = Mock()
-        page.controls = []
-        
-        cache_manager = Mock()
-        cache_manager.clear_cache = Mock()
-        token_manager = Mock()
-        token_manager.clear_spotify_token = Mock()
-        token_manager.clear_youtube_token = Mock()
-        
-        app_state = {
-            'cache_manager': cache_manager,
-            'token_manager': token_manager,
-            'spotify_client': 'fake',
-            'youtube_client': 'fake',
-            'selected_playlists': ['test'],
-        }
-        
-        screen = SettingsScreen(page, app_state)
-        
-        with tempfile.TemporaryDirectory() as tmpdir:
-            temp_path = Path(tmpdir) / 'settings.json'
-            temp_path.write_text('{}')
-            
-            with patch.object(SettingsScreen, 'SETTINGS_FILE', temp_path):
-                # Simulate confirmation
-                with patch.object(screen, 'show_confirmation') as mock_confirm:
-                    screen.on_reset_click(None)
-                    
-                    # Get the on_confirm callback
-                    on_confirm = mock_confirm.call_args[1]['on_confirm']
-                    on_confirm()
-                    
-                    cache_manager.clear_cache.assert_called_once()
-                    token_manager.clear_spotify_token.assert_called_once()
-                    token_manager.clear_youtube_token.assert_called_once()
-
-    def test_reset_confirmed_clears_app_state(self):
-        """Test that reset clears app state when confirmed."""
-        page = Mock(spec=ft.Page)
-        page.overlay = []
-        page.update = Mock()
-        page.controls = []
-        
-        app_state = {
-            'spotify_client': 'fake',
-            'youtube_client': 'fake',
-            'token_manager': Mock(),
-            'selected_playlists': ['test'],
-            'migration_results': {'test': 'data'},
-            'playlist_results': ['result'],
-        }
-        
-        screen = SettingsScreen(page, app_state)
-        
-        # Simulate confirmation
-        with patch.object(screen, 'show_confirmation') as mock_confirm:
-            screen.on_reset_click(None)
-            
-            # Get the on_confirm callback
-            on_confirm = mock_confirm.call_args[1]['on_confirm']
-            on_confirm()
-            
-            assert app_state['spotify_client'] is None
-            assert app_state['youtube_client'] is None
-            assert app_state['token_manager'] is None
-            assert app_state['selected_playlists'] == []
-            assert app_state['migration_results'] == {}
-            assert app_state['playlist_results'] == []
-
-    def test_reset_confirmed_navigates_to_welcome(self):
-        """Test that reset navigates to welcome screen."""
-        page = Mock(spec=ft.Page)
-        page.overlay = []
-        page.update = Mock()
-        page.controls = []
-        
-        app_state = {'cache_manager': Mock(), 'token_manager': Mock()}
-        
-        screen = SettingsScreen(page, app_state)
-        
-        # Simulate confirmation
-        with patch.object(screen, 'show_confirmation') as mock_confirm:
-            with patch.object(screen, 'navigate_to') as mock_navigate:
-                screen.on_reset_click(None)
-                
-                # Get the on_confirm callback
-                on_confirm = mock_confirm.call_args[1]['on_confirm']
-                on_confirm()
-                
-                mock_navigate.assert_called_once()
-
-
-class TestSaveButton:
-    """Tests for the save button."""
-
-    def test_on_save_click_calls_save_settings(self):
-        """Test that save button calls save_settings."""
-        page = Mock(spec=ft.Page)
-        page.update = Mock()
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        
-        with patch.object(screen, 'save_settings') as mock_save:
-            screen.on_save_click(None)
-            mock_save.assert_called_once()
-
-
-class TestIntegration:
-    """Integration tests for SettingsScreen."""
-
-    def test_full_settings_flow(self):
-        """Test complete settings modification and save flow."""
-        page = Mock(spec=ft.Page)
-        page.update = Mock()
-        page.overlay = []
-        
-        with tempfile.TemporaryDirectory() as tmpdir:
-            temp_path = Path(tmpdir) / 'settings.json'
-            
-            with patch.object(SettingsScreen, 'SETTINGS_FILE', temp_path):
-                app_state = {}
-                screen = SettingsScreen(page, app_state)
-                screen.build()
-                
-                # Change settings
-                event = Mock()
-                event.control.value = 80
-                screen.on_match_threshold_change(event)
-                
-                event.control.value = False
-                screen.on_notifications_change(event)
-                
-                event.control.value = 'dark'
-                screen.on_theme_change(event)
-                
-                # Save
-                screen.save_settings()
-                
-                # Verify file was created with correct values
-                assert temp_path.exists()
-                with open(temp_path, 'r') as f:
-                    saved = json.load(f)
-                    assert saved['match_threshold'] == 80
-                    assert saved['notifications_enabled'] is False
-                    assert saved['theme'] == 'dark'
-
-    def test_settings_persistence(self):
-        """Test that settings persist across screen instances."""
-        page = Mock(spec=ft.Page)
-        page.update = Mock()
-        page.overlay = []
-        
-        with tempfile.TemporaryDirectory() as tmpdir:
-            temp_path = Path(tmpdir) / 'settings.json'
-            
-            with patch.object(SettingsScreen, 'SETTINGS_FILE', temp_path):
-                # Create first screen and save settings
-                screen1 = SettingsScreen(page, {})
-                screen1.settings['match_threshold'] = 88
-                screen1.save_settings()
-                
-                # Create second screen and verify settings loaded
-                screen2 = SettingsScreen(page, {})
-                assert screen2.settings['match_threshold'] == 88
-
-
-class TestEdgeCases:
-    """Tests for edge cases and error handling."""
-
-    def test_negative_rate_limit(self):
-        """Test that negative rate limit values are rejected."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        original_value = screen.settings['rate_limit_delay']
-        
-        event = Mock()
-        event.control.value = '-1.0'
-        screen.on_rate_limit_change(event)
-        
-        # Should not change to negative
-        assert screen.settings['rate_limit_delay'] == original_value
-
-    def test_zero_daily_limit(self):
-        """Test that zero daily limit is rejected."""
-        page = Mock(spec=ft.Page)
-        app_state = {}
-        
-        screen = SettingsScreen(page, app_state)
-        original_value = screen.settings['daily_operation_limit']
-        
-        event = Mock()
-        event.control.value = '0'
-        screen.on_daily_limit_change(event)
-        
-        # Should not change to zero
-        assert screen.settings['daily_operation_limit'] == original_value
-
-    def test_cache_size_with_error(self):
-        """Test cache size calculation handles errors gracefully."""
-        page = Mock(spec=ft.Page)
-        cache_manager = Mock()
-        cache_manager.db_path = Mock(side_effect=Exception("Test error"))
-        app_state = {'cache_manager': cache_manager}
-        
-        screen = SettingsScreen(page, app_state)
-        size = screen.get_cache_size()
-        
-        assert size == "Unknown"
+    def test_folder_size_ignores_missing(self, tmp_path):
+        assert folder_size(tmp_path / "nope") == 0

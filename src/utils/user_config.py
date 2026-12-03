@@ -28,6 +28,13 @@ SPOTIFY_CLIENT_ID_KEY = "spotify_client_id"
 INCLUDE_LIKED_SONGS_KEY = "include_liked_songs"
 # Settings > Appearance: "light" | "dark" | "system" (default).
 APPEARANCE_KEY = "appearance"
+# Settings > Matching: minimum match score, 60-95 (default app_config.DEFAULT_MATCH_THRESHOLD).
+MATCH_THRESHOLD_KEY = "match_threshold"
+MATCH_THRESHOLD_MIN = 60
+MATCH_THRESHOLD_MAX = 95
+# Settings > Notifications: desktop notifications on/off (default on).
+NOTIFICATIONS_KEY = "notifications_enabled"
+APPEARANCE_CHOICES = ("light", "dark", "system")
 
 _CLIENT_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 
@@ -129,3 +136,34 @@ def get_include_liked_songs() -> bool:
 def set_include_liked_songs(value: bool) -> None:
     """Remember the "Include Liked Songs" choice."""
     set(INCLUDE_LIKED_SONGS_KEY, bool(value))
+
+
+def get_match_threshold() -> int:
+    """Match threshold for the next migration, clamped to 60-95 (default 75)."""
+    value = get(MATCH_THRESHOLD_KEY, app_config.DEFAULT_MATCH_THRESHOLD)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return app_config.DEFAULT_MATCH_THRESHOLD
+    return max(MATCH_THRESHOLD_MIN, min(MATCH_THRESHOLD_MAX, int(round(value))))
+
+
+def set_match_threshold(value: int) -> int:
+    """Save the match threshold (clamped to 60-95) and return what was stored."""
+    clamped = max(MATCH_THRESHOLD_MIN, min(MATCH_THRESHOLD_MAX, int(round(value))))
+    set(MATCH_THRESHOLD_KEY, clamped)
+    return clamped
+
+
+def get_notifications_enabled() -> bool:
+    """Whether desktop notifications are on (default True)."""
+    value = get(NOTIFICATIONS_KEY, True)
+    return value if isinstance(value, bool) else True
+
+
+def set_notifications_enabled(value: bool) -> None:
+    set(NOTIFICATIONS_KEY, bool(value))
+
+
+def get_appearance() -> str:
+    """'light' | 'dark' | 'system' (default; anything unknown is 'system')."""
+    value = get(APPEARANCE_KEY, "system")
+    return value if value in APPEARANCE_CHOICES else "system"

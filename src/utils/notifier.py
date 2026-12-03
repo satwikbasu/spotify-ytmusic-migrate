@@ -16,6 +16,7 @@ Example:
 import logging
 import webbrowser
 from typing import Optional
+from src.utils import user_config
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +82,11 @@ class Notifier:
         """
         if not self.enabled:
             logger.debug(f"Notification skipped (disabled): {title}")
+            return
+
+        # Settings > Notifications, read on every send so the switch is live.
+        if not user_config.get_notifications_enabled():
+            logger.debug(f"Notification skipped (turned off in Settings): {title}")
             return
         
         try:
