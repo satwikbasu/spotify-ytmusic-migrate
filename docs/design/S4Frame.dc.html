@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0&amp;display=block">
+<style>
+[data-theme="light"]{--primary:#5A47B8;--on-primary:#FFFFFF;--primary-container:#E7E0FF;--on-primary-container:#1E1060;--secondary-container:#E6DFF4;--on-secondary-container:#1D192B;--error:#B3261E;--on-error:#FFFFFF;--surface:#FCF8F4;--on-surface:#1E1B18;--on-surface-variant:#4D4640;--sc-lowest:#FFFFFF;--sc-low:#F7F2EC;--sc:#F2ECE5;--sc-high:#ECE6DF;--sc-highest:#E6E0D9;--outline:#7E766E;--outline-variant:#D2C8BE;--inverse-surface:#33302C;--on-inverse-surface:#F6EFE8;--inverse-primary:#C9BEFF;--shadow:#000000;--success:#126B5A;--success-container:#C6EFE2;--on-success-container:#00201A;--warning-container:#FFDFA6;--on-warning-container:#271900;--tertiary-container:#FFDCC1;--on-tertiary-container:#2F1500;color-scheme:light}
+[data-theme="dark"]{--primary:#C9BEFF;--on-primary:#2E1D86;--primary-container:#44339E;--on-primary-container:#E7E0FF;--secondary-container:#484459;--on-secondary-container:#E6DFF4;--error:#F2B8B5;--on-error:#601410;--surface:#151311;--on-surface:#E9E1DA;--on-surface-variant:#CFC5BB;--sc-lowest:#100E0C;--sc-low:#1D1B18;--sc:#221F1C;--sc-high:#2C2926;--sc-highest:#373431;--outline:#998F86;--outline-variant:#4D4640;--inverse-surface:#E9E1DA;--on-inverse-surface:#33302C;--inverse-primary:#5A47B8;--shadow:#000000;--success:#7FD8BE;--success-container:#005143;--on-success-container:#C6EFE2;--warning-container:#5D4200;--on-warning-container:#FFDFA6;--tertiary-container:#6C3A0A;--on-tertiary-container:#FFDCC1;color-scheme:dark}
+</style>
+</helmet>
+<div style="{{ sizeStyle }}">
+<div data-theme="{{ theme }}" data-screen-label="{{ name }}" style="position:relative;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);color:var(--on-surface);font-family:Figtree,sans-serif;-webkit-font-smoothing:antialiased">
+
+<div style="display:flex;align-items:center;gap:16px;height:64px;padding:0 12px 0 20px;border-bottom:1px solid var(--outline-variant);flex:none">
+  <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0">
+    <img src="assets/app-icon.svg" width="28" height="28" alt="" style="display:block;border-radius:7px">
+    <span style="font:700 16px/24px Figtree,sans-serif;letter-spacing:-0.1px;white-space:nowrap">Playlist Migrator</span>
+  </div>
+  <button title="Settings" aria-label="Settings" style="width:40px;height:40px;border-radius:999px;border:none;background:transparent;color:var(--on-surface-variant);display:flex;align-items:center;justify-content:center;cursor:pointer" style-hover="background:color-mix(in srgb, var(--on-surface) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:1px"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1">settings</span></button>
+</div>
+
+<div style="flex:1;min-height:0;overflow:auto">
+<div style="{{ bodyPad }}">
+<div style="max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:16px">
+
+<div style="display:flex;align-items:center;gap:16px;padding-bottom:8px">
+  <span style="{{ heroIconWrap }}"><span style="font-family:'Material Symbols Rounded';font-size:30px;line-height:1;font-variation-settings:'FILL' 1">{{ heroIcon }}</span></span>
+  <h1 style="margin:0;font:600 32px/40px Figtree,sans-serif;letter-spacing:-0.3px;text-wrap:balance">{{ title }}</h1>
+</div>
+
+<div style="display:flex;flex-direction:column;border-radius:16px;background:var(--sc-low);border:1px solid var(--outline-variant)">
+  <div style="display:flex;flex-direction:column;gap:6px;padding:20px 24px">
+    <span style="font:600 20px/28px Figtree,sans-serif;letter-spacing:-0.1px;font-variant-numeric:tabular-nums;text-wrap:pretty">{{ headline }}</span>
+    <span style="display:flex;align-items:center;gap:6px;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">schedule</span>{{ took }}</span>
+  </div>
+  <div style="display:flex;align-items:flex-start;gap:12px;padding:16px 24px;border-top:1px solid var(--outline-variant)">
+    <span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:24px;color:var(--on-surface-variant);flex:none">call_split</span>
+    <span style="font:400 14px/20px Figtree,sans-serif;padding-top:2px;text-wrap:pretty">Created 8 YouTube Music playlists — large playlists were split into parts of up to 5,000 songs.</span>
+  </div>
+  <sc-if value="{{ hasRetry }}">
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px 12px 24px;border-top:1px solid var(--outline-variant)">
+    <span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:var(--on-surface-variant);flex:none">block</span>
+    <div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:2px">
+      <span style="font:500 14px/20px Figtree,sans-serif">{{ stoppedLine }}</span>
+      <span style="font:400 12px/16px Figtree,sans-serif;letter-spacing:0.3px;color:var(--on-surface-variant)">Songs already added won't be added twice.</span>
+    </div>
+    <button onClick="{{ onRetry }}" style="display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 20px 0 16px;border-radius:999px;border:none;background:var(--secondary-container);color:var(--on-secondary-container);font:600 14px/20px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--secondary-container) 92%, var(--on-secondary-container))" style-focus="outline:3px solid var(--primary);outline-offset:2px"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">replay</span>{{ retryLabel }}</button>
+  </div>
+  </sc-if>
+  <sc-if value="{{ hasMissing }}">
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 16px 12px 24px;border-top:1px solid var(--outline-variant)">
+    <span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:var(--on-surface-variant);flex:none">search_off</span>
+    <div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:2px">
+      <span style="font:500 14px/20px Figtree,sans-serif">{{ missing }} songs couldn't be found on YouTube Music</span>
+      <span style="font:400 12px/16px Figtree,sans-serif;letter-spacing:0.3px;color:var(--on-surface-variant)">Usually these simply aren't in YouTube Music's catalogue.</span>
+    </div>
+    <button onClick="{{ onSave }}" style="display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">download</span>Save a report</button>
+  </div>
+  </sc-if>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:1px;border-radius:16px;overflow:hidden;border:1px solid var(--outline-variant);background:var(--outline-variant)">
+  <sc-for list="{{ rows }}" as="r" hint-placeholder-count="7">
+    <div style="display:flex;align-items:center;gap:12px;min-height:64px;box-sizing:border-box;padding:10px 12px 10px 20px;background:var(--sc-low)">
+      <sc-if value="{{ r.ok }}"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:var(--success);font-variation-settings:'FILL' 1;flex:none">check_circle</span></sc-if>
+      <sc-if value="{{ r.stopped }}"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:var(--on-surface-variant);flex:none">block</span></sc-if>
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+        <span style="font:600 14px/20px Figtree,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.name }}</span>
+        <div style="display:flex;align-items:center;gap:4px 8px;flex-wrap:wrap;font:400 13px/18px Figtree,sans-serif;color:var(--on-surface-variant)">
+          <span style="font:500 12px/18px 'JetBrains Mono',monospace">{{ r.count }}</span>
+          <sc-if value="{{ r.split }}"><span>· split into {{ r.k }}</span></sc-if>
+          <sc-if value="{{ r.stopped }}"><span style="text-wrap:pretty">· stopped early: {{ r.err }}</span></sc-if>
+        </div>
+      </div>
+      <sc-if value="{{ r.split }}">
+        <div style="display:flex;gap:2px">
+          <sc-for list="{{ r.shards }}" as="sh"><a href="https://music.youtube.com/library/playlists" target="_blank" title="Open part {{ sh }} on YouTube Music" style="display:inline-flex;align-items:center;justify-content:center;min-width:40px;height:40px;border-radius:999px;font:600 14px/20px Figtree,sans-serif;text-decoration:none;color:var(--primary)" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)">({{ sh }})</a></sc-for>
+        </div>
+      </sc-if>
+      <a href="https://music.youtube.com/library/playlists" target="_blank" title="Open on YouTube Music" aria-label="Open {{ r.name }} on YouTube Music" style="display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:999px;font:600 14px/20px Figtree,sans-serif;text-decoration:none;color:var(--primary);white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">open_in_new</span>Open</a>
+    </div>
+  </sc-for>
+</div>
+
+</div>
+</div>
+</div>
+
+<div style="flex:none;border-top:1px solid var(--outline-variant);background:var(--surface);padding:16px 24px">
+  <div style="max-width:640px;margin:0 auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <button onClick="{{ onMore }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Migrate more playlists</button>
+    <span style="flex:1"></span>
+    <sc-if value="{{ noMissing }}"><button onClick="{{ onSave }}" style="display:inline-flex;align-items:center;gap:6px;height:48px;padding:0 20px 0 16px;border-radius:999px;border:1px solid var(--outline);background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">download</span>Save a report</button></sc-if>
+    <a href="https://music.youtube.com/library/playlists" target="_blank" style="display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 24px;box-sizing:border-box;border-radius:999px;background:var(--primary);color:var(--on-primary);font:600 16px/24px Figtree,sans-serif;text-decoration:none;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px">Open YouTube Music<span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">open_in_new</span></a>
+  </div>
+</div>
+
+<sc-if value="{{ hasToast }}">
+<div style="position:absolute;left:0;right:0;bottom:104px;display:flex;justify-content:center;padding:0 24px;z-index:20;pointer-events:none">
+  <div role="status" style="pointer-events:auto;display:flex;align-items:center;gap:12px;max-width:520px;padding:12px 8px 12px 16px;border-radius:12px;background:var(--inverse-surface);color:var(--on-inverse-surface);box-shadow:0 8px 24px -4px color-mix(in srgb, var(--shadow) 18%, transparent), 0 2px 4px color-mix(in srgb, var(--shadow) 8%, transparent);font:500 14px/20px Figtree,sans-serif">
+    <span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:var(--inverse-primary)">info</span>
+    <span style="flex:1;text-wrap:pretty">{{ toastText }}</span>
+    <button onClick="{{ onCloseToast }}" aria-label="Dismiss" style="width:36px;height:36px;border-radius:999px;border:none;background:transparent;color:var(--on-inverse-surface);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none" style-hover="background:color-mix(in srgb, var(--on-inverse-surface) 10%, transparent)"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">close</span></button>
+  </div>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1100,&quot;height&quot;:760},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;outcome&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;done&quot;,&quot;gaps&quot;,&quot;stopped&quot;],&quot;default&quot;:&quot;gaps&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;resumed&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;},&quot;interactive&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;},&quot;w&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:1100,&quot;tsType&quot;:&quot;number&quot;},&quot;h&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:760,&quot;tsType&quot;:&quot;number&quot;},&quot;frameName&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;}}">
+class Component extends DCLogic {
+  static JOBS = [["Liked Songs", 1284, 1262], ["Road trip 2019", 142, 139], ["Sunday cooking", 68, 66], ["Lo-fi for focus", 6340, 6248], ["Wedding dance floor", 210, 207], ["Indie discoveries", 512, 480], ["Gym rotation", 95, 93]];
+  state = { toast: "none" };
+  componentWillUnmount() { clearTimeout(this.t); }
+  showToast(t) { this.setState({ toast: t }); clearTimeout(this.t); this.t = setTimeout(() => this.setState({ toast: "none" }), 5000); }
+  renderVals() {
+    const p = this.props, o = p.outcome || "gaps", I = !!p.interactive, go = fn => (I ? fn : () => {});
+    const fmt = n => n.toLocaleString("en-US");
+    const ERR = "YouTube Music wouldn't create this playlist";
+    const rows = Component.JOBS.map(([name, n, m], i) => {
+      const stopped = o === "stopped" && i === 1;
+      const got = o === "done" ? n : stopped ? 57 : m;
+      const k = n > 5000 ? Math.ceil(n / 5000) : 0;
+      return { name, ok: !stopped, stopped, err: ERR, count: `${fmt(got)}/${fmt(n)}`, split: k > 0, k, shards: Array.from({ length: k }, (_, j) => j + 1), got, n };
+    });
+    const total = rows.reduce((a, r) => a + r.n, 0), matched = rows.reduce((a, r) => a + r.got, 0);
+    const k = rows.filter(r => r.stopped).length;
+    const missing = rows.filter(r => !r.stopped).reduce((a, r) => a + r.n - r.got, 0);
+    const moved = rows.length - k;
+    const title = o === "done" ? "Done!" : o === "gaps" ? "Done, with a few gaps" : `Finished, but ${k} playlist${k === 1 ? "" : "s"} stopped early`;
+    const tone = o === "stopped" ? ["var(--tertiary-container)", "var(--on-tertiary-container)", "flag"] : ["var(--success-container)", "var(--on-success-container)", "check_circle"];
+    return {
+      theme: p.theme || "light", name: p.frameName || "",
+      sizeStyle: { width: p.w || 1100, height: p.h || 760, flex: "none" },
+      bodyPad: { padding: (p.h || 760) < 700 ? "24px 24px 32px" : "40px 24px 48px" },
+      title, heroIcon: tone[2],
+      heroIconWrap: { width: 56, height: 56, flex: "none", borderRadius: "50%", background: tone[0], color: tone[1], display: "flex", alignItems: "center", justifyContent: "center" },
+      headline: `${moved} playlists moved · ${fmt(matched)} of ${fmt(total)} songs (${Math.floor(matched / total * 100)}%)`,
+      took: p.resumed ? "Took 5 hours 10 minutes across 2 sessions" : "Took 4 hours 52 minutes",
+      hasMissing: missing > 0, noMissing: missing === 0, missing: fmt(missing), rows,
+      hasRetry: k > 0, stoppedLine: `${k} playlist${k === 1 ? "" : "s"} stopped early`, retryLabel: `Retry the ${k} that stopped early`,
+      hasToast: this.state.toast !== "none", toastText: this.state.toast,
+      onSave: go(() => this.showToast("Prototype note: opens your system's Save dialog for a CSV.")),
+      onRetry: go(() => this.showToast("Prototype note: goes back to S3 Move with just that playlist.")),
+      onMore: go(() => this.showToast("Prototype note: returns to S2 Choose.")),
+      onCloseToast: go(() => this.setState({ toast: "none" }))
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=block">
+<style>
+body{margin:0;background:#E6E0D9}
+a{color:#5A47B8}
+a:hover{color:#44339E}
+</style>
+</helmet>
+<div style="padding:64px;display:flex;flex-direction:column;gap:96px;font-family:Figtree,sans-serif;color:#1E1B18;width:max-content">
+  <header style="display:flex;flex-direction:column;gap:12px;max-width:900px">
+    <span style="font:600 14px/20px 'JetBrains Mono',monospace;color:#4D4640">Playlist Migrator · batch 2 of 4</span>
+    <h1 style="margin:0;font:600 48px/56px Figtree,sans-serif;letter-spacing:-0.5px">S2 Choose — every state, Light + Dark</h1>
+    <p style="margin:0;font:400 18px/28px Figtree,sans-serif;color:#4D4640;text-wrap:pretty">Frame names follow <code style="font-family:'JetBrains Mono',monospace">&lt;screen&gt;/&lt;element&gt;/&lt;state&gt;/&lt;theme&gt;</code>. The two frames at the top are clickable: the library loads, then flip Everything off, search, tick playlists and press Start. Turn Everything back on to see the big-library check is skipped under 10,000 songs. Previous batch: <a href="S1%20Connect.dc.html">S1 Connect</a> · tokens in <a href="Rationale%20%26%20Tokens.dc.html">Rationale &amp; Tokens</a>.</p>
+  </header>
+
+  <sc-for list="{{ groups }}" as="g" hint-placeholder-count="2">
+    <section style="display:flex;flex-direction:column;gap:32px">
+      <div style="display:flex;flex-direction:column;gap:8px;max-width:1100px">
+        <h2 style="margin:0;font:600 32px/40px Figtree,sans-serif;letter-spacing:-0.3px">{{ g.title }}</h2>
+        <p style="margin:0;font:400 16px/24px Figtree,sans-serif;color:#4D4640;text-wrap:pretty">{{ g.desc }}</p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:48px 40px;max-width:2400px;align-items:flex-start">
+        <sc-for list="{{ g.frames }}" as="f">
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:#4D4640">{{ f.name }}</span>
+            <div style="border-radius:12px;overflow:hidden;box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.18), 0 2px 4px rgb(0 0 0 / 0.08)">
+              <dc-import name="S2Frame" theme="{{ f.theme }}" part="{{ f.part }}" lib="{{ f.lib }}" everything="{{ f.everything }}" sel="{{ f.sel }}" q="{{ f.q }}" dataset="{{ f.dataset }}" overlay="{{ f.overlay }}" toast="{{ f.toast }}" w="{{ f.w }}" h="{{ f.h }}" interactive="{{ f.interactive }}" frame-name="{{ f.name }}" hint-size="1100px,760px"></dc-import>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const T = ["light", "dark"];
+    const mk = (el, state, o) => T.map(theme => ({
+      name: `S2-choose/${el}/${state}/${theme}`, theme, part: "screen", lib: "ready", everything: true, sel: "", q: "",
+      dataset: "normal", overlay: "none", toast: "none", w: 1100, h: 760, interactive: false, ...o
+    }));
+    const flat = a => a.flat();
+    const small = { w: 860, h: 600 };
+    const some = "liked,road,cook,focus";
+    return {
+      groups: [
+        { title: "Prototype", desc: "Fully clickable. Starts loading, lands on Everything ON (first-run default). Start shows a prototype toast — S3 Move is the next batch.",
+          frames: flat([mk("screen", "prototype", { lib: "loading", interactive: true })]) },
+        { title: "Screen states · 1100 × 760", desc: "Everything ON dims and locks the list (opacity 64%, no hit targets) so it still previews what will move. OFF reveals search + Select all / none. The footer summary updates live; Start is disabled with a helper line when nothing is picked.",
+          frames: flat([
+            mk("screen", "loading", { lib: "loading" }),
+            mk("screen", "everything-on", {}),
+            mk("screen", "pick-some", { everything: false, sel: some }),
+            mk("screen", "pick-none", { everything: false }),
+            mk("screen", "search", { everything: false, sel: some, q: "o" }),
+            mk("screen", "search-no-match", { everything: false, sel: some, q: "jazz" })
+          ]) },
+        { title: "Minimum window · 860 × 600", desc: "Column stays 640 wide; list scrolls under the fixed footer; footer summary wraps above the button if it has to.",
+          frames: flat([
+            mk("screen", "everything-on-860", small),
+            mk("screen", "pick-some-860", { everything: false, sel: some, ...small })
+          ]) },
+        { title: "Empty & error states", desc: "E15 empty library, E16 all playlists empty, E18 network down. Each replaces the list with one message and the button that fixes it; Start stays disabled.",
+          frames: flat([
+            mk("screen", "error-empty-library", { lib: "empty-library" }),
+            mk("screen", "error-all-playlists-empty", { lib: "all-empty" }),
+            mk("screen", "error-network", { lib: "network" })
+          ]) },
+        { title: "Dialogs & toasts", desc: "Big-run check fires when songs > 10,000 or playlists > 50. Friendly, not a warning: Start is primary, Not yet is a text button.",
+          frames: flat([
+            mk("dialog", "big-library-confirm", { dataset: "big", overlay: "bigrun" }),
+            mk("toast", "prototype-next", { everything: false, sel: "road", toast: "next" })
+          ]) },
+        { title: "Playlist list · row states", desc: "Row = checkbox · 48 cover · name · '{n} songs' + badges. Badges: Private (lock), Collaborative, Will be split into K (warning container, tooltip explains the 5,000 cap), Already moved (success container, still selectable), Empty (outline, disabled). E22 unreadable playlists show the skip line in place of the count.",
+          frames: flat([
+            mk("playlist-list", "everything-on", { part: "list", w: 640, h: 0 }),
+            mk("playlist-list", "mixed-selection", { part: "list", w: 640, h: 0, everything: false, sel: some })
+          ]) }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=block">
+<style>
+body{margin:0;background:#E6E0D9}
+a{color:#5A47B8}
+a:hover{color:#44339E}
+</style>
+</helmet>
+<div style="padding:64px;display:flex;flex-direction:column;gap:96px;font-family:Figtree,sans-serif;color:#1E1B18;width:max-content">
+  <header style="display:flex;flex-direction:column;gap:12px;max-width:900px">
+    <span style="font:600 14px/20px 'JetBrains Mono',monospace;color:#4D4640">Playlist Migrator · batch 4 of 4</span>
+    <h1 style="margin:0;font:600 48px/56px Figtree,sans-serif;letter-spacing:-0.5px">S4 Done — every outcome, Light + Dark</h1>
+    <p style="margin:0;font:400 18px/28px Figtree,sans-serif;color:#4D4640;text-wrap:pretty">Frame names follow <code style="font-family:'JetBrains Mono',monospace">&lt;screen&gt;/&lt;element&gt;/&lt;state&gt;/&lt;theme&gt;</code>. No stepper here — UX_FLOW limits it to S1–S3. Previous: <a href="S3%20Move.dc.html">S3 Move</a> · <a href="S2%20Choose.dc.html">S2 Choose</a> · <a href="S1%20Connect.dc.html">S1 Connect</a> · tokens in <a href="Rationale%20%26%20Tokens.dc.html">Rationale &amp; Tokens</a>.</p>
+  </header>
+
+  <sc-for list="{{ groups }}" as="g" hint-placeholder-count="2">
+    <section style="display:flex;flex-direction:column;gap:32px">
+      <div style="display:flex;flex-direction:column;gap:8px;max-width:1100px">
+        <h2 style="margin:0;font:600 32px/40px Figtree,sans-serif;letter-spacing:-0.3px">{{ g.title }}</h2>
+        <p style="margin:0;font:400 16px/24px Figtree,sans-serif;color:#4D4640;text-wrap:pretty">{{ g.desc }}</p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:48px 40px;max-width:2400px;align-items:flex-start">
+        <sc-for list="{{ g.frames }}" as="f">
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:#4D4640">{{ f.name }}</span>
+            <div style="border-radius:12px;overflow:hidden;box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.18), 0 2px 4px rgb(0 0 0 / 0.08)">
+              <dc-import name="S4Frame" theme="{{ f.theme }}" outcome="{{ f.outcome }}" resumed="{{ f.resumed }}" w="{{ f.w }}" h="{{ f.h }}" interactive="{{ f.interactive }}" frame-name="{{ f.name }}" hint-size="1100px,760px"></dc-import>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const T = ["light", "dark"];
+    const mk = (el, state, o) => T.map(theme => ({ name: `S4-done/${el}/${state}/${theme}`, theme, outcome: "gaps", resumed: false, w: 1100, h: 760, interactive: true, ...o }));
+    const flat = a => a.flat();
+    const small = { w: 860, h: 600 };
+    return {
+      groups: [
+        { title: "Outcomes · 1100 × 760", desc: "Three titles from UX_FLOW §5. Open YouTube Music is the only filled button. 'Couldn't find' gets its own row with Save a report next to it (E20); when nothing is missing, Save a report moves to the footer. Retry is tonal, lives in the summary card next to the stopped-early count, and only appears when a playlist stopped early — the footer stays two buttons. All frames are clickable (buttons show a prototype note).",
+          frames: flat([
+            mk("screen", "done", { outcome: "done" }),
+            mk("screen", "done-with-gaps", {}),
+            mk("screen", "stopped-early", { outcome: "stopped" }),
+            mk("screen", "resumed-across-sessions", { resumed: true })
+          ]) },
+        { title: "Minimum window · 860 × 600", desc: "Footer stays on one line; the summary card and list scroll under it.",
+          frames: flat([
+            mk("screen", "done-with-gaps-860", small),
+            mk("screen", "stopped-early-860", { outcome: "stopped", ...small })
+          ]) }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

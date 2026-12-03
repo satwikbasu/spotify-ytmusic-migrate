@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0&amp;display=block">
+<style>
+@keyframes pm-spin{to{transform:rotate(360deg)}}
+[data-theme="light"]{--primary:#5A47B8;--on-primary:#FFFFFF;--primary-container:#E7E0FF;--on-primary-container:#1E1060;--secondary:#605A71;--on-secondary:#FFFFFF;--secondary-container:#E6DFF4;--on-secondary-container:#1D192B;--tertiary:#8A4F1C;--on-tertiary:#FFFFFF;--tertiary-container:#FFDCC1;--on-tertiary-container:#2F1500;--error:#B3261E;--on-error:#FFFFFF;--error-container:#F9DEDC;--on-error-container:#410E0B;--surface:#FCF8F4;--on-surface:#1E1B18;--on-surface-variant:#4D4640;--sc-lowest:#FFFFFF;--sc-low:#F7F2EC;--sc:#F2ECE5;--sc-high:#ECE6DF;--sc-highest:#E6E0D9;--outline:#7E766E;--outline-variant:#D2C8BE;--inverse-surface:#33302C;--on-inverse-surface:#F6EFE8;--inverse-primary:#C9BEFF;--shadow:#000000;--scrim:#000000;--success:#126B5A;--on-success:#FFFFFF;--success-container:#C6EFE2;--on-success-container:#00201A;--warning:#7A5500;--on-warning:#FFFFFF;--warning-container:#FFDFA6;--on-warning-container:#271900;--info:#2D5DA8;--on-info:#FFFFFF;--info-container:#D8E2FF;--on-info-container:#001A41;--disabled-container:#E6E0D9;--on-disabled:#756D66;--shadow-a:12%;color-scheme:light}
+[data-theme="dark"]{--primary:#C9BEFF;--on-primary:#2E1D86;--primary-container:#44339E;--on-primary-container:#E7E0FF;--secondary:#C9C2DB;--on-secondary:#322E41;--secondary-container:#484459;--on-secondary-container:#E6DFF4;--tertiary:#FFB77C;--on-tertiary:#4D2600;--tertiary-container:#6C3A0A;--on-tertiary-container:#FFDCC1;--error:#F2B8B5;--on-error:#601410;--error-container:#8C1D18;--on-error-container:#F9DEDC;--surface:#151311;--on-surface:#E9E1DA;--on-surface-variant:#CFC5BB;--sc-lowest:#100E0C;--sc-low:#1D1B18;--sc:#221F1C;--sc-high:#2C2926;--sc-highest:#373431;--outline:#998F86;--outline-variant:#4D4640;--inverse-surface:#E9E1DA;--on-inverse-surface:#33302C;--inverse-primary:#5A47B8;--shadow:#000000;--scrim:#000000;--success:#7FD8BE;--on-success:#00382D;--success-container:#005143;--on-success-container:#C6EFE2;--warning:#F5BE48;--on-warning:#412D00;--warning-container:#5D4200;--on-warning-container:#FFDFA6;--info:#ADC6FF;--on-info:#002E69;--info-container:#10448F;--on-info-container:#D8E2FF;--disabled-container:#373431;--on-disabled:#9A918A;--shadow-a:40%;color-scheme:dark}
+</style>
+</helmet>
+<div style="{{ sizeStyle }}">
+<div data-theme="{{ theme }}" data-screen-label="{{ name }}" style="position:relative;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);color:var(--on-surface);font-family:Figtree,sans-serif;-webkit-font-smoothing:antialiased">
+
+<sc-if value="{{ isScreen }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;align-items:center;gap:16px;height:64px;padding:0 12px 0 20px;border-bottom:1px solid var(--outline-variant);flex:none">
+  <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0">
+    <img src="assets/app-icon.svg" width="28" height="28" alt="" style="display:block;border-radius:7px">
+    <span style="font:700 16px/24px Figtree,sans-serif;letter-spacing:-0.1px;white-space:nowrap">Playlist Migrator</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px" aria-label="Step: Connect">
+    <div style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:50%;background:var(--primary)"></span><span style="font:600 14px/20px Figtree,sans-serif;color:var(--on-surface)">Connect</span></div>
+    <span style="width:24px;height:1px;background:var(--outline-variant)"></span>
+    <div style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:50%;box-sizing:border-box;border:2px solid var(--outline)"></span><span style="font:500 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">Choose</span></div>
+    <span style="width:24px;height:1px;background:var(--outline-variant)"></span>
+    <div style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:50%;box-sizing:border-box;border:2px solid var(--outline)"></span><span style="font:500 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">Move</span></div>
+  </div>
+  <div style="flex:1;display:flex;justify-content:flex-end">
+    <button title="Settings" aria-label="Settings" style="width:40px;height:40px;border-radius:999px;border:none;background:transparent;color:var(--on-surface-variant);display:flex;align-items:center;justify-content:center;cursor:pointer" style-hover="background:color-mix(in srgb, var(--on-surface) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:1px"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1">settings</span></button>
+  </div>
+</div>
+</sc-if>
+
+<div style="flex:1;min-height:0;overflow:auto">
+<div style="{{ bodyPad }}">
+<div style="max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:16px">
+
+<sc-if value="{{ isScreen }}" hint-placeholder-val="{{ true }}">
+  <div style="display:flex;flex-direction:column;gap:8px;padding-bottom:8px">
+    <h1 style="margin:0;font:600 28px/36px Figtree,sans-serif;letter-spacing:-0.2px;text-wrap:balance">Connect your two accounts</h1>
+    <p style="margin:0;font:400 16px/24px Figtree,sans-serif;letter-spacing:0.1px;color:var(--on-surface-variant);text-wrap:pretty">Spotify is where your music is now. YouTube Music is where it's going. Nothing leaves this computer.</p>
+  </div>
+</sc-if>
+
+<sc-if value="{{ showSp }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:16px;padding:20px;border-radius:16px;background:var(--sc-low);border:1px solid var(--outline-variant)">
+  <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+    <div title="Spotify logo — official asset" style="width:40px;height:40px;border-radius:50%;flex:none;background:repeating-linear-gradient(135deg, var(--sc-highest) 0 4px, var(--sc-high) 4px 8px);border:1px dashed var(--outline)"></div>
+    <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px">
+      <div style="font:600 16px/24px Figtree,sans-serif;letter-spacing:0.1px">Spotify</div>
+      <sc-if value="{{ spNot }}"><div style="font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">Not connected</div></sc-if>
+      <sc-if value="{{ spConnecting }}"><div style="display:flex;align-items:center;gap:8px;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">{{ spinner }}<span>Waiting for you in your browser…</span></div></sc-if>
+      <sc-if value="{{ spConnected }}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1;color:var(--success);font-variation-settings:'FILL' 1">check_circle</span><span>Connected as <strong style="font-weight:600;color:var(--on-surface)">{{ spName }}</strong></span><span style="font:600 12px/16px Figtree,sans-serif;letter-spacing:0.4px;padding:2px 10px;border-radius:999px;background:var(--secondary-container);color:var(--on-secondary-container)">Premium</span></div></sc-if>
+      <sc-if value="{{ spError }}"><div style="display:flex;align-items:flex-start;gap:8px;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface);padding-top:2px"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:20px;color:var(--error);flex:none">error</span><span style="text-wrap:pretty"><sc-for list="{{ spErrParts }}" as="pt"><sc-if value="{{ pt.plain }}">{{ pt.t }}</sc-if><sc-if value="{{ pt.mono }}"><code style="font:500 13px/20px 'JetBrains Mono',monospace;padding:1px 6px;border-radius:6px;background:var(--sc-highest);color:var(--on-surface);white-space:nowrap">{{ pt.t }}</code></sc-if></sc-for></span></div></sc-if>
+    </div>
+    <div style="display:flex;gap:8px;flex:none">
+      <sc-if value="{{ spNotPrimary }}"><button onClick="{{ onConnectSp }}" style="display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 20px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 14px/20px Figtree,sans-serif;letter-spacing:0.1px;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-active="background:color-mix(in srgb, var(--primary) 88%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px">Connect Spotify</button></sc-if>
+      <sc-if value="{{ spConnecting }}"><button onClick="{{ onSpCancel }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Cancel</button></sc-if>
+      <sc-if value="{{ spConnected }}"><button onClick="{{ onSpDisconnect }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Disconnect</button></sc-if>
+    </div>
+  </div>
+  <sc-if value="{{ spNote }}">
+    <div style="display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--info-container);color:var(--on-info-container);font:500 14px/20px Figtree,sans-serif"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:20px;flex:none">info</span><span>Spotify Premium required right now — Free support is coming in a future update.</span></div>
+  </sc-if>
+  <sc-if value="{{ spError }}">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+      <sc-for list="{{ spErrBtns }}" as="b">
+        <sc-if value="{{ b.text }}"><button onClick="{{ b.on }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">{{ b.label }}</button></sc-if>
+        <sc-if value="{{ b.outlined }}"><button onClick="{{ b.on }}" style="height:40px;padding:0 20px;border-radius:999px;border:1px solid var(--outline);background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">{{ b.label }}</button></sc-if>
+        <sc-if value="{{ b.filled }}"><button onClick="{{ b.on }}" style="height:40px;padding:0 20px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px">{{ b.label }}</button></sc-if>
+      </sc-for>
+    </div>
+  </sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ showYt }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:16px;padding:20px;border-radius:16px;background:var(--sc-low);border:1px solid var(--outline-variant)">
+  <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+    <div title="YouTube Music logo — official asset" style="width:40px;height:40px;border-radius:50%;flex:none;background:repeating-linear-gradient(135deg, var(--sc-highest) 0 4px, var(--sc-high) 4px 8px);border:1px dashed var(--outline)"></div>
+    <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px">
+      <div style="font:600 16px/24px Figtree,sans-serif;letter-spacing:0.1px">{{ ytTitle }}</div>
+      <sc-if value="{{ ytNot }}"><div style="font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">Not connected</div></sc-if>
+      <sc-if value="{{ ytConnecting }}"><div style="display:flex;align-items:flex-start;gap:8px;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)"><span style="padding-top:2px;display:flex">{{ spinner }}</span><span style="text-wrap:pretty">Waiting for you in your browser… If you're already signed in to YouTube Music, this takes a second.</span></div></sc-if>
+      <sc-if value="{{ ytConnected }}"><div style="display:flex;align-items:center;gap:8px;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1;color:var(--success);font-variation-settings:'FILL' 1">check_circle</span><span>Connected as <strong style="font-weight:600;color:var(--on-surface)">{{ ytName }}</strong></span></div></sc-if>
+      <sc-if value="{{ ytError }}"><div style="display:flex;align-items:flex-start;gap:8px;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface);padding-top:2px"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:20px;color:var(--error);flex:none">error</span><span style="text-wrap:pretty">{{ ytErrMsg }}</span></div></sc-if>
+    </div>
+    <div style="display:flex;gap:8px;flex:none">
+      <sc-if value="{{ ytNotPrimary }}"><button onClick="{{ onConnectYt }}" style="height:40px;padding:0 20px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 14px/20px Figtree,sans-serif;letter-spacing:0.1px;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-active="background:color-mix(in srgb, var(--primary) 88%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px">Connect YouTube Music</button></sc-if>
+      <sc-if value="{{ ytNotTonal }}"><button onClick="{{ onConnectYt }}" style="height:40px;padding:0 20px;border-radius:999px;border:none;background:var(--secondary-container);color:var(--on-secondary-container);font:600 14px/20px Figtree,sans-serif;letter-spacing:0.1px;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--secondary-container) 92%, var(--on-secondary-container))" style-focus="outline:3px solid var(--primary);outline-offset:2px">Connect YouTube Music</button></sc-if>
+      <sc-if value="{{ ytConnecting }}"><button onClick="{{ onYtCancel }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Cancel</button></sc-if>
+      <sc-if value="{{ ytConnected }}"><button onClick="{{ onYtDisconnect }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Disconnect</button></sc-if>
+    </div>
+  </div>
+  <sc-if value="{{ ytFirst }}">
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <p style="margin:0;font:400 14px/20px Figtree,sans-serif;letter-spacing:0.15px;color:var(--on-surface-variant);text-wrap:pretty">YouTube Music doesn't offer a login for apps like this one, so we use a small browser extension to borrow the login you already have. It only reads your YouTube Music sign-in — nothing else — and sends it straight to this app on your computer.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <sc-for list="{{ browsers }}" as="br" hint-placeholder-count="3">
+          <button onClick="{{ onInstall }}" style="display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px 0 12px;border-radius:999px;border:none;background:var(--secondary-container);color:var(--on-secondary-container);font:600 14px/20px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--secondary-container) 92%, var(--on-secondary-container))" style-focus="outline:3px solid var(--primary);outline-offset:2px"><span title="Browser logo — official asset" style="width:20px;height:20px;border-radius:50%;background:repeating-linear-gradient(135deg, var(--sc-highest) 0 3px, var(--surface) 3px 6px);border:1px dashed var(--outline)"></span>{{ br }}</button>
+        </sc-for>
+      </div>
+      <sc-if value="{{ ytWaitingExt }}">
+        <div style="display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:var(--sc-high);font:400 14px/20px Figtree,sans-serif;color:var(--on-surface)">{{ spinner }}<span>Click <strong style="font-weight:600">Add</strong> in the store, then come back here. We'll notice automatically.</span></div>
+      </sc-if>
+      <sc-if value="{{ ytExtTimeout }}">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 6px 6px 14px;border-radius:12px;background:var(--sc-high);font:400 14px/20px Figtree,sans-serif;color:var(--on-surface)"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:var(--on-surface-variant)">hourglass_empty</span><span style="flex:1;min-width:160px">Still waiting for the extension…</span><button onClick="{{ onCheckAgain }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Check again</button></div>
+      </sc-if>
+    </div>
+  </sc-if>
+  <sc-if value="{{ ytError }}">
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end">
+      <sc-for list="{{ ytErrBtns }}" as="b">
+        <sc-if value="{{ b.outlined }}"><button onClick="{{ b.on }}" style="height:40px;padding:0 20px;border-radius:999px;border:1px solid var(--outline);background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">{{ b.label }}</button></sc-if>
+        <sc-if value="{{ b.filled }}"><button onClick="{{ b.on }}" style="height:40px;padding:0 20px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px">{{ b.label }}</button></sc-if>
+      </sc-for>
+    </div>
+  </sc-if>
+</div>
+</sc-if>
+
+</div>
+</div>
+</div>
+
+<sc-if value="{{ isScreen }}" hint-placeholder-val="{{ true }}">
+<div style="flex:none;border-top:1px solid var(--outline-variant);background:var(--surface);padding:16px 24px">
+  <div style="max-width:640px;margin:0 auto;display:flex;justify-content:flex-end">
+    <sc-if value="{{ canChoose }}"><button onClick="{{ onChoose }}" style="display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 24px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 16px/24px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-active="background:color-mix(in srgb, var(--primary) 88%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px">Choose what to move →</button></sc-if>
+    <sc-if value="{{ cannotChoose }}"><button disabled="" aria-disabled="true" style="display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 24px;border-radius:999px;border:none;background:var(--disabled-container);color:var(--on-disabled);font:600 16px/24px Figtree,sans-serif;white-space:nowrap;cursor:default">Choose what to move →</button></sc-if>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ hasToast }}">
+<div style="position:absolute;left:0;right:0;bottom:96px;display:flex;justify-content:center;padding:0 24px;z-index:20;pointer-events:none">
+  <div role="status" style="pointer-events:auto;display:flex;align-items:center;gap:12px;max-width:520px;padding:12px 8px 12px 16px;border-radius:12px;background:var(--inverse-surface);color:var(--on-inverse-surface);box-shadow:0 8px 24px -4px color-mix(in srgb, var(--shadow) 18%, transparent), 0 2px 4px color-mix(in srgb, var(--shadow) 8%, transparent);font:500 14px/20px Figtree,sans-serif">
+    <sc-if value="{{ toastSuccess }}"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:var(--success-container);font-variation-settings:'FILL' 1">check_circle</span></sc-if>
+    <sc-if value="{{ toastInfo }}"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:var(--inverse-primary)">info</span></sc-if>
+    <sc-if value="{{ toastError }}"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:var(--error-container)">error</span></sc-if>
+    <span style="flex:1;text-wrap:pretty">{{ toastText }}</span>
+    <button onClick="{{ onCloseToast }}" aria-label="Dismiss" style="width:36px;height:36px;border-radius:999px;border:none;background:transparent;color:var(--on-inverse-surface);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none" style-hover="background:color-mix(in srgb, var(--on-inverse-surface) 10%, transparent)"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">close</span></button>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ hasDialog }}">
+<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;z-index:30">
+  <div style="position:absolute;inset:0;background:var(--scrim);opacity:0.4"></div>
+
+  <sc-if value="{{ isWizard }}">
+  <div role="dialog" aria-label="Connect Spotify" style="position:relative;width:580px;max-width:100%;max-height:100%;display:flex;flex-direction:column;background:var(--sc-high);color:var(--on-surface);border-radius:28px;box-shadow:0 8px 24px -4px color-mix(in srgb, var(--shadow) 30%, transparent), 0 2px 4px color-mix(in srgb, var(--shadow) 12%, transparent)">
+    <div style="display:flex;align-items:center;gap:12px;padding:20px 16px 4px 24px;flex:none">
+      <span style="flex:1;font:600 14px/20px Figtree,sans-serif;letter-spacing:0.1px;color:var(--on-surface-variant)">Connect Spotify</span>
+      <sc-if value="{{ showBars }}"><div style="display:flex;gap:4px" aria-hidden="true"><sc-for list="{{ bars }}" as="bar"><sc-if value="{{ bar.on }}"><span style="width:24px;height:4px;border-radius:2px;background:var(--primary)"></span></sc-if><sc-if value="{{ bar.off }}"><span style="width:24px;height:4px;border-radius:2px;background:var(--outline-variant)"></span></sc-if></sc-for></div></sc-if>
+      <button onClick="{{ onWizClose }}" aria-label="Close" style="width:40px;height:40px;border-radius:999px;border:none;background:transparent;color:var(--on-surface-variant);display:flex;align-items:center;justify-content:center;cursor:pointer" style-hover="background:color-mix(in srgb, var(--on-surface) 8%, transparent)"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1">close</span></button>
+    </div>
+    <div style="flex:1;min-height:0;overflow:auto;padding:4px 24px 8px;display:flex;flex-direction:column;gap:16px">
+
+      <sc-if value="{{ wA0 }}">
+        <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif">One-time setup (about 2 minutes)</h2>
+        <p style="margin:0;font:400 16px/24px Figtree,sans-serif;letter-spacing:0.1px;color:var(--on-surface-variant);text-wrap:pretty">Spotify only lets apps talk to a handful of people each — so instead of sharing one app with everyone, you'll create your own private one. It's free, and nobody else can use it. You'll need Spotify Premium.</p>
+      </sc-if>
+
+      <sc-if value="{{ wNoPremium }}">
+        <div style="display:flex;flex-direction:column;gap:16px;align-items:flex-start;padding:8px 0">
+          <span style="width:48px;height:48px;border-radius:50%;background:var(--info-container);color:var(--on-info-container);display:flex;align-items:center;justify-content:center"><span style="font-family:'Material Symbols Rounded';font-size:26px;line-height:1">schedule</span></span>
+          <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif;text-wrap:balance">Spotify Premium required right now — Free support is coming in a future update.</h2>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ wA1 }}">
+        <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif">1. Create your app on Spotify</h2>
+        <div style="display:flex;flex-direction:column;border-radius:16px;background:var(--sc-lowest);border:1px solid var(--outline-variant)">
+          <div style="display:flex;align-items:center;gap:12px;padding:12px 12px 12px 16px;flex-wrap:wrap;border-bottom:1px solid var(--outline-variant)">
+            <span style="width:24px;height:24px;border-radius:50%;background:var(--primary-container);color:var(--on-primary-container);font:600 12px/24px Figtree,sans-serif;text-align:center;flex:none">1</span>
+            <span style="flex:1;min-width:200px;font:400 14px/20px Figtree,sans-serif">App name — anything, e.g. <code style="font:500 13px/20px 'JetBrains Mono',monospace;padding:1px 6px;border-radius:6px;background:var(--sc-high)">My Playlist Mover</code></span>
+            <sc-if value="{{ nameNotCopied }}"><button onClick="{{ onCopyName }}" style="display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 10px;border-radius:999px;border:1px solid var(--outline);background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">content_copy</span>Copy</button></sc-if>
+            <sc-if value="{{ nameCopied }}"><span style="display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 10px;border-radius:999px;background:var(--success-container);color:var(--on-success-container);font:600 14px/20px Figtree,sans-serif"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">check</span>Copied ✓</span></sc-if>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;padding:12px 12px 14px 16px;border-bottom:1px solid var(--outline-variant)">
+            <div style="display:flex;align-items:center;gap:12px">
+              <span style="width:24px;height:24px;border-radius:50%;background:var(--primary-container);color:var(--on-primary-container);font:600 12px/24px Figtree,sans-serif;text-align:center;flex:none">2</span>
+              <span style="flex:1;font:400 14px/20px Figtree,sans-serif">Redirect URI — paste this exactly:</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:36px">
+              <code style="flex:1;min-width:220px;font:500 14px/20px 'JetBrains Mono',monospace;padding:8px 12px;border-radius:8px;background:var(--sc-high);color:var(--on-surface);word-break:break-all">http://127.0.0.1:29317/callback</code>
+              <span style="display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px 0 10px;border-radius:999px;background:var(--success-container);color:var(--on-success-container);font:600 14px/20px Figtree,sans-serif"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">check</span>Copied ✓</span>
+            </div>
+            <span style="margin-left:36px;font:500 12px/16px Figtree,sans-serif;letter-spacing:0.3px;color:var(--success)">Copied to clipboard — just paste it</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--outline-variant)">
+            <span style="width:24px;height:24px;border-radius:50%;background:var(--primary-container);color:var(--on-primary-container);font:600 12px/24px Figtree,sans-serif;text-align:center;flex:none">3</span>
+            <span style="font:400 14px/20px Figtree,sans-serif">Which API/SDKs — tick <strong style="font-weight:600">Web API</strong></span>
+          </div>
+          <div style="display:flex;align-items:center;gap:12px;padding:12px 16px">
+            <span style="width:24px;height:24px;border-radius:50%;background:var(--primary-container);color:var(--on-primary-container);font:600 12px/24px Figtree,sans-serif;text-align:center;flex:none">4</span>
+            <span style="font:400 14px/20px Figtree,sans-serif">Agree to the terms, click <strong style="font-weight:600">Save</strong></span>
+          </div>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ wA2 }}">
+        <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif">2. Paste your Client ID</h2>
+        <p style="margin:0;font:400 16px/24px Figtree,sans-serif;letter-spacing:0.1px;color:var(--on-surface-variant);text-wrap:pretty">On your new app's page, click <strong style="font-weight:600;color:var(--on-surface)">Settings</strong>. Copy the <strong style="font-weight:600;color:var(--on-surface)">Client ID</strong> (a 32-character code) and paste it here. You do NOT need the Client Secret.</p>
+        <label style="display:flex;flex-direction:column;gap:6px">
+          <span style="font:600 12px/16px Figtree,sans-serif;letter-spacing:0.4px;color:var(--on-surface-variant)">Client ID</span>
+          <div style="{{ fieldBox }}">
+            <input value="{{ clientId }}" onChange="{{ onClientId }}" spellCheck="false" autoComplete="off" aria-invalid="{{ ariaInvalid }}" style="flex:1;min-width:0;height:24px;border:none;outline:none;background:transparent;color:var(--on-surface);font:500 14px/20px 'JetBrains Mono',monospace;letter-spacing:0">
+            <sc-if value="{{ idValid }}"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:var(--success);font-variation-settings:'FILL' 1">check_circle</span></sc-if>
+            <sc-if value="{{ idInvalid }}"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:var(--error)">error</span></sc-if>
+          </div>
+          <sc-if value="{{ idValid }}"><span style="font:500 12px/16px Figtree,sans-serif;letter-spacing:0.3px;color:var(--success);padding-left:16px">Looks right</span></sc-if>
+          <sc-if value="{{ idInvalid }}"><span style="font:500 12px/16px Figtree,sans-serif;letter-spacing:0.3px;color:var(--error);padding:0 16px;text-wrap:pretty">That doesn't look like a Client ID — it should be exactly 32 letters and numbers. Make sure you copied <strong style="font-weight:700">Client ID</strong>, not the app name or the secret.</span></sc-if>
+        </label>
+      </sc-if>
+
+      <sc-if value="{{ wA3 }}">
+        <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:20px;padding:24px 8px 16px">
+          {{ spinnerLg }}
+          <p style="margin:0;max-width:400px;font:400 16px/24px Figtree,sans-serif;letter-spacing:0.1px;color:var(--on-surface);text-wrap:pretty">Spotify opened in your browser. Log in and click <strong style="font-weight:600">Agree</strong>. We'll finish here automatically.</p>
+        </div>
+      </sc-if>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;padding:16px 24px 24px;flex:none">
+      <sc-if value="{{ wA0 }}">
+        <button onClick="{{ onWizClose }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Cancel</button>
+        <button onClick="{{ onNoPremium }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">I don't have Premium</button>
+        <button onClick="{{ onToA1 }}" style="height:40px;padding:0 24px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px">Let's do it</button>
+      </sc-if>
+      <sc-if value="{{ wNoPremium }}">
+        <button onClick="{{ onToA0 }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)">Back</button>
+        <button onClick="{{ onWizClose }}" style="height:40px;padding:0 24px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))">Close</button>
+      </sc-if>
+      <sc-if value="{{ wA1 }}">
+        <button onClick="{{ noop }}" style="display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer;margin-right:auto" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">open_in_new</span>Open it again</button>
+        <button onClick="{{ onToA2 }}" style="height:40px;padding:0 24px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px">Done — I created it →</button>
+      </sc-if>
+      <sc-if value="{{ wA2 }}">
+        <button onClick="{{ onToA1 }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer;margin-right:auto" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)">Back</button>
+        <sc-if value="{{ idValid }}"><button onClick="{{ onSpLogin }}" style="height:40px;padding:0 24px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px">Connect →</button></sc-if>
+        <sc-if value="{{ idNotValid }}"><button disabled="" style="height:40px;padding:0 24px;border-radius:999px;border:none;background:var(--disabled-container);color:var(--on-disabled);font:600 14px/20px Figtree,sans-serif;cursor:default">Connect →</button></sc-if>
+      </sc-if>
+      <sc-if value="{{ wA3 }}">
+        <button onClick="{{ onSpCancel }}" style="height:40px;padding:0 20px;border-radius:999px;border:1px solid var(--outline);background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Cancel</button>
+      </sc-if>
+    </div>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{ isDisconnect }}">
+  <div role="alertdialog" style="position:relative;width:400px;max-width:100%;display:flex;flex-direction:column;gap:16px;padding:24px;background:var(--sc-high);color:var(--on-surface);border-radius:28px;box-shadow:0 8px 24px -4px color-mix(in srgb, var(--shadow) 30%, transparent)">
+    <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif">Disconnect {{ dlgSvc }}?</h2>
+    <p style="margin:0;font:400 14px/20px Figtree,sans-serif;letter-spacing:0.15px;color:var(--on-surface-variant)">Your migration history stays.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:8px">
+      <button onClick="{{ onDlgCancel }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Cancel</button>
+      <button onClick="{{ onDlgConfirm }}" style="height:40px;padding:0 20px;border-radius:999px;border:none;background:var(--error);color:var(--on-error);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--error) 92%, var(--on-error))" style-focus="outline:3px solid var(--error);outline-offset:2px">Disconnect</button>
+    </div>
+  </div>
+  </sc-if>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1100,&quot;height&quot;:760},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;part&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;screen&quot;,&quot;spotify-card&quot;,&quot;yt-card&quot;],&quot;default&quot;:&quot;screen&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;sp&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;not_connected&quot;,&quot;connecting&quot;,&quot;connected&quot;,&quot;free&quot;,&quot;redirect&quot;,&quot;badid&quot;,&quot;notallowed&quot;,&quot;network&quot;,&quot;port&quot;],&quot;default&quot;:&quot;not_connected&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;yt&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;not_connected&quot;,&quot;firstrun&quot;,&quot;waiting_ext&quot;,&quot;ext_timeout&quot;,&quot;connecting&quot;,&quot;connected&quot;,&quot;signedout&quot;,&quot;nobrowser&quot;,&quot;nohost&quot;,&quot;network&quot;],&quot;default&quot;:&quot;firstrun&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;overlay&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;A0&quot;,&quot;noPremium&quot;,&quot;A1&quot;,&quot;A2&quot;,&quot;A3&quot;,&quot;disconnect&quot;],&quot;default&quot;:&quot;none&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;toast&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;connected&quot;,&quot;cancelled&quot;,&quot;reconnect&quot;],&quot;default&quot;:&quot;none&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;interactive&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;},&quot;w&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:1100,&quot;tsType&quot;:&quot;number&quot;},&quot;h&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:760,&quot;tsType&quot;:&quot;number&quot;},&quot;clientId&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;copiedName&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:false,&quot;tsType&quot;:&quot;boolean&quot;},&quot;dlgSvc&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;Spotify&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;name&quot;:{&quot;editor&quot;:null,&quot;tsType&quot;:&quot;string&quot;},&quot;spName&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;Maya Chen&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;ytName&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;Maya Chen&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;onChoose&quot;:{&quot;editor&quot;:null,&quot;tsType&quot;:&quot;() =&gt; void&quot;}}">
+class Component extends DCLogic {
+  static SP_ERR = {
+    free: { msg: [["This Spotify account is on the Free plan. Spotify only lets Premium accounts use personal apps."]], note: true, btns: [["Try a different account", "filled"]] },
+    redirect: { msg: [["Spotify didn't accept the redirect address. In your app's Settings it must be exactly "], ["http://127.0.0.1:29317/callback", 1], ["."]], btns: [["Copy address", "outlined"], ["Open my app settings", "outlined"], ["Try again", "filled"]] },
+    badid: { msg: [["Spotify doesn't recognise that Client ID. Check you copied the whole code from your app's Settings page."]], btns: [["Fix Client ID", "filled", "fix"]] },
+    notallowed: { msg: [["Spotify says this account isn't allowed to use the app yet. Add this account's email on your app's User Management page."]], btns: [["Open User Management", "outlined"], ["Try again", "filled"]] },
+    network: { msg: [["Can't reach the internet right now. We'll keep trying — nothing is lost."]], btns: [["Try again", "filled"]] },
+    port: { msg: [["Another program on this computer is using the address the Spotify login needs (port 29317). Close other apps and try again — restarting the computer also clears it."]], btns: [["Try again", "filled"]] }
+  };
+  static YT_ERR = {
+    signedout: { msg: "You're not signed in to YouTube Music in your browser. Sign in there, then click Connect.", btns: [["Open YouTube Music", "outlined"], ["Try again", "filled"]] },
+    nobrowser: { msg: "We couldn't find Chrome, Edge, Brave or Firefox on this computer. Install one of them to connect YouTube Music (Safari isn't supported yet).", btns: [["Check again", "outlined"], ["Get Chrome", "filled"]] },
+    nohost: { msg: "The extension can't reach this app. Restarting the app usually fixes it.", btns: [["Restart app", "filled"]] },
+    network: { msg: "Can't reach the internet right now. We'll keep trying — nothing is lost.", btns: [["Try again", "filled"]] }
+  };
+  static TOASTS = {
+    connected: ["success", "Spotify connected. Next time this is one click."],
+    cancelled: ["info", "Spotify login was cancelled. Click Connect Spotify to try again."],
+    reconnect: ["info", "Please connect Spotify again."],
+    next: ["info", "Prototype note: continue in the S2 Choose file."]
+  };
+  state = this.init(this.props);
+  init(p) {
+    return { sp: p.sp || "not_connected", yt: p.yt || "not_connected", overlay: p.overlay || "none", toast: p.toast || "none", clientId: p.clientId || "", copiedName: !!p.copiedName, dlgSvc: p.dlgSvc || "Spotify" };
+  }
+  componentDidUpdate(prev) {
+    if (["sp", "yt", "overlay", "toast", "clientId", "dlgSvc", "copiedName"].some(k => prev[k] !== this.props[k])) this.setState(this.init(this.props));
+  }
+  componentWillUnmount() { (this.timers || []).forEach(clearTimeout); }
+  later(fn, ms) { (this.timers = this.timers || []).push(setTimeout(fn, ms)); }
+  toast(t) { this.setState({ toast: t }); this.later(() => this.setState(s => s.toast === t ? { toast: "none" } : null), 5000); }
+  renderVals() {
+    const s = this.state, p = this.props, I = !!p.interactive;
+    const go = fn => (I ? fn : () => {});
+    const part = p.part || "screen", isScreen = part === "screen";
+    const spinner = React.createElement("span", { style: { width: 16, height: 16, boxSizing: "border-box", border: "2px solid var(--primary)", borderRightColor: "transparent", borderRadius: "50%", display: "inline-block", animation: "pm-spin 0.9s linear infinite", flex: "none" } });
+    const spinnerLg = React.createElement("span", { style: { width: 40, height: 40, boxSizing: "border-box", border: "4px solid var(--primary-container)", borderTopColor: "var(--primary)", borderRadius: "50%", display: "inline-block", animation: "pm-spin 1s linear infinite" } });
+    const sp = s.sp, yt = s.yt;
+    const spE = Component.SP_ERR[sp], ytE = Component.YT_ERR[yt];
+    const set = o => go(() => this.setState(o));
+    const spBtn = ([label, k, act]) => ({ label, filled: k === "filled", outlined: k === "outlined", text: k === "text",
+      on: go(() => act === "fix" ? this.setState({ overlay: "A2", clientId: "3f9a1c27e84b4d06a5c2e1b97d40f8a", sp: "not_connected" }) : this.setState({ sp: "not_connected" })) });
+    const ytBtn = ([label, k]) => ({ label, filled: k === "filled", outlined: k === "outlined", on: set({ yt: "not_connected" }) });
+    const ytFirst = ["firstrun", "waiting_ext", "ext_timeout"].includes(yt);
+    const id = (s.clientId || "").trim();
+    const idValid = /^[0-9a-f]{32}$/.test(id), idInvalid = id.length > 0 && !idValid;
+    const fc = idValid ? "var(--success)" : idInvalid ? "var(--error)" : "var(--outline)";
+    const ov = s.overlay, step = { A1: 1, A2: 2, A3: 3 }[ov] || 0;
+    const t = Component.TOASTS[s.toast];
+    const finishYt = () => { this.setState({ yt: "connecting" }); this.later(() => this.setState({ yt: "connected" }), 1600); };
+    return {
+      theme: p.theme || "light", name: p.frameName || "",
+      sizeStyle: isScreen ? { width: p.w || 1100, height: p.h || 760, flex: "none" } : { width: p.w || 640, flex: "none" },
+      bodyPad: isScreen ? { padding: (p.h || 760) < 700 ? "24px 24px 32px" : "40px 24px 48px" } : { padding: 24 },
+      isScreen, showSp: isScreen || part === "spotify-card", showYt: isScreen || part === "yt-card",
+      spinner, spinnerLg, noop: () => {},
+      spNot: sp === "not_connected", spNotPrimary: sp === "not_connected", spConnecting: sp === "connecting", spConnected: sp === "connected",
+      spName: p.spName || "Maya Chen", spError: !!spE, spNote: !!(spE && spE.note),
+      spErrParts: spE ? spE.msg.map(([t, m]) => ({ t, mono: !!m, plain: !m })) : [],
+      spErrBtns: spE ? spE.btns.map(spBtn) : [],
+      ytTitle: ytFirst ? "YouTube Music — one-time setup (1 minute)" : "YouTube Music",
+      ytNot: yt === "not_connected", ytNotPrimary: yt === "not_connected" && sp === "connected", ytNotTonal: yt === "not_connected" && sp !== "connected",
+      ytConnecting: yt === "connecting", ytConnected: yt === "connected", ytName: p.ytName || "Maya Chen",
+      ytFirst, ytWaitingExt: yt === "waiting_ext", ytExtTimeout: yt === "ext_timeout",
+      ytError: !!ytE, ytErrMsg: ytE ? ytE.msg : "", ytErrBtns: ytE ? ytE.btns.map(ytBtn) : [],
+      browsers: ["Add to Chrome", "Add to Edge", "Add to Firefox"],
+      canChoose: sp === "connected" && yt === "connected", cannotChoose: !(sp === "connected" && yt === "connected"),
+      hasToast: !!t, toastSuccess: t && t[0] === "success", toastInfo: t && t[0] === "info", toastError: t && t[0] === "error", toastText: t ? t[1] : "",
+      hasDialog: ov !== "none", isWizard: ["A0", "noPremium", "A1", "A2", "A3"].includes(ov), isDisconnect: ov === "disconnect",
+      wA0: ov === "A0", wNoPremium: ov === "noPremium", wA1: ov === "A1", wA2: ov === "A2", wA3: ov === "A3",
+      showBars: step > 0, bars: [1, 2, 3].map(i => ({ on: i <= step, off: i > step })),
+      nameCopied: s.copiedName, nameNotCopied: !s.copiedName,
+      clientId: s.clientId, idValid, idInvalid, idNotValid: !idValid, ariaInvalid: idInvalid ? "true" : "false",
+      fieldBox: { display: "flex", alignItems: "center", gap: 8, minHeight: 56, boxSizing: "border-box", padding: "0 12px 0 16px", borderRadius: 12, background: "var(--sc-lowest)", border: `${idInvalid || idValid ? 2 : 1}px solid ${fc}` },
+      dlgSvc: s.dlgSvc,
+      onClientId: e => this.setState({ clientId: e.target.value }),
+      onConnectSp: set({ overlay: "A0" }),
+      onToA0: set({ overlay: "A0" }), onToA1: set({ overlay: "A1" }), onToA2: set({ overlay: "A2" }), onNoPremium: set({ overlay: "noPremium" }),
+      onWizClose: set({ overlay: "none" }),
+      onCopyName: set({ copiedName: true }),
+      onSpLogin: go(() => { this.setState({ overlay: "A3", sp: "connecting" }); this.later(() => { if (this.state.sp === "connecting") { this.setState({ sp: "connected", overlay: "none" }); this.toast("connected"); } }, 2600); }),
+      onSpCancel: go(() => { this.setState({ sp: "not_connected", overlay: "none" }); this.toast("cancelled"); }),
+      onSpDisconnect: set({ overlay: "disconnect", dlgSvc: "Spotify" }),
+      onYtDisconnect: set({ overlay: "disconnect", dlgSvc: "YouTube Music" }),
+      onDlgCancel: set({ overlay: "none" }),
+      onDlgConfirm: go(() => this.setState(st => st.dlgSvc === "Spotify" ? { sp: "not_connected", overlay: "none" } : { yt: "not_connected", overlay: "none" })),
+      onConnectYt: go(finishYt),
+      onYtCancel: set({ yt: "not_connected" }),
+      onInstall: go(() => { this.setState({ yt: "waiting_ext" }); this.later(() => { if (this.state.yt === "waiting_ext") finishYt(); }, 2400); }),
+      onCheckAgain: set({ yt: "waiting_ext" }),
+      onChoose: go(() => p.onChoose ? p.onChoose() : this.toast("next")),
+      onCloseToast: set({ toast: "none" })
+    };
+  }
+}
+</script>
+</body>
+</html>

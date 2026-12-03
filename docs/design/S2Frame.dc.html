@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0&amp;display=block">
+<style>
+@keyframes pm-spin{to{transform:rotate(360deg)}}
+[data-theme="light"]{--primary:#5A47B8;--on-primary:#FFFFFF;--primary-container:#E7E0FF;--on-primary-container:#1E1060;--secondary-container:#E6DFF4;--on-secondary-container:#1D192B;--error:#B3261E;--on-error:#FFFFFF;--error-container:#F9DEDC;--on-error-container:#410E0B;--surface:#FCF8F4;--on-surface:#1E1B18;--on-surface-variant:#4D4640;--sc-lowest:#FFFFFF;--sc-low:#F7F2EC;--sc:#F2ECE5;--sc-high:#ECE6DF;--sc-highest:#E6E0D9;--outline:#7E766E;--outline-variant:#D2C8BE;--inverse-surface:#33302C;--on-inverse-surface:#F6EFE8;--inverse-primary:#C9BEFF;--shadow:#000000;--scrim:#000000;--success:#126B5A;--success-container:#C6EFE2;--on-success-container:#00201A;--warning:#7A5500;--warning-container:#FFDFA6;--on-warning-container:#271900;--info-container:#D8E2FF;--on-info-container:#001A41;--disabled-container:#E6E0D9;--on-disabled:#756D66;color-scheme:light}
+[data-theme="dark"]{--primary:#C9BEFF;--on-primary:#2E1D86;--primary-container:#44339E;--on-primary-container:#E7E0FF;--secondary-container:#484459;--on-secondary-container:#E6DFF4;--error:#F2B8B5;--on-error:#601410;--error-container:#8C1D18;--on-error-container:#F9DEDC;--surface:#151311;--on-surface:#E9E1DA;--on-surface-variant:#CFC5BB;--sc-lowest:#100E0C;--sc-low:#1D1B18;--sc:#221F1C;--sc-high:#2C2926;--sc-highest:#373431;--outline:#998F86;--outline-variant:#4D4640;--inverse-surface:#E9E1DA;--on-inverse-surface:#33302C;--inverse-primary:#5A47B8;--shadow:#000000;--scrim:#000000;--success:#7FD8BE;--success-container:#005143;--on-success-container:#C6EFE2;--warning:#F5BE48;--warning-container:#5D4200;--on-warning-container:#FFDFA6;--info-container:#10448F;--on-info-container:#D8E2FF;--disabled-container:#373431;--on-disabled:#9A918A;color-scheme:dark}
+</style>
+</helmet>
+<div style="{{ sizeStyle }}">
+<div data-theme="{{ theme }}" data-screen-label="{{ name }}" style="position:relative;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);color:var(--on-surface);font-family:Figtree,sans-serif;-webkit-font-smoothing:antialiased">
+
+<sc-if value="{{ isScreen }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;align-items:center;gap:16px;height:64px;padding:0 12px 0 20px;border-bottom:1px solid var(--outline-variant);flex:none">
+  <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0">
+    <img src="assets/app-icon.svg" width="28" height="28" alt="" style="display:block;border-radius:7px">
+    <span style="font:700 16px/24px Figtree,sans-serif;letter-spacing:-0.1px;white-space:nowrap">Playlist Migrator</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px" aria-label="Step: Choose">
+    <div style="display:flex;align-items:center;gap:6px"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1;color:var(--primary);font-variation-settings:'FILL' 1">check_circle</span><span style="font:500 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">Connect</span></div>
+    <span style="width:24px;height:1px;background:var(--primary)"></span>
+    <div style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:50%;background:var(--primary)"></span><span style="font:600 14px/20px Figtree,sans-serif;color:var(--on-surface)">Choose</span></div>
+    <span style="width:24px;height:1px;background:var(--outline-variant)"></span>
+    <div style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:50%;box-sizing:border-box;border:2px solid var(--outline)"></span><span style="font:500 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">Move</span></div>
+  </div>
+  <div style="flex:1;display:flex;justify-content:flex-end">
+    <button title="Settings" aria-label="Settings" style="width:40px;height:40px;border-radius:999px;border:none;background:transparent;color:var(--on-surface-variant);display:flex;align-items:center;justify-content:center;cursor:pointer" style-hover="background:color-mix(in srgb, var(--on-surface) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:1px"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1">settings</span></button>
+  </div>
+</div>
+</sc-if>
+
+<div style="flex:1;min-height:0;overflow:auto">
+<div style="{{ bodyPad }}">
+<div style="max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:16px">
+
+<sc-if value="{{ isScreen }}" hint-placeholder-val="{{ true }}">
+  <h1 style="margin:0 0 8px;font:600 28px/36px Figtree,sans-serif;letter-spacing:-0.2px;text-wrap:balance">What should we move?</h1>
+</sc-if>
+
+<sc-if value="{{ isLoading }}">
+  <div style="display:flex;align-items:center;gap:10px;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">{{ spinner }}<span>Reading your Spotify library…</span></div>
+  <div style="height:88px;border-radius:16px;background:var(--sc-low);border:1px solid var(--outline-variant);display:flex;align-items:center;gap:16px;padding:0 20px;box-sizing:border-box">
+    <div style="flex:1;display:flex;flex-direction:column;gap:10px"><span style="width:120px;height:16px;border-radius:6px;background:var(--sc-highest)"></span><span style="width:78%;height:12px;border-radius:6px;background:var(--sc-high)"></span></div>
+    <span style="width:52px;height:32px;border-radius:16px;background:var(--sc-highest)"></span>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:1px;border-radius:16px;overflow:hidden;border:1px solid var(--outline-variant);background:var(--outline-variant)">
+    <sc-for list="{{ skel }}" as="sk" hint-placeholder-count="6">
+      <div style="display:flex;align-items:center;gap:16px;height:72px;padding:0 16px;background:var(--sc-low)">
+        <span style="width:18px;height:18px;border-radius:3px;background:var(--sc-highest)"></span>
+        <span style="width:48px;height:48px;border-radius:8px;background:var(--sc-high)"></span>
+        <div style="flex:1;display:flex;flex-direction:column;gap:8px"><span style="{{ sk.a }}"></span><span style="width:64px;height:10px;border-radius:5px;background:var(--sc-high)"></span></div>
+      </div>
+    </sc-for>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isMessage }}">
+  <div style="display:flex;flex-direction:column;align-items:flex-start;gap:16px;padding:28px 24px;border-radius:16px;background:var(--sc-low);border:1px solid var(--outline-variant)">
+    <span style="{{ msgIconWrap }}"><span style="font-family:'Material Symbols Rounded';font-size:26px;line-height:1">{{ msgIcon }}</span></span>
+    <p style="margin:0;max-width:480px;font:500 18px/26px Figtree,sans-serif;color:var(--on-surface);text-wrap:pretty">{{ msgText }}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <sc-if value="{{ msgOpenSpotify }}"><button onClick="{{ noop }}" style="display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 20px 0 16px;border-radius:999px;border:1px solid var(--outline);background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">open_in_new</span>Open Spotify</button></sc-if>
+      <button onClick="{{ onRefresh }}" style="height:40px;padding:0 24px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px">{{ msgBtn }}</button>
+    </div>
+  </div>
+</sc-if>
+
+<sc-if value="{{ isReady }}" hint-placeholder-val="{{ true }}">
+  <sc-if value="{{ showEverything }}" hint-placeholder-val="{{ true }}">
+  <div role="switch" aria-checked="{{ everythingAria }}" tabIndex="0" onClick="{{ onToggleEverything }}" style="display:flex;align-items:center;gap:20px;padding:20px;border-radius:16px;background:var(--sc-low);border:1px solid var(--outline-variant);cursor:pointer" style-hover="background:color-mix(in srgb, var(--on-surface) 4%, var(--sc-low))" style-focus="outline:3px solid var(--primary);outline-offset:2px">
+    <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
+      <span style="font:600 20px/28px Figtree,sans-serif;letter-spacing:-0.1px">Everything</span>
+      <span style="font:400 14px/20px Figtree,sans-serif;letter-spacing:0.15px;color:var(--on-surface-variant);text-wrap:pretty">{{ everythingSub }}</span>
+    </div>
+    <sc-if value="{{ everything }}" hint-placeholder-val="{{ true }}"><span style="flex:none;width:52px;height:32px;box-sizing:border-box;border-radius:16px;background:var(--primary);display:flex;align-items:center;justify-content:flex-end;padding:0 4px"><span style="width:24px;height:24px;border-radius:50%;background:var(--on-primary);color:var(--primary);display:flex;align-items:center;justify-content:center"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1">check</span></span></span></sc-if>
+    <sc-if value="{{ notEverything }}"><span style="flex:none;width:52px;height:32px;box-sizing:border-box;border-radius:16px;background:var(--sc-highest);border:2px solid var(--outline);display:flex;align-items:center;padding:0 6px"><span style="width:16px;height:16px;border-radius:50%;background:var(--outline)"></span></span></sc-if>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{ notEverything }}">
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <div style="flex:1;min-width:220px;display:flex;align-items:center;gap:8px;height:48px;box-sizing:border-box;padding:0 8px 0 14px;border-radius:999px;background:var(--sc-high)">
+      <span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;color:var(--on-surface-variant)">search</span>
+      <input value="{{ q }}" onChange="{{ onQ }}" placeholder="Search playlists" aria-label="Search playlists" style="flex:1;min-width:0;height:24px;border:none;outline:none;background:transparent;color:var(--on-surface);font:400 16px/24px Figtree,sans-serif">
+      <sc-if value="{{ hasQ }}"><button onClick="{{ onClearQ }}" aria-label="Clear search" style="width:36px;height:36px;border-radius:999px;border:none;background:transparent;color:var(--on-surface-variant);display:flex;align-items:center;justify-content:center;cursor:pointer" style-hover="background:color-mix(in srgb, var(--on-surface) 8%, transparent)"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">close</span></button></sc-if>
+    </div>
+    <button onClick="{{ onSelectAll }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Select all</button>
+    <button onClick="{{ onSelectNone }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Select none</button>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{ noMatch }}">
+  <div style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:40px 24px;border-radius:16px;border:1px dashed var(--outline-variant);text-align:center">
+    <span style="font-family:'Material Symbols Rounded';font-size:32px;line-height:1;color:var(--on-surface-variant)">search_off</span>
+    <p style="margin:0;font:500 16px/24px Figtree,sans-serif">No playlists match '{{ q }}'.</p>
+    <button onClick="{{ onClearQ }}" style="height:40px;padding:0 20px;border-radius:999px;border:1px solid var(--outline);background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Clear search</button>
+  </div>
+  </sc-if>
+
+  <sc-if value="{{ hasRows }}" hint-placeholder-val="{{ true }}">
+  <div style="{{ listStyle }}" aria-disabled="{{ everythingAria }}">
+    <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+      <div role="checkbox" aria-checked="{{ r.aria }}" aria-disabled="{{ r.ariaDisabled }}" onClick="{{ r.on }}" style="display:flex;align-items:center;gap:16px;min-height:72px;box-sizing:border-box;padding:12px 16px;background:var(--sc-low);cursor:pointer" style-hover="background:color-mix(in srgb, var(--on-surface) 4%, var(--sc-low))">
+        <span style="width:24px;height:24px;flex:none;display:flex;align-items:center;justify-content:center">
+          <sc-if value="{{ r.checked }}"><span style="width:18px;height:18px;border-radius:3px;background:var(--primary);color:var(--on-primary);display:flex;align-items:center;justify-content:center"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1;font-weight:700">check</span></span></sc-if>
+          <sc-if value="{{ r.unchecked }}"><span style="width:18px;height:18px;box-sizing:border-box;border-radius:3px;border:2px solid var(--on-surface-variant)"></span></sc-if>
+          <sc-if value="{{ r.disabled }}"><span style="width:18px;height:18px;box-sizing:border-box;border-radius:3px;border:2px solid var(--outline-variant)"></span></sc-if>
+        </span>
+        <sc-if value="{{ r.liked }}"><span style="width:48px;height:48px;flex:none;border-radius:8px;background:var(--primary-container);color:var(--on-primary-container);display:flex;align-items:center;justify-content:center"><span style="font-family:'Material Symbols Rounded';font-size:24px;line-height:1;font-variation-settings:'FILL' 1">favorite</span></span></sc-if>
+        <sc-if value="{{ r.cover }}"><span title="Playlist cover — from Spotify" style="width:48px;height:48px;flex:none;box-sizing:border-box;border-radius:8px;background:repeating-linear-gradient(135deg, var(--sc-highest) 0 4px, var(--sc-high) 4px 8px);border:1px dashed var(--outline)"></span></sc-if>
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px">
+          <span style="font:600 16px/24px Figtree,sans-serif;letter-spacing:0.1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.name }}</span>
+          <div style="display:flex;align-items:center;gap:6px 8px;flex-wrap:wrap;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">
+            <span style="text-wrap:pretty">{{ r.sub }}</span>
+            <sc-if value="{{ r.priv }}"><span style="display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px 0 6px;border-radius:8px;background:var(--sc-highest);color:var(--on-surface-variant);font:600 12px/16px Figtree,sans-serif;letter-spacing:0.3px"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1">lock</span>Private</span></sc-if>
+            <sc-if value="{{ r.collab }}"><span style="display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px 0 6px;border-radius:8px;background:var(--sc-highest);color:var(--on-surface-variant);font:600 12px/16px Figtree,sans-serif;letter-spacing:0.3px"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1">group</span>Collaborative</span></sc-if>
+            <sc-if value="{{ r.split }}"><span title="YouTube Music playlists hold at most 5,000 songs, so this one becomes '{{ r.name }} (1)', '{{ r.name }} (2)', …" style="display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px 0 6px;border-radius:8px;background:var(--warning-container);color:var(--on-warning-container);font:600 12px/16px Figtree,sans-serif;letter-spacing:0.3px;cursor:help"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1">info</span>{{ r.splitText }}</span></sc-if>
+            <sc-if value="{{ r.moved }}"><span title="Moving it again creates a new playlist on YouTube Music." style="display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px 0 6px;border-radius:8px;background:var(--success-container);color:var(--on-success-container);font:600 12px/16px Figtree,sans-serif;letter-spacing:0.3px;cursor:help"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1">check</span>Already moved</span></sc-if>
+            <sc-if value="{{ r.empty }}"><span style="display:inline-flex;align-items:center;height:24px;padding:0 8px;border-radius:8px;border:1px solid var(--outline-variant);color:var(--on-surface-variant);font:600 12px/16px Figtree,sans-serif;letter-spacing:0.3px;box-sizing:border-box">Empty</span></sc-if>
+          </div>
+        </div>
+      </div>
+    </sc-for>
+  </div>
+  </sc-if>
+</sc-if>
+
+</div>
+</div>
+</div>
+
+<sc-if value="{{ isScreen }}" hint-placeholder-val="{{ true }}">
+<div style="flex:none;border-top:1px solid var(--outline-variant);background:var(--surface);padding:16px 24px">
+  <div style="max-width:640px;margin:0 auto;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+    <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:2px">
+      <sc-if value="{{ hasSummary }}">
+        <span style="font:600 14px/20px Figtree,sans-serif;color:var(--on-surface)">{{ summary }}</span>
+        <span style="font:400 12px/16px Figtree,sans-serif;letter-spacing:0.3px;color:var(--on-surface-variant);text-wrap:pretty">{{ summaryNote }}</span>
+      </sc-if>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:flex-end;gap:4px">
+      <sc-if value="{{ canStart }}"><button onClick="{{ onStart }}" style="display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 24px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 16px/24px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-active="background:color-mix(in srgb, var(--primary) 88%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px">{{ startLabel }}</button></sc-if>
+      <sc-if value="{{ cannotStart }}"><button disabled="" aria-disabled="true" aria-describedby="s2-helper" style="display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 24px;border-radius:999px;border:none;background:var(--disabled-container);color:var(--on-disabled);font:600 16px/24px Figtree,sans-serif;white-space:nowrap;cursor:default">{{ startLabel }}</button></sc-if>
+      <sc-if value="{{ showHelper }}"><span id="s2-helper" style="font:500 12px/16px Figtree,sans-serif;letter-spacing:0.3px;color:var(--on-surface-variant)">Pick at least one playlist</span></sc-if>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ hasToast }}">
+<div style="position:absolute;left:0;right:0;bottom:104px;display:flex;justify-content:center;padding:0 24px;z-index:20;pointer-events:none">
+  <div role="status" style="pointer-events:auto;display:flex;align-items:center;gap:12px;max-width:520px;padding:12px 8px 12px 16px;border-radius:12px;background:var(--inverse-surface);color:var(--on-inverse-surface);box-shadow:0 8px 24px -4px color-mix(in srgb, var(--shadow) 18%, transparent), 0 2px 4px color-mix(in srgb, var(--shadow) 8%, transparent);font:500 14px/20px Figtree,sans-serif">
+    <span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:var(--inverse-primary)">info</span>
+    <span style="flex:1;text-wrap:pretty">{{ toastText }}</span>
+    <button onClick="{{ onCloseToast }}" aria-label="Dismiss" style="width:36px;height:36px;border-radius:999px;border:none;background:transparent;color:var(--on-inverse-surface);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none" style-hover="background:color-mix(in srgb, var(--on-inverse-surface) 10%, transparent)"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">close</span></button>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ hasDialog }}">
+<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;z-index:30">
+  <div style="position:absolute;inset:0;background:var(--scrim);opacity:0.4"></div>
+  <div role="dialog" aria-label="Big library" style="position:relative;width:460px;max-width:100%;display:flex;flex-direction:column;gap:16px;padding:24px;background:var(--sc-high);color:var(--on-surface);border-radius:28px;box-shadow:0 8px 24px -4px color-mix(in srgb, var(--shadow) 30%, transparent)">
+    <span style="width:48px;height:48px;border-radius:50%;background:var(--primary-container);color:var(--on-primary-container);display:flex;align-items:center;justify-content:center"><span style="font-family:'Material Symbols Rounded';font-size:26px;line-height:1">library_music</span></span>
+    <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif;text-wrap:balance">This is a big library — roughly {{ estimate }}.</h2>
+    <p style="margin:0;font:400 16px/24px Figtree,sans-serif;letter-spacing:0.1px;color:var(--on-surface-variant);text-wrap:pretty">The app keeps working in the background and picks up where it left off if your computer restarts. Ready?</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:8px">
+      <button onClick="{{ onNotYet }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Not yet</button>
+      <button onClick="{{ onConfirmStart }}" style="height:40px;padding:0 24px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px">Start</button>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1100,&quot;height&quot;:760},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;part&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;screen&quot;,&quot;list&quot;],&quot;default&quot;:&quot;screen&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;lib&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;loading&quot;,&quot;ready&quot;,&quot;empty-library&quot;,&quot;all-empty&quot;,&quot;network&quot;],&quot;default&quot;:&quot;ready&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;everything&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;},&quot;sel&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;q&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;dataset&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;normal&quot;,&quot;big&quot;],&quot;default&quot;:&quot;normal&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;overlay&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;bigrun&quot;],&quot;default&quot;:&quot;none&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;toast&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;next&quot;],&quot;default&quot;:&quot;none&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;interactive&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;},&quot;w&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:1100,&quot;tsType&quot;:&quot;number&quot;},&quot;h&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:760,&quot;tsType&quot;:&quot;number&quot;},&quot;frameName&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;}}">
+class Component extends DCLogic {
+  static lib(big) {
+    return [
+      { id: "liked", name: "Liked Songs", n: big ? 4812 : 1284, liked: true },
+      { id: "road", name: "Road trip 2019", n: 142 },
+      { id: "cook", name: "Sunday cooking", n: 68, priv: true },
+      { id: "focus", name: "Lo-fi for focus", n: 6340 },
+      { id: "wed", name: "Wedding dance floor", n: 210, collab: true, moved: true },
+      { id: "indie", name: "Indie discoveries", n: 512, priv: true },
+      { id: "gym", name: "Gym rotation", n: 95 },
+      { id: "this", name: "This Is Nina Simone", n: null, blocked: true },
+      { id: "drafts", name: "Old drafts", n: 0 }
+    ];
+  }
+  static est(T) {
+    const s = T * 2;
+    if (s < 3600) { const m = Math.max(1, Math.round(s / 60)); return `${m} minute${m === 1 ? "" : "s"}`; }
+    if (s < 86400) { const h = Math.round(s / 3600); return `${h} hour${h === 1 ? "" : "s"}`; }
+    const d = Math.round(s / 86400); return `${d} day${d === 1 ? "" : "s"} — it runs in the background and resumes if interrupted`;
+  }
+  state = this.init(this.props);
+  init(p) {
+    return { lib: p.lib || "ready", everything: p.everything ?? true, sel: (p.sel || "").split(",").filter(Boolean), q: p.q || "", overlay: p.overlay || "none", toast: p.toast || "none" };
+  }
+  componentDidMount() { this.autoLoad(); }
+  componentDidUpdate(prev) {
+    if (["lib", "everything", "sel", "q", "overlay", "toast"].some(k => prev[k] !== this.props[k])) { this.setState(this.init(this.props)); }
+  }
+  componentWillUnmount() { (this.timers || []).forEach(clearTimeout); }
+  later(fn, ms) { (this.timers = this.timers || []).push(setTimeout(fn, ms)); }
+  autoLoad() { if (this.props.interactive && this.state.lib === "loading") this.later(() => this.setState({ lib: "ready" }), 1800); }
+  renderVals() {
+    const s = this.state, p = this.props, I = !!p.interactive;
+    const go = fn => (I ? fn : () => {});
+    const part = p.part || "screen", isScreen = part === "screen";
+    const spinner = React.createElement("span", { style: { width: 16, height: 16, boxSizing: "border-box", border: "2px solid var(--primary)", borderRightColor: "transparent", borderRadius: "50%", display: "inline-block", animation: "pm-spin 0.9s linear infinite", flex: "none" } });
+    const fmt = n => n.toLocaleString("en-US");
+    const all = Component.lib(p.dataset === "big");
+    const selectable = all.filter(x => !x.blocked && x.n > 0);
+    const liked = all[0], N = selectable.filter(x => !x.liked).length;
+    const totalAll = selectable.reduce((a, x) => a + x.n, 0);
+    const ev = s.everything, sel = new Set(s.sel);
+    const q = s.q.trim().toLowerCase();
+    const visible = all.filter(x => ev || !q || x.name.toLowerCase().includes(q));
+    const chosen = ev ? selectable : selectable.filter(x => sel.has(x.id));
+    const P = chosen.length, T = chosen.reduce((a, x) => a + x.n, 0);
+    const ready = s.lib === "ready";
+    const toggle = id => go(() => this.setState(st => { const n = new Set(st.sel); n.has(id) ? n.delete(id) : n.add(id); return { sel: [...n] }; }));
+    const rows = visible.map(x => {
+      const dis = x.blocked || x.n === 0, chk = !dis && (ev || sel.has(x.id));
+      const K = x.n > 5000 ? Math.ceil(x.n / 5000) : 0;
+      return {
+        name: x.name, liked: !!x.liked, cover: !x.liked,
+        sub: x.blocked ? "Spotify won't let us read this playlist. Skipped." : x.liked ? `${fmt(x.n)} songs · becomes a playlist called 'Liked Songs' on YouTube Music` : `${fmt(x.n)} song${x.n === 1 ? "" : "s"}`,
+        checked: chk, unchecked: !dis && !chk, disabled: dis,
+        aria: chk ? "true" : "false", ariaDisabled: dis || ev ? "true" : "false",
+        priv: !!x.priv, collab: !!x.collab, moved: !!x.moved, empty: x.n === 0, split: K > 0, splitText: `Will be split into ${K} playlists`,
+        on: dis || ev ? () => {} : toggle(x.id)
+      };
+    });
+    const big = T > 10000 || P > 50;
+    const msg = { "empty-library": ["library_music", "Your Spotify library looks empty — no playlists or liked songs. Add some music on Spotify, then come back.", "Refresh"],
+      "all-empty": ["queue_music", "All your playlists are empty, so there's nothing to move yet.", "Refresh"],
+      network: ["wifi_off", "Can't reach the internet right now. We'll keep trying — nothing is lost.", "Try again"] }[s.lib];
+    const visIds = visible.filter(x => !x.blocked && x.n > 0).map(x => x.id);
+    const toast = { next: "Prototype note: continue in the S3 Move file." }[s.toast];
+    return {
+      theme: p.theme || "light", name: p.frameName || "",
+      sizeStyle: isScreen ? { width: p.w || 1100, height: p.h || 760, flex: "none" } : { width: p.w || 640, flex: "none" },
+      bodyPad: isScreen ? { padding: (p.h || 760) < 700 ? "24px 24px 32px" : "40px 24px 48px" } : { padding: 24 },
+      isScreen, spinner, noop: () => {},
+      isLoading: s.lib === "loading", isReady: ready, isMessage: !!msg,
+      skel: [62, 48, 70, 40, 56, 44].map(w => ({ a: { width: w + "%", height: 14, borderRadius: 6, background: "var(--sc-highest)" } })),
+      msgIcon: msg ? msg[0] : "", msgText: msg ? msg[1] : "", msgBtn: msg ? msg[2] : "", msgOpenSpotify: s.lib === "empty-library",
+      msgIconWrap: { width: 48, height: 48, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", background: s.lib === "network" ? "var(--error-container)" : "var(--sc-highest)", color: s.lib === "network" ? "var(--on-error-container)" : "var(--on-surface-variant)" },
+      showEverything: true, everything: ev, notEverything: !ev, everythingAria: ev ? "true" : "false",
+      everythingSub: `All ${N} playlists, including private ones, plus your Liked Songs (${fmt(liked.n)} songs). Total: ${fmt(totalAll)} songs.`,
+      q: s.q, hasQ: !!s.q, noMatch: !ev && rows.length === 0, hasRows: rows.length > 0, rows,
+      listStyle: { display: "flex", flexDirection: "column", gap: 1, borderRadius: 16, overflow: "hidden", border: "1px solid var(--outline-variant)", background: "var(--outline-variant)", opacity: ev ? 0.64 : 1, pointerEvents: ev ? "none" : "auto", transition: "opacity 240ms cubic-bezier(.65,0,.35,1)" },
+      hasSummary: ready && P > 0,
+      summary: `${P} playlist${P === 1 ? "" : "s"} · ${fmt(T)} songs · about ${Component.est(T)}`,
+      summaryNote: "You can close the window; we'll keep going.",
+      canStart: ready && P > 0, cannotStart: !(ready && P > 0), showHelper: ready && P === 0,
+      startLabel: ev ? "Start moving everything" : P > 0 ? `Start moving ${P} playlist${P === 1 ? "" : "s"}` : "Start moving",
+      estimate: Component.est(T),
+      hasToast: !!toast, toastText: toast || "",
+      hasDialog: s.overlay === "bigrun",
+      onToggleEverything: go(() => this.setState(st => ({ everything: !st.everything, sel: st.everything && !st.sel.length ? selectable.map(x => x.id) : st.sel }))),
+      onQ: e => this.setState({ q: e.target.value }),
+      onClearQ: go(() => this.setState({ q: "" })),
+      onSelectAll: go(() => this.setState(st => ({ sel: [...new Set([...st.sel, ...visIds])] }))),
+      onSelectNone: go(() => this.setState(st => ({ sel: st.sel.filter(id => !visIds.includes(id)) }))),
+      onRefresh: go(() => { this.setState({ lib: "loading" }); this.later(() => this.setState({ lib: "ready" }), 1500); }),
+      onStart: go(() => big ? this.setState({ overlay: "bigrun" }) : this.showToast()),
+      onNotYet: go(() => this.setState({ overlay: "none" })),
+      onConfirmStart: go(() => { this.setState({ overlay: "none" }); this.showToast(); }),
+      onCloseToast: go(() => this.setState({ toast: "none" }))
+    };
+  }
+  showToast() { this.setState({ toast: "next" }); this.later(() => this.setState(st => st.toast === "next" ? { toast: "none" } : null), 5000); }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0&amp;display=block">
+<style>
+@keyframes pm-spin{to{transform:rotate(360deg)}}
+[data-theme="light"]{--primary:#5A47B8;--on-primary:#FFFFFF;--primary-container:#E7E0FF;--on-primary-container:#1E1060;--secondary-container:#E6DFF4;--on-secondary-container:#1D192B;--error:#B3261E;--on-error:#FFFFFF;--error-container:#F9DEDC;--on-error-container:#410E0B;--surface:#FCF8F4;--on-surface:#1E1B18;--on-surface-variant:#4D4640;--sc-lowest:#FFFFFF;--sc-low:#F7F2EC;--sc:#F2ECE5;--sc-high:#ECE6DF;--sc-highest:#E6E0D9;--outline:#7E766E;--outline-variant:#D2C8BE;--inverse-surface:#33302C;--on-inverse-surface:#F6EFE8;--inverse-primary:#C9BEFF;--shadow:#000000;--scrim:#000000;--success:#126B5A;--success-container:#C6EFE2;--on-success-container:#00201A;--warning:#7A5500;--warning-container:#FFDFA6;--on-warning-container:#271900;--info-container:#D8E2FF;--on-info-container:#001A41;--disabled-container:#E6E0D9;--on-disabled:#756D66;color-scheme:light}
+[data-theme="dark"]{--primary:#C9BEFF;--on-primary:#2E1D86;--primary-container:#44339E;--on-primary-container:#E7E0FF;--secondary-container:#484459;--on-secondary-container:#E6DFF4;--error:#F2B8B5;--on-error:#601410;--error-container:#8C1D18;--on-error-container:#F9DEDC;--surface:#151311;--on-surface:#E9E1DA;--on-surface-variant:#CFC5BB;--sc-lowest:#100E0C;--sc-low:#1D1B18;--sc:#221F1C;--sc-high:#2C2926;--sc-highest:#373431;--outline:#998F86;--outline-variant:#4D4640;--inverse-surface:#E9E1DA;--on-inverse-surface:#33302C;--inverse-primary:#5A47B8;--shadow:#000000;--scrim:#000000;--success:#7FD8BE;--success-container:#005143;--on-success-container:#C6EFE2;--warning:#F5BE48;--warning-container:#5D4200;--on-warning-container:#FFDFA6;--info-container:#10448F;--on-info-container:#D8E2FF;--disabled-container:#373431;--on-disabled:#9A918A;color-scheme:dark}
+</style>
+</helmet>
+<div style="{{ sizeStyle }}">
+<div data-theme="{{ theme }}" data-screen-label="{{ name }}" style="position:relative;width:100%;height:100%;display:flex;flex-direction:column;overflow:hidden;background:var(--surface);color:var(--on-surface);font-family:Figtree,sans-serif;-webkit-font-smoothing:antialiased">
+
+<sc-if value="{{ isScreen }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;align-items:center;gap:16px;height:64px;padding:0 12px 0 20px;border-bottom:1px solid var(--outline-variant);flex:none">
+  <div style="display:flex;align-items:center;gap:10px;flex:1;min-width:0">
+    <img src="assets/app-icon.svg" width="28" height="28" alt="" style="display:block;border-radius:7px">
+    <span style="font:700 16px/24px Figtree,sans-serif;letter-spacing:-0.1px;white-space:nowrap">Playlist Migrator</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:10px" aria-label="Step: Move">
+    <div style="display:flex;align-items:center;gap:6px"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1;color:var(--primary);font-variation-settings:'FILL' 1">check_circle</span><span style="font:500 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">Connect</span></div>
+    <span style="width:24px;height:1px;background:var(--primary)"></span>
+    <div style="display:flex;align-items:center;gap:6px"><span style="font-family:'Material Symbols Rounded';font-size:16px;line-height:1;color:var(--primary);font-variation-settings:'FILL' 1">check_circle</span><span style="font:500 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">Choose</span></div>
+    <span style="width:24px;height:1px;background:var(--primary)"></span>
+    <div style="display:flex;align-items:center;gap:6px"><span style="width:10px;height:10px;border-radius:50%;background:var(--primary)"></span><span style="font:600 14px/20px Figtree,sans-serif;color:var(--on-surface)">Move</span></div>
+  </div>
+  <div style="flex:1;display:flex;justify-content:flex-end">
+    <button disabled="" title="Settings open again when the move finishes or is stopped" aria-label="Settings (unavailable while moving)" style="width:40px;height:40px;border-radius:999px;border:none;background:transparent;color:var(--on-surface-variant);opacity:0.38;display:flex;align-items:center;justify-content:center;cursor:not-allowed"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1">settings</span></button>
+  </div>
+</div>
+</sc-if>
+
+<div style="flex:1;min-height:0;overflow:auto">
+<div style="{{ bodyPad }}">
+<div style="max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:16px">
+
+<h1 style="margin:0 0 8px;font:600 28px/36px Figtree,sans-serif;letter-spacing:-0.2px;text-wrap:balance">{{ title }}</h1>
+
+<sc-if value="{{ bErr }}">
+  <div role="alert" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 12px 12px 16px;border-radius:12px;background:var(--error-container);color:var(--on-error-container)">
+    <span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;flex:none">link_off</span>
+    <span style="flex:1;min-width:240px;font:500 14px/20px Figtree,sans-serif;text-wrap:pretty">{{ bText }}</span>
+    <button onClick="{{ onReconnect }}" style="height:40px;padding:0 20px;border-radius:999px;border:none;background:var(--error);color:var(--on-error);font:600 14px/20px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--error) 92%, var(--on-error))" style-focus="outline:3px solid var(--error);outline-offset:2px">{{ bBtn }}</button>
+  </div>
+</sc-if>
+<sc-if value="{{ bWarn }}">
+  <div role="status" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;background:var(--warning-container);color:var(--on-warning-container)">
+    <span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;flex:none">{{ bIcon }}</span>
+    <span style="flex:1;font:500 14px/20px Figtree,sans-serif;text-wrap:pretty">{{ bPre }}<strong style="font-weight:700">{{ bBold }}</strong>{{ bPost }}</span>
+  </div>
+</sc-if>
+<sc-if value="{{ bInfo }}">
+  <div role="status" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 12px 12px 16px;border-radius:12px;background:var(--info-container);color:var(--on-info-container)">
+    <span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;flex:none">pause_circle</span>
+    <span style="flex:1;min-width:200px;font:500 14px/20px Figtree,sans-serif">Paused. Click Resume when you're ready.</span>
+  </div>
+</sc-if>
+<sc-if value="{{ bOk }}">
+  <div role="status" style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-radius:12px;background:var(--success-container);color:var(--on-success-container)">
+    <span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1;flex:none;font-variation-settings:'FILL' 1">check_circle</span>
+    <span style="flex:1;font:500 14px/20px Figtree,sans-serif">Reconnected automatically.</span>
+  </div>
+</sc-if>
+
+<div style="display:flex;flex-direction:column;gap:20px;padding:24px;border-radius:16px;background:var(--sc-low);border:1px solid var(--outline-variant)">
+  <div style="display:flex;flex-direction:column;gap:10px">
+    <span style="font:600 22px/28px Figtree,sans-serif;letter-spacing:-0.1px;font-variant-numeric:tabular-nums">{{ barLabel }}</span>
+    <div role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}" style="height:8px;border-radius:4px;background:var(--sc-highest);overflow:hidden"><div style="{{ barFill }}"></div></div>
+    <span style="font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">{{ jobsLabel }}</span>
+  </div>
+  <sc-if value="{{ showNow }}" hint-placeholder-val="{{ true }}">
+    <div style="display:flex;flex-direction:column;gap:2px;padding-top:16px;border-top:1px solid var(--outline-variant)">
+      <span style="font:600 12px/16px Figtree,sans-serif;letter-spacing:0.4px;color:var(--on-surface-variant)">Right now</span>
+      <span style="font:500 16px/24px Figtree,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ nowList }}: <em style="font-style:italic;font-weight:400">{{ nowTrack }}</em></span>
+      <span style="font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">{{ nowIdx }}</span>
+    </div>
+  </sc-if>
+  <div style="display:flex;align-items:center;gap:8px 24px;flex-wrap:wrap;padding-top:16px;border-top:1px solid var(--outline-variant);font:400 14px/20px Figtree,sans-serif">
+    <span style="display:inline-flex;align-items:center;gap:6px;color:var(--success);font-weight:600;font-variant-numeric:tabular-nums"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1;font-variation-settings:'FILL' 1">check_circle</span>Matched {{ matched }}</span>
+    <span title="Usually these simply aren't in YouTube Music's catalogue." style="display:inline-flex;align-items:center;gap:6px;color:var(--on-surface-variant);font-variant-numeric:tabular-nums"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">search_off</span>Couldn't find {{ failed }}</span>
+    <span style="flex:1"></span>
+    <span style="display:inline-flex;align-items:center;gap:6px;color:var(--on-surface);text-wrap:pretty"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1;color:var(--on-surface-variant)">schedule</span>{{ eta }}</span>
+  </div>
+</div>
+
+<div style="display:flex;flex-direction:column;border-radius:16px;overflow:hidden;border:1px solid var(--outline-variant)">
+  <button onClick="{{ onToggleList }}" aria-expanded="{{ listAria }}" style="display:flex;align-items:center;gap:12px;min-height:56px;padding:0 12px 0 20px;border:none;background:var(--sc-low);color:var(--on-surface);text-align:left;cursor:pointer;font:600 16px/24px Figtree,sans-serif" style-hover="background:color-mix(in srgb, var(--on-surface) 4%, var(--sc-low))" style-focus="outline:3px solid var(--primary);outline-offset:-3px">
+    <span style="flex:1">Playlists</span>
+    <span style="font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">{{ listCount }}</span>
+    <span style="width:40px;height:40px;display:flex;align-items:center;justify-content:center;font-family:'Material Symbols Rounded';font-size:24px;line-height:1;color:var(--on-surface-variant)">{{ chevron }}</span>
+  </button>
+  <sc-if value="{{ listOpen }}" hint-placeholder-val="{{ true }}">
+  <div style="display:flex;flex-direction:column;gap:1px;background:var(--outline-variant);border-top:1px solid var(--outline-variant)">
+    <sc-for list="{{ jobs }}" as="j" hint-placeholder-count="7">
+      <div style="display:flex;align-items:center;gap:12px;min-height:56px;box-sizing:border-box;padding:10px 20px;background:var(--sc-low)">
+        <span style="width:148px;flex:none;display:flex">
+          <sc-if value="{{ j.done }}"><span style="display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px 0 6px;border-radius:8px;background:var(--success-container);color:var(--on-success-container);font:600 12px/16px Figtree,sans-serif;letter-spacing:0.3px"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1">check</span>Done</span></sc-if>
+          <sc-if value="{{ j.moving }}"><span style="display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px 0 6px;border-radius:8px;background:var(--primary-container);color:var(--on-primary-container);font:600 12px/16px Figtree,sans-serif;letter-spacing:0.3px">{{ j.spin }}Moving</span></sc-if>
+          <sc-if value="{{ j.waiting }}"><span style="display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px 0 6px;border-radius:8px;background:var(--sc-highest);color:var(--on-surface-variant);font:600 12px/16px Figtree,sans-serif;letter-spacing:0.3px"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1">schedule</span>Waiting</span></sc-if>
+          <sc-if value="{{ j.reconnect }}"><span style="display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px 0 6px;border-radius:8px;background:var(--error-container);color:var(--on-error-container);font:600 12px/16px Figtree,sans-serif;letter-spacing:0.3px"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1">link_off</span>Needs reconnect</span></sc-if>
+          <sc-if value="{{ j.stopped }}"><span style="display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px 0 6px;box-sizing:border-box;border-radius:8px;border:1px solid var(--outline);color:var(--on-surface-variant);font:600 12px/16px Figtree,sans-serif;letter-spacing:0.3px"><span style="font-family:'Material Symbols Rounded';font-size:14px;line-height:1">block</span>Stopped</span></sc-if>
+        </span>
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+          <span style="font:500 14px/20px Figtree,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ j.name }}</span>
+          <sc-if value="{{ j.hasNote }}"><span style="font:400 12px/16px Figtree,sans-serif;letter-spacing:0.3px;color:var(--on-surface-variant);text-wrap:pretty">{{ j.note }}</span></sc-if>
+        </div>
+        <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:var(--on-surface-variant);white-space:nowrap">{{ j.count }}</span>
+      </div>
+    </sc-for>
+  </div>
+  </sc-if>
+</div>
+
+</div>
+</div>
+</div>
+
+<div style="flex:none;border-top:1px solid var(--outline-variant);background:var(--surface);padding:16px 24px">
+  <div style="max-width:640px;margin:0 auto;display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap">
+    <div style="flex:1;min-width:240px;display:flex;align-items:flex-start;gap:8px;font:400 13px/18px Figtree,sans-serif;color:var(--on-surface-variant)">
+      <span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:18px;flex:none">info</span>
+      <span style="text-wrap:pretty">You can close this window — the migration keeps running in the background and we'll notify you when it's done.</span>
+    </div>
+    <sc-if value="{{ showBtns }}" hint-placeholder-val="{{ true }}">
+    <div style="display:flex;align-items:center;gap:8px">
+      <button onClick="{{ onStop }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--error);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--error) 8%, transparent)" style-focus="outline:3px solid var(--error);outline-offset:2px">Stop</button>
+      <sc-if value="{{ canPause }}" hint-placeholder-val="{{ true }}"><button onClick="{{ onPause }}" style="display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 20px 0 16px;border-radius:999px;border:1px solid var(--outline);background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1">pause</span>Pause</button></sc-if>
+      <sc-if value="{{ isPausing }}"><span style="display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;box-sizing:border-box;border-radius:999px;border:1px solid var(--outline-variant);color:var(--on-surface-variant);font:600 14px/20px Figtree,sans-serif;white-space:nowrap">{{ spinner }}Pausing after this playlist…</span></sc-if>
+      <sc-if value="{{ canResume }}"><button onClick="{{ onResume }}" style="display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 24px 0 18px;border-radius:999px;border:none;background:var(--primary);color:var(--on-primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer;white-space:nowrap" style-hover="background:color-mix(in srgb, var(--primary) 92%, var(--on-primary))" style-focus="outline:3px solid var(--primary);outline-offset:2px"><span style="font-family:'Material Symbols Rounded';font-size:18px;line-height:1;font-variation-settings:'FILL' 1">play_arrow</span>Resume</button></sc-if>
+    </div>
+    </sc-if>
+  </div>
+</div>
+
+<sc-if value="{{ hasToast }}">
+<div style="position:absolute;left:0;right:0;bottom:104px;display:flex;justify-content:center;padding:0 24px;z-index:20;pointer-events:none">
+  <div role="status" style="pointer-events:auto;display:flex;align-items:center;gap:12px;max-width:520px;padding:12px 8px 12px 16px;border-radius:12px;background:var(--inverse-surface);color:var(--on-inverse-surface);box-shadow:0 8px 24px -4px color-mix(in srgb, var(--shadow) 18%, transparent), 0 2px 4px color-mix(in srgb, var(--shadow) 8%, transparent);font:500 14px/20px Figtree,sans-serif">
+    <span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1;color:var(--inverse-primary)">info</span>
+    <span style="flex:1;text-wrap:pretty">{{ toastText }}</span>
+    <button onClick="{{ onCloseToast }}" aria-label="Dismiss" style="width:36px;height:36px;border-radius:999px;border:none;background:transparent;color:var(--on-inverse-surface);display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none" style-hover="background:color-mix(in srgb, var(--on-inverse-surface) 10%, transparent)"><span style="font-family:'Material Symbols Rounded';font-size:20px;line-height:1">close</span></button>
+  </div>
+</div>
+</sc-if>
+
+<sc-if value="{{ hasDialog }}">
+<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;z-index:30">
+  <div style="position:absolute;inset:0;background:var(--scrim);opacity:0.4"></div>
+  <div role="alertdialog" aria-label="Stop moving music?" style="position:relative;width:460px;max-width:100%;display:flex;flex-direction:column;gap:16px;padding:24px;background:var(--sc-high);color:var(--on-surface);border-radius:28px;box-shadow:0 8px 24px -4px color-mix(in srgb, var(--shadow) 30%, transparent)">
+    <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif">Stop moving music?</h2>
+    <p style="margin:0;font:400 16px/24px Figtree,sans-serif;letter-spacing:0.1px;color:var(--on-surface-variant);text-wrap:pretty">Playlists already finished stay on YouTube Music. Anything half-finished stays half-finished — you can run it again later and the finished songs won't be duplicated.</p>
+    <div style="display:flex;gap:8px;justify-content:flex-end;padding-top:8px">
+      <button onClick="{{ onKeepGoing }}" style="height:40px;padding:0 12px;border-radius:999px;border:none;background:transparent;color:var(--primary);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--primary) 8%, transparent)" style-focus="outline:3px solid var(--primary);outline-offset:2px">Keep going</button>
+      <button onClick="{{ onConfirmStop }}" style="height:40px;padding:0 24px;border-radius:999px;border:none;background:var(--error);color:var(--on-error);font:600 14px/20px Figtree,sans-serif;cursor:pointer" style-hover="background:color-mix(in srgb, var(--error) 92%, var(--on-error))" style-focus="outline:3px solid var(--error);outline-offset:2px">Stop</button>
+    </div>
+  </div>
+</div>
+</sc-if>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;$preview&quot;:{&quot;width&quot;:1100,&quot;height&quot;:760},&quot;theme&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;light&quot;,&quot;dark&quot;],&quot;default&quot;:&quot;light&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;mode&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;running&quot;,&quot;early&quot;,&quot;pausing&quot;,&quot;paused&quot;,&quot;auth-yt&quot;,&quot;auth-sp&quot;,&quot;reconnected&quot;,&quot;rate&quot;,&quot;quota&quot;,&quot;job-failed&quot;,&quot;resumed&quot;,&quot;complete&quot;],&quot;default&quot;:&quot;running&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;dataset&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;normal&quot;,&quot;many&quot;],&quot;default&quot;:&quot;normal&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;overlay&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;stop&quot;],&quot;default&quot;:&quot;none&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;toast&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;none&quot;,&quot;tray&quot;],&quot;default&quot;:&quot;none&quot;,&quot;tsType&quot;:&quot;string&quot;},&quot;interactive&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;},&quot;w&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:1100,&quot;tsType&quot;:&quot;number&quot;},&quot;h&quot;:{&quot;editor&quot;:&quot;int&quot;,&quot;default&quot;:760,&quot;tsType&quot;:&quot;number&quot;},&quot;frameName&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;}}">
+class Component extends DCLogic {
+  static BASE = [["Liked Songs", 1284], ["Road trip 2019", 142], ["Sunday cooking", 68], ["Lo-fi for focus", 6340], ["Wedding dance floor", 210], ["Indie discoveries", 512], ["Gym rotation", 95]];
+  static EXTRA = [["Morning run", 1840], ["Jazz for rainy days", 920], ["Throwbacks 2000s", 2210], ["Study beats", 640], ["Everything 2018", 3120], ["Summer '21", 1580], ["Piano calm", 760], ["Dad's records", 2400], ["Party starters", 1310], ["Sleep", 890], ["Daily drive", 2050], ["Acoustic covers", 1470], ["Soundtracks", 700], ["Hip-hop classics", 1150], ["Chill evenings", 980], ["French pop", 520], ["Workout 2", 869]];
+  static TRACKS = ["Jolene", "Harvest Moon", "Dreams", "Golden Hour", "Bloom", "Holocene", "Lua", "Pink Moon", "Re: Stacks", "Motion Sickness", "Hey Ya!", "Lovely Day"];
+  static PRESET = { early: 23, paused: 1426, complete: -1 };
+  state = this.init(this.props);
+  init(p) {
+    const jobs = this.jobsFor(p.dataset);
+    const total = jobs.reduce((a, j) => a + j[1], 0);
+    const mode = p.mode || "running";
+    let done = p.done ?? Component.PRESET[mode] ?? (p.dataset === "many" ? 9120 : 1467);
+    if (done < 0) done = total;
+    return { mode, done, overlay: p.overlay || "none", toast: p.toast || "none", listOpen: p.listOpen ?? jobs.length <= 10 };
+  }
+  jobsFor(ds) { return ds === "many" ? [...Component.BASE, ...Component.EXTRA] : Component.BASE; }
+  componentDidMount() { if (this.props.interactive) this.iv = setInterval(() => this.tick(), 300); }
+  componentDidUpdate(prev) { if (["mode", "done", "overlay", "toast", "listOpen", "dataset"].some(k => prev[k] !== this.props[k])) this.setState(this.init(this.props)); }
+  componentWillUnmount() { clearInterval(this.iv); (this.timers || []).forEach(clearTimeout); }
+  later(fn, ms) { (this.timers = this.timers || []).push(setTimeout(fn, ms)); }
+  tick() {
+    const s = this.state;
+    if (s.overlay !== "none" || !["running", "early", "pausing", "resumed"].includes(s.mode)) return;
+    const jobs = this.jobsFor(this.props.dataset), total = jobs.reduce((a, j) => a + j[1], 0);
+    let next = Math.min(total, s.done + 47);
+    if (s.mode === "pausing") {
+      let acc = 0; for (const [, n] of jobs) { acc += n; if (s.done < acc && next >= acc) { this.setState({ done: acc, mode: "paused" }); return; } }
+    }
+    if (next >= total) { this.setState({ done: total, mode: "complete" }); this.later(() => this.showToast("Prototype note: continue in the S4 Done file."), 2000); return; }
+    this.setState({ done: next, mode: s.mode === "early" && next >= 50 ? "running" : s.mode });
+  }
+  showToast(t) { this.setState({ toast: t }); this.later(() => this.setState(st => st.toast === t ? { toast: "none" } : null), 5000); }
+  renderVals() {
+    const s = this.state, p = this.props, I = !!p.interactive, go = fn => (I ? fn : () => {});
+    const fmt = n => n.toLocaleString("en-US");
+    const spin = (sz, c) => React.createElement("span", { style: { width: sz, height: sz, boxSizing: "border-box", border: `2px solid ${c}`, borderRightColor: "transparent", borderRadius: "50%", display: "inline-block", animation: "pm-spin 0.9s linear infinite", flex: "none" } });
+    const jobsRaw = this.jobsFor(p.dataset), N = jobsRaw.length;
+    const total = jobsRaw.reduce((a, j) => a + j[1], 0), done = s.done, mode = s.mode;
+    const auth = mode === "auth-yt" || mode === "auth-sp";
+    let acc = 0, cur = -1, matched = 0, failed = 0, completed = 0;
+    const jobs = jobsRaw.map(([name, n], i) => {
+      const pr = Math.max(0, Math.min(n, done - acc)); acc += n;
+      const f = Math.floor(pr * 0.018); matched += pr - f; failed += f;
+      const isFail = mode === "job-failed" && i === 1;
+      const full = pr === n;
+      if (full && !isFail) completed++;
+      if (cur < 0 && !full) cur = i;
+      const st = isFail ? "stopped" : full ? "done" : pr > 0 ? (auth ? "reconnect" : "moving") : (cur === i && !["paused", "complete"].includes(mode) ? (auth ? "reconnect" : "moving") : "waiting");
+      const K = n > 5000 ? Math.ceil(n / 5000) : 0;
+      const note = isFail ? "Stopped early — YouTube Music wouldn't create this playlist. You can retry it from the results page." : K && st !== "waiting" ? `split into ${K}` : "";
+      return { name, done: st === "done", moving: st === "moving", waiting: st === "waiting", reconnect: st === "reconnect", stopped: st === "stopped",
+        spin: spin(12, "var(--on-primary-container)"), count: `${fmt(isFail ? Math.round(n * 0.4) : pr - f)}/${fmt(n)}`, hasNote: !!note, note };
+    });
+    const pct = Math.floor(done / total * 100);
+    const remain = (total - done) * 2;
+    const etaRun = done < 50 ? "Working out how long this will take…"
+      : remain < 3600 ? `About ${Math.max(1, Math.round(remain / 60))} minutes left`
+      : remain <= 43200 ? `About ${Math.round(remain / 3600)} hours left`
+      : remain <= 172800 ? `About ${Math.round(remain / 3600)} hours — this will keep running overnight and resume if interrupted.`
+      : `About ${Math.round(remain / 86400)} days. It's safe to leave this running or restart your computer — it resumes by itself.`;
+    const eta = auth ? "Waiting for you to reconnect" : mode === "paused" ? "Paused" : mode === "rate" ? "Resuming at 14:35" : mode === "quota" ? "Resuming at 00:00" : mode === "complete" ? "All done — opening your results…" : mode === "resumed" ? `Resumed — ${fmt(done)} songs were already moved · ${etaRun}` : etaRun;
+    const ci = cur < 0 ? N - 1 : cur;
+    const B = {
+      "auth-yt": ["err", "YouTube Music signed you out — click Reconnect to continue. Nothing is lost.", "Reconnect YouTube Music"],
+      "auth-sp": ["err", "Spotify signed you out — click Reconnect to continue. Nothing is lost.", "Reconnect Spotify"],
+      rate: ["warn", "Taking a short break until ", "14:35", " — YouTube Music asked us to slow down. This is normal.", "coffee"],
+      quota: ["warn", "Daily limit reached — continuing at ", "00:00", ". You don't need to do anything.", "bedtime"],
+      paused: ["info"], reconnected: ["ok"]
+    }[mode] || [];
+    const isPart = (p.part || "screen") !== "screen";
+    return {
+      theme: p.theme || "light", name: p.frameName || "", isScreen: !isPart,
+      sizeStyle: { width: p.w || 1100, height: p.h || 760, flex: "none" },
+      bodyPad: { padding: (p.h || 760) < 700 ? "24px 24px 32px" : "40px 24px 48px" },
+      title: mode === "resumed" ? "Welcome back — picking up where you left off" : "Moving your music",
+      bErr: B[0] === "err", bWarn: B[0] === "warn", bInfo: B[0] === "info", bOk: B[0] === "ok",
+      bText: B[1] || "", bBtn: B[2] || "", bPre: B[1] || "", bBold: B[2] || "", bPost: B[3] || "", bIcon: B[4] || "",
+      barLabel: `${fmt(done)} of ${fmt(total)} songs · ${pct}%`, pct,
+      barFill: { height: "100%", width: `${done / total * 100}%`, borderRadius: 4, background: "var(--primary)", transition: "width 300ms linear" },
+      jobsLabel: `${completed} of ${N} playlists finished`,
+      showNow: !["paused", "complete"].includes(mode), nowList: jobsRaw[ci][0], nowTrack: Component.TRACKS[Math.floor(done / 7) % Component.TRACKS.length], nowIdx: `Playlist ${ci + 1} of ${N}`,
+      matched: fmt(matched), failed: fmt(failed), eta,
+      listOpen: s.listOpen, listAria: s.listOpen ? "true" : "false", chevron: s.listOpen ? "expand_less" : "expand_more",
+      listCount: `${completed} of ${N} finished`, jobs,
+      showBtns: mode !== "complete", canPause: !["paused", "pausing"].includes(mode), isPausing: mode === "pausing", canResume: mode === "paused",
+      spinner: spin(16, "var(--on-surface-variant)"),
+      hasToast: s.toast !== "none", toastText: { tray: "Still running in the background. Find me in the system tray." }[s.toast] || s.toast,
+      hasDialog: s.overlay === "stop",
+      onToggleList: () => this.setState(st => ({ listOpen: !st.listOpen })),
+      onReconnect: go(() => { this.setState({ mode: "reconnected" }); this.later(() => this.setState(st => st.mode === "reconnected" ? { mode: "running" } : null), 5000); }),
+      onPause: go(() => this.setState({ mode: "pausing" })),
+      onResume: go(() => this.setState({ mode: "running" })),
+      onStop: go(() => this.setState({ overlay: "stop" })),
+      onKeepGoing: go(() => this.setState({ overlay: "none" })),
+      onConfirmStop: go(() => { this.setState({ overlay: "none", mode: "paused" }); this.showToast("Prototype note: Stop returns to S2 Choose."); }),
+      onCloseToast: go(() => this.setState({ toast: "none" }))
+    };
+  }
+}
+</script>
+</body>
+</html>

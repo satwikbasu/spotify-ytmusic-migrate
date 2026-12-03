@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0&amp;display=block">
+<style>
+body{margin:0;background:#E6E0D9}
+a{color:#5A47B8}
+a:hover{color:#44339E}
+[data-theme="light"]{--primary:#5A47B8;--on-primary:#FFFFFF;--primary-container:#E7E0FF;--on-primary-container:#1E1060;--secondary:#605A71;--on-secondary:#FFFFFF;--secondary-container:#E6DFF4;--on-secondary-container:#1D192B;--tertiary:#8A4F1C;--on-tertiary:#FFFFFF;--tertiary-container:#FFDCC1;--on-tertiary-container:#2F1500;--error:#B3261E;--on-error:#FFFFFF;--error-container:#F9DEDC;--on-error-container:#410E0B;--surface:#FCF8F4;--on-surface:#1E1B18;--on-surface-variant:#4D4640;--sc-lowest:#FFFFFF;--sc-low:#F7F2EC;--sc:#F2ECE5;--sc-high:#ECE6DF;--sc-highest:#E6E0D9;--outline:#7E766E;--outline-variant:#D2C8BE;--inverse-surface:#33302C;--on-inverse-surface:#F6EFE8;--inverse-primary:#C9BEFF;--shadow:#000000;--scrim:#000000;--success:#126B5A;--on-success:#FFFFFF;--success-container:#C6EFE2;--on-success-container:#00201A;--warning:#7A5500;--on-warning:#FFFFFF;--warning-container:#FFDFA6;--on-warning-container:#271900;--info:#2D5DA8;--on-info:#FFFFFF;--info-container:#D8E2FF;--on-info-container:#001A41;--disabled-container:#E6E0D9;--on-disabled:#756D66;color-scheme:light}
+[data-theme="dark"]{--primary:#C9BEFF;--on-primary:#2E1D86;--primary-container:#44339E;--on-primary-container:#E7E0FF;--secondary:#C9C2DB;--on-secondary:#322E41;--secondary-container:#484459;--on-secondary-container:#E6DFF4;--tertiary:#FFB77C;--on-tertiary:#4D2600;--tertiary-container:#6C3A0A;--on-tertiary-container:#FFDCC1;--error:#F2B8B5;--on-error:#601410;--error-container:#8C1D18;--on-error-container:#F9DEDC;--surface:#151311;--on-surface:#E9E1DA;--on-surface-variant:#CFC5BB;--sc-lowest:#100E0C;--sc-low:#1D1B18;--sc:#221F1C;--sc-high:#2C2926;--sc-highest:#373431;--outline:#998F86;--outline-variant:#4D4640;--inverse-surface:#E9E1DA;--on-inverse-surface:#33302C;--inverse-primary:#5A47B8;--shadow:#000000;--scrim:#000000;--success:#7FD8BE;--on-success:#00382D;--success-container:#005143;--on-success-container:#C6EFE2;--warning:#F5BE48;--on-warning:#412D00;--warning-container:#5D4200;--on-warning-container:#FFDFA6;--info:#ADC6FF;--on-info:#002E69;--info-container:#10448F;--on-info-container:#D8E2FF;--disabled-container:#373431;--on-disabled:#9A918A;color-scheme:dark}
+</style>
+</helmet>
+<div style="padding:64px;display:flex;flex-direction:column;gap:80px;font-family:Figtree,sans-serif;width:max-content">
+
+<section data-theme="light" data-screen-label="00 Design rationale" style="width:1100px;box-sizing:border-box;padding:56px;border-radius:16px;background:var(--surface);color:var(--on-surface);display:flex;flex-direction:column;gap:40px;box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.14)">
+  <div style="display:flex;align-items:center;gap:16px">
+    <img src="assets/app-icon.svg" width="56" height="56" alt="" style="border-radius:14px">
+    <div style="display:flex;flex-direction:column">
+      <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">00-rationale/page/default/light</span>
+      <h1 style="margin:0;font:600 36px/44px Figtree,sans-serif;letter-spacing:-0.25px">Design rationale</h1>
+    </div>
+  </div>
+
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 40px">
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <h3 style="margin:0;font:600 16px/24px Figtree,sans-serif">Multi-step account connection</h3>
+      <p style="margin:0;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant);text-wrap:pretty">The good ones (1Password setup, Raycast extension auth, Linear's integrations) show each account as a card with a clear status, put one obvious action on it, and handle browser hand-offs with a visible "waiting for you" state plus Cancel. Nobody is left with a spinner and no way out.</p>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <h3 style="margin:0;font:600 16px/24px Figtree,sans-serif">Long-running background work</h3>
+      <p style="margin:0;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant);text-wrap:pretty">Apple's Migration Assistant and macOS updates use one big bar, a plain "about N hours left" and almost nothing else. HIG: prefer determinate progress, say when an estimate is still being calculated, and let people leave.</p>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <h3 style="margin:0;font:600 16px/24px Figtree,sans-serif">Empty, loading and error states</h3>
+      <p style="margin:0;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant);text-wrap:pretty">Things 3 and Linear treat empty states as calm, one-line explanations with one action. Errors sit inline where the problem is, not in a modal. Skeletons keep the shape of the real content so nothing jumps.</p>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <h3 style="margin:0;font:600 16px/24px Figtree,sans-serif">Settings for non-technical people</h3>
+      <p style="margin:0;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant);text-wrap:pretty">CleanShot X and Arc group settings into a few plain sections, apply changes right away (no Save button), and explain each control in one helper line. Destructive actions are separate and need confirmation.</p>
+    </div>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:16px">
+    <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif">Principles applied</h2>
+    <sc-for list="{{ principles }}" as="pr" hint-placeholder-count="5">
+      <div style="display:grid;grid-template-columns:40px minmax(0,1fr) 300px;gap:16px;padding:16px 0;border-top:1px solid var(--outline-variant);align-items:start">
+        <span style="width:32px;height:32px;border-radius:50%;background:var(--primary-container);color:var(--on-primary-container);font:600 14px/32px Figtree,sans-serif;text-align:center">{{ pr.n }}</span>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <span style="font:600 18px/26px Figtree,sans-serif">{{ pr.title }}</span>
+          <span style="font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant);text-wrap:pretty">{{ pr.body }}</span>
+        </div>
+        <span style="font:500 13px/20px Figtree,sans-serif;color:var(--on-surface-variant)">{{ pr.refs }}</span>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif">Audit → fix</h2>
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);border:1px solid var(--outline-variant);border-radius:12px;overflow:hidden">
+      <sc-for list="{{ audit }}" as="a" hint-placeholder-count="10">
+        <div style="padding:10px 16px;border-top:1px solid var(--outline-variant);font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant);background:var(--sc-low)">{{ a.bad }}</div>
+        <div style="padding:10px 16px;border-top:1px solid var(--outline-variant);font:500 14px/20px Figtree,sans-serif">{{ a.fix }}</div>
+      </sc-for>
+    </div>
+  </div>
+</section>
+
+<section data-theme="light" data-screen-label="01 Identity" style="width:1100px;box-sizing:border-box;padding:56px;border-radius:16px;background:var(--surface);color:var(--on-surface);display:flex;flex-direction:column;gap:32px;box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.14)">
+  <div style="display:flex;flex-direction:column;gap:4px">
+    <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">00-identity/wordmark+icons/all/both</span>
+    <h1 style="margin:0;font:600 36px/44px Figtree,sans-serif">Identity</h1>
+    <p style="margin:0;max-width:760px;font:400 16px/24px Figtree,sans-serif;color:var(--on-surface-variant);text-wrap:pretty">An open ring (where your music is) sliding into a full record (where it's going). Two circles, nothing else, so it survives 16 px. Warm apricot on a deep violet: friendly, and clearly neither service's colours. The wordmark is the icon plus live Figtree Bold text — not baked into an image.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+    <div data-theme="light" style="padding:40px;border-radius:16px;background:var(--surface);border:1px solid var(--outline-variant);display:flex;align-items:center;gap:14px;color:var(--on-surface)"><img src="assets/app-icon.svg" width="44" height="44" alt="" style="border-radius:11px"><span style="font:700 28px/36px Figtree,sans-serif;letter-spacing:-0.4px">Playlist Migrator</span></div>
+    <div data-theme="dark" style="padding:40px;border-radius:16px;background:var(--surface);border:1px solid var(--outline-variant);display:flex;align-items:center;gap:14px;color:var(--on-surface)"><img src="assets/app-icon.svg" width="44" height="44" alt="" style="border-radius:11px"><span style="font:700 28px/36px Figtree,sans-serif;letter-spacing:-0.4px">Playlist Migrator</span></div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <h3 style="margin:0;font:600 16px/24px Figtree,sans-serif">App icon — master <code style="font:500 13px/20px 'JetBrains Mono',monospace">assets/app-icon.svg</code> → .ico 16–256 · macOS 1024 · Linux 512</h3>
+    <div style="display:flex;align-items:flex-end;gap:28px;flex-wrap:wrap;padding:24px;border-radius:16px;background:var(--sc-low)">
+      <sc-for list="{{ iconSizes }}" as="s" hint-placeholder-count="7">
+        <div style="display:flex;flex-direction:column;align-items:center;gap:8px"><img src="assets/app-icon.svg" width="{{ s.px }}" height="{{ s.px }}" alt="" style="{{ s.style }}"><span style="font:500 12px/16px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">{{ s.label }}</span></div>
+      </sc-for>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px">
+    <div data-theme="light" style="display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:16px;background:var(--sc-highest);color:var(--on-surface)">
+      <span style="font:600 14px/20px Figtree,sans-serif">Tray · light taskbar</span>
+      <div style="display:flex;align-items:flex-end;gap:20px"><sc-for list="{{ traySizes }}" as="t"><div style="display:flex;flex-direction:column;align-items:center;gap:6px"><svg width="{{ t }}" height="{{ t }}" viewBox="0 0 64 64"><circle cx="22" cy="32" r="14" style="fill:none;stroke:var(--on-surface);stroke-width:6"></circle><circle cx="42" cy="32" r="15" style="fill:var(--on-surface)"></circle></svg><span style="font:500 12px/16px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">{{ t }}</span></div></sc-for></div>
+    </div>
+    <div data-theme="dark" style="display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:16px;background:var(--sc-lowest);color:var(--on-surface)">
+      <span style="font:600 14px/20px Figtree,sans-serif">Tray · dark taskbar</span>
+      <div style="display:flex;align-items:flex-end;gap:20px"><sc-for list="{{ traySizes }}" as="t"><div style="display:flex;flex-direction:column;align-items:center;gap:6px"><svg width="{{ t }}" height="{{ t }}" viewBox="0 0 64 64"><circle cx="22" cy="32" r="14" style="fill:none;stroke:var(--on-surface);stroke-width:6"></circle><circle cx="42" cy="32" r="15" style="fill:var(--on-surface)"></circle></svg><span style="font:500 12px/16px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">{{ t }}</span></div></sc-for></div>
+    </div>
+    <div data-theme="light" style="display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:16px;background:var(--sc-low);color:var(--on-surface)">
+      <span style="font:600 14px/20px Figtree,sans-serif">Tray menu (pystray, native)</span>
+      <div style="display:flex;flex-direction:column;width:220px;padding:6px;border-radius:10px;background:var(--sc-lowest);border:1px solid var(--outline-variant);box-shadow:0 2px 6px rgb(0 0 0 / 0.1)">
+        <span style="padding:8px 12px;border-radius:6px;font:500 14px/20px Figtree,sans-serif;background:var(--sc-high)">Show</span>
+        <span style="height:1px;margin:4px 0;background:var(--outline-variant)"></span>
+        <span style="padding:8px 12px;font:500 14px/20px Figtree,sans-serif">Quit (stops migration)</span>
+      </div>
+      <span style="font:400 12px/16px Figtree,sans-serif;color:var(--on-surface-variant)">Rendered by the OS; shown here for wording only.</span>
+    </div>
+  </div>
+</section>
+
+<section data-screen-label="02 Color tokens" style="display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:4px;max-width:1100px;color:#1E1B18">
+    <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:#4D4640">00-tokens/color/all/both · source of truth: tokens.json</span>
+    <h1 style="margin:0;font:600 36px/44px Figtree,sans-serif">Color → Material 3 ColorScheme roles</h1>
+    <p style="margin:0;font:400 16px/24px Figtree,sans-serif;color:#4D4640;text-wrap:pretty">Contrast is computed live from the hex values (WCAG 2.x formula). Text pairs need 4.5:1; UI-component pairs (outline, disabled) need 3:1. Disabled text is held at ≥ 3:1 so it stays readable even though WCAG exempts it.</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,560px);gap:32px">
+    <sc-for list="{{ themes }}" as="th" hint-placeholder-count="2">
+      <div data-theme="{{ th.name }}" style="display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:var(--surface);color:var(--on-surface);box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.14)">
+        <div style="padding:16px 20px;font:600 18px/26px Figtree,sans-serif;border-bottom:1px solid var(--outline-variant)">{{ th.label }}</div>
+        <sc-for list="{{ th.colors }}" as="c">
+          <div style="display:grid;grid-template-columns:44px minmax(0,1fr) 84px;gap:12px;align-items:center;padding:6px 20px;border-bottom:1px solid var(--outline-variant)">
+            <span style="{{ c.sw }}"></span>
+            <span style="font:500 14px/20px 'JetBrains Mono',monospace">{{ c.role }}</span>
+            <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:var(--on-surface-variant);text-align:right">{{ c.hex }}</span>
+          </div>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,560px);gap:32px">
+    <sc-for list="{{ themes }}" as="th">
+      <div data-theme="{{ th.name }}" style="display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:var(--surface);color:var(--on-surface);box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.14)">
+        <div style="padding:16px 20px;font:600 18px/26px Figtree,sans-serif;border-bottom:1px solid var(--outline-variant)">{{ th.label }} · contrast checks</div>
+        <sc-for list="{{ th.pairs }}" as="pp">
+          <div style="display:grid;grid-template-columns:120px minmax(0,1fr) 64px 56px;gap:12px;align-items:center;padding:6px 20px;border-bottom:1px solid var(--outline-variant)">
+            <span style="{{ pp.sample }}">Aa Text</span>
+            <span style="font:500 13px/18px 'JetBrains Mono',monospace">{{ pp.label }}</span>
+            <span style="font:600 14px/20px 'JetBrains Mono',monospace;text-align:right">{{ pp.ratio }}</span>
+            <span style="font:600 12px/16px Figtree,sans-serif;text-align:right;color:var(--on-surface-variant)">{{ pp.verdict }}</span>
+          </div>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+</section>
+
+<section data-theme="light" data-screen-label="03 Type, spacing, radii, elevation, motion" style="width:1152px;box-sizing:border-box;padding:56px;border-radius:16px;background:var(--surface);color:var(--on-surface);display:flex;flex-direction:column;gap:40px;box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.14)">
+  <div style="display:flex;flex-direction:column;gap:4px">
+    <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">00-tokens/type+space+radius+elevation+motion/all/light</span>
+    <h1 style="margin:0;font:600 36px/44px Figtree,sans-serif">Typography · Figtree + JetBrains Mono (both SIL OFL)</h1>
+  </div>
+  <div style="display:flex;flex-direction:column">
+    <sc-for list="{{ type }}" as="ty" hint-placeholder-count="13">
+      <div style="display:grid;grid-template-columns:160px minmax(0,1fr) 300px;gap:16px;align-items:baseline;padding:10px 0;border-top:1px solid var(--outline-variant)">
+        <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">{{ ty.name }}</span>
+        <span style="{{ ty.style }}">{{ ty.sample }}</span>
+        <span style="font:500 12px/16px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">{{ ty.spec }}</span>
+      </div>
+    </sc-for>
+  </div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:40px">
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif">Spacing (4-pt)</h2>
+      <sc-for list="{{ spacing }}" as="sp"><div style="display:flex;align-items:center;gap:12px"><span style="width:48px;font:500 13px/20px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">{{ sp.k }}</span><span style="{{ sp.bar }}"></span><span style="font:500 13px/20px 'JetBrains Mono',monospace">{{ sp.v }}</span></div></sc-for>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif">Radii</h2>
+      <div style="display:flex;gap:16px;flex-wrap:wrap"><sc-for list="{{ radii }}" as="r"><div style="display:flex;flex-direction:column;align-items:center;gap:6px"><span style="{{ r.box }}"></span><span style="font:500 12px/16px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">{{ r.k }} · {{ r.v }}</span></div></sc-for></div>
+      <h2 style="margin:16px 0 0;font:600 24px/32px Figtree,sans-serif">Elevation</h2>
+      <div style="display:flex;gap:20px;flex-wrap:wrap"><sc-for list="{{ elevation }}" as="e"><div style="display:flex;flex-direction:column;gap:8px;width:150px"><span style="{{ e.box }}"></span><span style="font:600 13px/18px Figtree,sans-serif">{{ e.k }}</span><span style="font:500 12px/16px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">{{ e.spec }}</span></div></sc-for></div>
+    </div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <h2 style="margin:0;font:600 24px/32px Figtree,sans-serif">Motion</h2>
+    <sc-for list="{{ motion }}" as="m"><div style="display:grid;grid-template-columns:160px 90px 160px minmax(0,1fr);gap:16px;padding:8px 0;border-top:1px solid var(--outline-variant);font:400 14px/20px Figtree,sans-serif"><span style="font:500 13px/20px 'JetBrains Mono',monospace">{{ m.k }}</span><span style="font:500 13px/20px 'JetBrains Mono',monospace">{{ m.ms }}</span><span style="font:500 13px/20px 'JetBrains Mono',monospace;color:var(--primary)">{{ m.curve }}</span><span style="color:var(--on-surface-variant)">{{ m.use }}</span></div></sc-for>
+  </div>
+</section>
+
+<section data-screen-label="04 Buttons" style="display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:4px;max-width:1100px;color:#1E1B18">
+    <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:#4D4640">00-components/button/all-states/both</span>
+    <h1 style="margin:0;font:600 36px/44px Figtree,sans-serif">Buttons · every state</h1>
+    <p style="margin:0;font:400 16px/24px Figtree,sans-serif;color:#4D4640;text-wrap:pretty">Hover = 8% state layer, pressed = 12%, focus = 3 px primary ring at 2 px offset (set via ButtonStyle.side for the focused state). Outlined and Text buttons keep full-strength primary labels so they never read as disabled. Disabled uses the disabledContainer / onDisabled pair (≥ 3:1).</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,max-content);gap:32px">
+    <sc-for list="{{ btnThemes }}" as="bt" hint-placeholder-count="2">
+      <div data-theme="{{ bt.name }}" style="padding:24px;border-radius:16px;background:var(--surface);color:var(--on-surface);display:grid;grid-template-columns:200px repeat(6,max-content);gap:16px 20px;align-items:center;box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.14)">
+        <span style="font:600 14px/20px Figtree,sans-serif">{{ bt.label }}</span>
+        <sc-for list="{{ stateNames }}" as="sn"><span style="font:600 12px/16px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">{{ sn }}</span></sc-for>
+        <sc-for list="{{ bt.rows }}" as="row">
+          <div style="display:flex;flex-direction:column"><span style="font:600 14px/20px Figtree,sans-serif">{{ row.name }}</span><span style="font:500 12px/16px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">{{ row.flet }}</span></div>
+          <sc-for list="{{ row.cells }}" as="cell"><span style="{{ cell.style }}"><sc-if value="{{ cell.loading }}"><span style="{{ cell.spin }}"></span></sc-if><sc-if value="{{ cell.icon }}"><span style="font-family:'Material Symbols Rounded';font-size:22px;line-height:1">settings</span></sc-if><sc-if value="{{ cell.hasLabel }}">{{ row.text }}</sc-if></span></sc-for>
+        </sc-for>
+      </div>
+    </sc-for>
+  </div>
+</section>
+
+<section data-theme="light" data-screen-label="05 Tokens JSON" style="width:1100px;box-sizing:border-box;padding:40px;border-radius:16px;background:var(--surface);color:var(--on-surface);display:flex;flex-direction:column;gap:16px;box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.14)">
+  <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">00-tokens/json/all/both</span>
+  <h1 style="margin:0;font:600 36px/44px Figtree,sans-serif">tokens.json</h1>
+  <p style="margin:0;font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant)">Also saved as <code style="font-family:'JetBrains Mono',monospace">tokens.json</code> in the project. The color objects map 1:1 to <code style="font-family:'JetBrains Mono',monospace">ft.ColorScheme(...)</code> (snake_case the keys); success / warning / info / disabled are extras for a small theme helper.</p>
+  <pre style="margin:0;max-height:900px;overflow:auto;padding:20px;border-radius:12px;background:var(--sc-high);font:400 12px/18px 'JetBrains Mono',monospace;white-space:pre">{{ json }}</pre>
+</section>
+
+<section data-theme="light" data-screen-label="06 Open questions" style="width:1100px;box-sizing:border-box;padding:56px;border-radius:16px;background:var(--surface);color:var(--on-surface);display:flex;flex-direction:column;gap:20px;box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.14)">
+  <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:var(--on-surface-variant)">00-notes/open-questions/S1/light</span>
+  <h1 style="margin:0;font:600 36px/44px Figtree,sans-serif">Open questions &amp; deviations from UX_FLOW.md (S1)</h1>
+  <sc-for list="{{ questions }}" as="q" hint-placeholder-count="8">
+    <div style="display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;padding:14px 0;border-top:1px solid var(--outline-variant)">
+      <span style="font:600 14px/22px 'JetBrains Mono',monospace;color:var(--primary)">{{ q.n }}</span>
+      <div style="display:flex;flex-direction:column;gap:4px"><span style="font:600 16px/24px Figtree,sans-serif">{{ q.title }}</span><span style="font:400 14px/20px Figtree,sans-serif;color:var(--on-surface-variant);text-wrap:pretty">{{ q.body }}</span></div>
+    </div>
+  </sc-for>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = { t: null };
+  componentDidMount() { fetch("tokens.json").then(r => r.json()).then(t => this.setState({ t })).catch(() => {}); }
+  lum(hex) { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+  ratio(a, b) { const x = this.lum(a), y = this.lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  renderVals() {
+    const t = this.state.t;
+    const kebab = { surfaceContainerLowest: "sc-lowest", surfaceContainerLow: "sc-low", surfaceContainer: "sc", surfaceContainerHigh: "sc-high", surfaceContainerHighest: "sc-highest" };
+    const v = k => `var(--${kebab[k] || k.replace(/[A-Z]/g, m => "-" + m.toLowerCase())})`;
+    const PAIRS = [["surface", "onSurface", 4.5], ["surface", "onSurfaceVariant", 4.5], ["surfaceContainerHigh", "onSurfaceVariant", 4.5], ["surfaceContainerHighest", "onSurfaceVariant", 4.5], ["surface", "primary", 4.5], ["primary", "onPrimary", 4.5], ["primaryContainer", "onPrimaryContainer", 4.5], ["secondaryContainer", "onSecondaryContainer", 4.5], ["tertiaryContainer", "onTertiaryContainer", 4.5], ["error", "onError", 4.5], ["errorContainer", "onErrorContainer", 4.5], ["surface", "error", 4.5], ["surface", "success", 4.5], ["successContainer", "onSuccessContainer", 4.5], ["surface", "warning", 4.5], ["warningContainer", "onWarningContainer", 4.5], ["infoContainer", "onInfoContainer", 4.5], ["inverseSurface", "onInverseSurface", 4.5], ["inverseSurface", "inversePrimary", 3], ["surface", "outline", 3], ["disabledContainer", "onDisabled", 3]];
+    const themes = t ? ["light", "dark"].map(name => {
+      const C = t.color[name];
+      return {
+        name, label: name === "light" ? "Light" : "Dark",
+        colors: Object.keys(C).map(role => ({ role, hex: C[role], sw: { width: 44, height: 28, borderRadius: 6, background: v(role), border: `1px solid ${v("outlineVariant")}`, display: "block" } })),
+        pairs: PAIRS.map(([bg, fg, min]) => { const r = this.ratio(C[bg], C[fg]); return { label: `${fg} on ${bg}`, ratio: r.toFixed(1) + ":1", verdict: r >= min ? (min === 3 ? "✓ 3:1 UI" : r >= 7 ? "✓ AAA" : "✓ AA") : "✗ FAIL", sample: { padding: "4px 10px", borderRadius: 6, background: v(bg), color: v(fg), font: "600 14px/20px Figtree,sans-serif", textAlign: "center", border: `1px solid ${v("outlineVariant")}` } }; })
+      };
+    }) : [];
+    const type = t ? Object.entries(t.typography.styles).map(([name, s]) => ({
+      name, sample: name === "mono" ? "3f9a1c27e84b4d06a5c2e1b97d40f8a3" : name.startsWith("display") || name.startsWith("headline") ? "Connect your two accounts" : name.startsWith("label") ? "Choose what to move →" : "Spotify is where your music is now.",
+      spec: `${s.family} ${s.size}/${s.lineHeight} · ${s.weight} · ${s.letterSpacing}`,
+      style: { fontFamily: s.family === "Figtree" ? "Figtree,sans-serif" : "'JetBrains Mono',monospace", fontSize: s.size, lineHeight: s.lineHeight + "px", fontWeight: s.weight, letterSpacing: s.letterSpacing, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }
+    })) : [];
+    const spacing = t ? Object.entries(t.spacing).map(([k, n]) => ({ k, v: n + " px", bar: { width: n * 4, height: 16, borderRadius: 4, background: "var(--primary-container)", border: "1px solid var(--primary)" } })) : [];
+    const radii = t ? Object.entries(t.radius).map(([k, n]) => ({ k, v: n, box: { width: 72, height: 56, borderRadius: Math.min(n, 28), background: "var(--sc-highest)", border: "1px solid var(--outline)" } })) : [];
+    const elevation = t ? ["level0", "level1", "level2", "level3"].map(k => { const L = t.elevation[k]; return { k, spec: L.length ? L.map(s => `${s.x} ${s.y} ${s.blur} ${s.spread} · ${Math.round(s.opacityLight * 100)}% / ${Math.round(s.opacityDark * 100)}%`).join("\n") : "none", box: { height: 64, borderRadius: 12, background: "var(--sc-lowest)", boxShadow: L.length ? L.map(s => `${s.x}px ${s.y}px ${s.blur}px ${s.spread}px rgb(0 0 0 / ${s.opacityLight})`).join(",") : "none", border: "1px solid var(--outline-variant)" } }; }) : [];
+    const motion = t ? Object.entries(t.motion).map(([k, m]) => ({ k, ms: m.ms + " ms", curve: m.curve || "—", use: m.use })) : [];
+    const base = { display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8, height: 40, boxSizing: "border-box", padding: "0 20px", borderRadius: 999, font: "600 14px/20px Figtree,sans-serif", whiteSpace: "nowrap" };
+    const layer = (bg, fg, p) => bg === "transparent" ? `color-mix(in srgb, ${fg} ${p}%, transparent)` : `color-mix(in srgb, ${bg} ${100 - p}%, ${fg})`;
+    const KINDS = [
+      ["Filled", "FilledButton", "Start moving", "var(--primary)", "var(--on-primary)", null],
+      ["Tonal", "FilledTonalButton", "Add to Chrome", "var(--secondary-container)", "var(--on-secondary-container)", null],
+      ["Outlined", "OutlinedButton", "Copy address", "transparent", "var(--primary)", "var(--outline)"],
+      ["Text", "TextButton", "Disconnect", "transparent", "var(--primary)", null],
+      ["Destructive", "FilledButton (error)", "Stop", "var(--error)", "var(--on-error)", null],
+      ["Icon", "IconButton", "", "transparent", "var(--on-surface-variant)", null]
+    ];
+    const STATES = ["default", "hover", "pressed", "focused", "disabled", "loading"];
+    const rows = KINDS.map(([name, flet, text, bg, fg, bd]) => ({
+      name, flet, text,
+      cells: STATES.map(st => {
+        const icon = name === "Icon";
+        const s = { ...base, background: bg, color: fg, border: bd ? `1px solid ${bd}` : "none", ...(icon ? { width: 40, padding: 0 } : {}), ...(name === "Text" ? { padding: "0 12px" } : {}) };
+        if (st === "hover") s.background = layer(bg, fg, 8);
+        if (st === "pressed") s.background = layer(bg, fg, 12);
+        if (st === "focused") { s.outline = `3px solid ${name === "Destructive" ? "var(--error)" : "var(--primary)"}`; s.outlineOffset = 2; }
+        if (st === "disabled") { s.color = "var(--on-disabled)"; s.background = bg === "transparent" ? "transparent" : "var(--disabled-container)"; if (bd) s.border = "1px solid var(--disabled-container)"; }
+        const loading = st === "loading";
+        return { style: s, loading, icon, hasLabel: !icon, spin: { width: 16, height: 16, boxSizing: "border-box", border: `2px solid ${fg}`, borderRightColor: "transparent", borderRadius: "50%" } };
+      })
+    }));
+    return {
+      themes, type, spacing, radii, elevation, motion,
+      btnThemes: [{ name: "light", label: "Light", rows }, { name: "dark", label: "Dark", rows }],
+      stateNames: STATES,
+      json: t ? JSON.stringify(t, null, 2) : "Loading tokens.json…",
+      iconSizes: [256, 128, 64, 48, 32, 24, 16].map(px => ({ px, label: px + "", style: { borderRadius: px * 0.234, display: "block" } })),
+      traySizes: [48, 32, 24, 16],
+      principles: [
+        { n: 1, title: "One next step, always in reach", body: "Exactly one filled button per view, and it moves to whatever the user should do next (Connect Spotify → Connect YouTube Music → Choose what to move). Primary actions live in a fixed footer so they can't be clipped; disabled buttons say why in nearby copy.", refs: "Apple Migration Assistant (one Continue, bottom-right) · 1Password setup · Material 3 button hierarchy" },
+        { n: 2, title: "Show the work, then get out of the way", body: "Browser hand-offs and long jobs get a calm, specific 'waiting for you' state with Cancel, never a blocking overlay. Progress says what is happening and roughly how long, in words.", refs: "Apple HIG · Progress indicators · Migration Assistant time estimate · Raycast auth hand-off" },
+        { n: 3, title: "Problems are instructions, not alarms", body: "Errors appear inline on the card that has the problem: one sentence of what happened, one of what to do, and a button that does it. Red is kept for genuine errors only; 'couldn't find' and throttling are neutral or amber.", refs: "Linear inline errors · Things 3 empty states · WCAG 2.2 3.3.1 / 3.3.3" },
+        { n: 4, title: "Every colour is a role", body: "All colours come from an M3 ColorScheme (plus success/warning/info/disabled), so Light and Dark are both first-class and the dark-on-dark bug can't come back. Contrast is checked against the actual hex values.", refs: "Material 3 colour roles · WCAG 2.2 1.4.3 & 1.4.11 · M3 Expressive (2025) tonal surfaces" },
+        { n: 5, title: "Room to breathe at any size", body: "One 640 px content column, a fixed header and footer, and a scrolling body. At 860 × 600 nothing changes except the vertical padding; lists keep showing 6–8 rows.", refs: "Things 3 list density · Arc sidebar · Material 3 window size classes" }
+      ],
+      audit: [
+        { bad: "Near-black text on near-black backgrounds", fix: "Theme roles only; live contrast table for both themes" },
+        { bad: "Playlist list shows ~2 rows", fix: "S2 list fills the body; ≥ 6–8 rows at 1100 × 760 (next batch)" },
+        { bad: "Buttons clipped at default size", fix: "Primary action in a fixed footer; body scrolls above it" },
+        { bad: "Layout breaks at small widths; nothing scrolls", fix: "640 px max column, wrapping rows, scroll body; 860 × 600 frames for every main screen" },
+        { bad: "Primary enabled when it shouldn't be", fix: "Explicit disabled state (disabledContainer / onDisabled) on Choose, Connect →, Start" },
+        { bad: "Loading overlay covers other content", fix: "Waiting states live inside the card that is waiting; only the wizard uses a modal" },
+        { bad: "Meaningless 'Step 1 of 5'", fix: "Three-dot stepper Connect · Choose · Move (S1–S3 only)" },
+        { bad: "No visible Settings entry", fix: "Gear IconButton top-right on S1, S2, S4; disabled with tooltip on S3" },
+        { bad: "No way to see which songs failed", fix: "'Songs we couldn't find' view from the S4 summary (batch 4)" },
+        { bad: "Secondary buttons look disabled", fix: "Outlined/Text use full-strength primary labels and a 3:1 outline" }
+      ],
+      questions: [
+        { n: "Q1", title: "One primary per view vs. 'Connect … (primary)' on both cards", body: "§2.1 makes both Connect buttons primary. I made the next step filled and the other tonal: Spotify first, then YouTube Music, then 'Choose what to move →'. Wording unchanged." },
+        { n: "Q2", title: "Option B removed — E1 loses its second button", body: "Per the brief, 'Use the unofficial way instead' is gone. E1 shows the §2.2 sentence plus 'Spotify Premium required right now — Free support is coming in a future update.' with only 'Try a different account'. A0's 'I don't have Premium' opens the same message." },
+        { n: "Q3", title: "Two wordings for E2 and E5", body: "§2.2 and §7 differ slightly. Cards use the shorter §7 wording (it fits the ≤ 2-sentence rule). Same for E9: §7 'then click Connect' vs §2.4 'click Connect again' — used §7." },
+        { n: "Q4", title: "A3 has no heading and no timeout copy", body: "A3 shows only its body with a progress ring. The 3-minute timeout uses E6's toast ('Spotify login was cancelled. Click Connect Spotify to try again.'), as §2.2 says. Should A3 get '3. Log in'?" },
+        { n: "Q5", title: "'✓ Connected as {name}' rendered with an icon", body: "The ✓ glyph is a filled check_circle icon (success colour) followed by 'Connected as {name}'. The text is otherwise verbatim." },
+        { n: "Q6", title: "Disabled 'Choose what to move →' has no helper", body: "UX_FLOW gives S2's Start a helper ('Pick at least one playlist') but none for S1. Suggest 'Connect both accounts to continue' — not added until approved." },
+        { n: "Q7", title: "E7 vs the §2.4 first-run paragraph", body: "They say the same thing. The card shows the longer §2.4 copy; E7 is treated as this state rather than a separate error." },
+        { n: "Q8", title: "Logos are placeholders", body: "Spotify, YouTube Music and browser logos are striped placeholders. Drop in the official SVGs from each brand's press kit, unmodified, at 40 px (cards) and 20 px (browser buttons)." },
+        { n: "Q9", title: "Disconnect dialog split", body: "'Disconnect {service}? Your migration history stays.' is split into title + body. Buttons: Cancel / Disconnect (error-filled)." },
+        { n: "Q10", title: "Open-it-again and Back/Close labels", body: "A1's 'Open it again' is from the spec. 'Back' (A2, premium message) and 'Close' (premium message) are new standard labels." }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

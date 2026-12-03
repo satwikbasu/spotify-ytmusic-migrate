@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=block">
+<style>
+body{margin:0;background:#E6E0D9}
+a{color:#5A47B8}
+a:hover{color:#44339E}
+</style>
+</helmet>
+<div style="padding:64px;display:flex;flex-direction:column;gap:96px;font-family:Figtree,sans-serif;color:#1E1B18;width:max-content">
+  <header style="display:flex;flex-direction:column;gap:12px;max-width:900px">
+    <span style="font:600 14px/20px 'JetBrains Mono',monospace;color:#4D4640">Playlist Migrator · batch 1 of 4</span>
+    <h1 style="margin:0;font:600 48px/56px Figtree,sans-serif;letter-spacing:-0.5px">S1 Connect — every state, Light + Dark</h1>
+    <p style="margin:0;font:400 18px/28px Figtree,sans-serif;color:#4D4640;text-wrap:pretty">Frame names follow <code style="font-family:'JetBrains Mono',monospace">&lt;screen&gt;/&lt;element&gt;/&lt;state&gt;/&lt;theme&gt;</code>. The two frames at the top are a working prototype — click Connect, go through the wizard (type or paste any 32-character lowercase hex ID), install the extension, disconnect. Tokens, rationale and open questions live in <a href="Rationale%20%26%20Tokens.dc.html">Rationale &amp; Tokens</a>.</p>
+  </header>
+
+  <sc-for list="{{ groups }}" as="g" hint-placeholder-count="2">
+    <section style="display:flex;flex-direction:column;gap:32px">
+      <div style="display:flex;flex-direction:column;gap:8px;max-width:1100px">
+        <h2 style="margin:0;font:600 32px/40px Figtree,sans-serif;letter-spacing:-0.3px">{{ g.title }}</h2>
+        <p style="margin:0;font:400 16px/24px Figtree,sans-serif;color:#4D4640;text-wrap:pretty">{{ g.desc }}</p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:48px 40px;max-width:2400px;align-items:flex-start">
+        <sc-for list="{{ g.frames }}" as="f">
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <span style="font:500 13px/20px 'JetBrains Mono',monospace;color:#4D4640">{{ f.name }}</span>
+            <div style="border-radius:12px;overflow:hidden;box-shadow:0 8px 24px -4px rgb(0 0 0 / 0.18), 0 2px 4px rgb(0 0 0 / 0.08)">
+              <dc-import name="S1Frame" theme="{{ f.theme }}" part="{{ f.part }}" sp="{{ f.sp }}" yt="{{ f.yt }}" overlay="{{ f.overlay }}" toast="{{ f.toast }}" client-id="{{ f.clientId }}" copied-name="{{ f.copiedName }}" dlg-svc="{{ f.dlgSvc }}" w="{{ f.w }}" h="{{ f.h }}" interactive="{{ f.interactive }}" frame-name="{{ f.name }}" hint-size="1100px,760px"></dc-import>
+            </div>
+          </div>
+        </sc-for>
+      </div>
+    </section>
+  </sc-for>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  renderVals() {
+    const T = ["light", "dark"];
+    const mk = (el, state, o, themes = T) => themes.map(theme => ({
+      name: `S1-connect/${el}/${state}/${theme}`, theme, part: "screen", sp: "not_connected", yt: "not_connected",
+      overlay: "none", toast: "none", clientId: "", copiedName: false, dlgSvc: "Spotify", w: 1100, h: 760, interactive: false, ...o
+    }));
+    const flat = a => a.flat();
+    const small = { w: 860, h: 600 };
+    const card = (part, el, state, o) => mk(el, state, { part, w: 640, h: 0, ...o });
+    return {
+      groups: [
+        { title: "Prototype", desc: "Fully clickable. Starts at first run: Spotify not connected, extension not yet installed. The filled (primary) button always sits on the next thing to do.",
+          frames: flat([mk("screen", "prototype", { yt: "firstrun", interactive: true })]) },
+        { title: "Screen states · 1100 × 760", desc: "\"Choose what to move →\" lives in a fixed footer so it can never be clipped; the body scrolls above it. It is disabled until both cards are connected.",
+          frames: flat([
+            mk("screen", "first-run", { yt: "firstrun" }),
+            mk("screen", "returning-not-connected", {}),
+            mk("screen", "spotify-connected", { sp: "connected" }),
+            mk("screen", "both-connected", { sp: "connected", yt: "connected" })
+          ]) },
+        { title: "Minimum window · 860 × 600", desc: "Same layout; the column stays 640 wide, body scrolls, footer stays put. Error frames show long content scrolling behind the fixed footer.",
+          frames: flat([
+            mk("screen", "first-run-860", { yt: "firstrun", ...small }),
+            mk("screen", "both-connected-860", { sp: "connected", yt: "connected", ...small }),
+            mk("screen", "errors-860", { sp: "redirect", yt: "nobrowser", ...small }),
+            mk("spotify-wizard", "A1-860", { yt: "firstrun", overlay: "A1", ...small })
+          ]) },
+        { title: "Spotify card · states", desc: "Service card = Container(surfaceContainerLow, radius lg, border outlineVariant) + Row[Image logo, Column[Text, status Row], action Row]. Errors add a Row of buttons, right-aligned. AnimatedSwitcher 240 ms easeInOutCubic between states.",
+          frames: flat([
+            card("spotify-card", "spotify-card", "not_connected", {}),
+            card("spotify-card", "spotify-card", "connecting", { sp: "connecting" }),
+            card("spotify-card", "spotify-card", "connected", { sp: "connected" }),
+            card("spotify-card", "spotify-card", "error-premium-required", { sp: "free" }),
+            card("spotify-card", "spotify-card", "error-redirect", { sp: "redirect" }),
+            card("spotify-card", "spotify-card", "error-unknown-client-id", { sp: "badid" }),
+            card("spotify-card", "spotify-card", "error-not-allowed", { sp: "notallowed" }),
+            card("spotify-card", "spotify-card", "error-network", { sp: "network" }),
+            card("spotify-card", "spotify-card", "error-port-busy", { sp: "port" })
+          ]) },
+        { title: "YouTube Music card · states", desc: "First-run mini-wizard replaces the button area. Browser buttons are tonal (none of them is \"the\" primary). The extension poll flips the card to connecting automatically.",
+          frames: flat([
+            card("yt-card", "yt-card", "first-run-extension-missing", { yt: "firstrun", sp: "connected" }),
+            card("yt-card", "yt-card", "waiting-for-extension", { yt: "waiting_ext", sp: "connected" }),
+            card("yt-card", "yt-card", "extension-timeout", { yt: "ext_timeout", sp: "connected" }),
+            card("yt-card", "yt-card", "not_connected-secondary", {}),
+            card("yt-card", "yt-card", "not_connected-primary", { sp: "connected" }),
+            card("yt-card", "yt-card", "connecting", { yt: "connecting" }),
+            card("yt-card", "yt-card", "connected", { yt: "connected" }),
+            card("yt-card", "yt-card", "error-not-signed-in", { yt: "signedout" }),
+            card("yt-card", "yt-card", "error-no-browser", { yt: "nobrowser" }),
+            card("yt-card", "yt-card", "error-extension-unreachable", { yt: "nohost" }),
+            card("yt-card", "yt-card", "error-network", { yt: "network" })
+          ]) },
+        { title: "Spotify setup wizard", desc: "AlertDialog-style modal (Container radius xl, surfaceContainerHigh, scrim 40%). Body is a scrolling Column; actions are pinned. Connect → stays disabled until the ID passes ^[0-9a-f]{32}$.",
+          frames: flat([
+            mk("spotify-wizard", "A0-why", { yt: "firstrun", overlay: "A0" }),
+            mk("spotify-wizard", "premium-required", { yt: "firstrun", overlay: "noPremium" }),
+            mk("spotify-wizard", "A1-create-app", { yt: "firstrun", overlay: "A1" }),
+            mk("spotify-wizard", "A1-create-app-name-copied", { yt: "firstrun", overlay: "A1", copiedName: true }),
+            mk("spotify-wizard", "A2-empty", { yt: "firstrun", overlay: "A2" }),
+            mk("spotify-wizard", "A2-invalid", { yt: "firstrun", overlay: "A2", clientId: "My Playlist Mover" }),
+            mk("spotify-wizard", "A2-valid", { yt: "firstrun", overlay: "A2", clientId: "3f9a1c27e84b4d06a5c2e1b97d40f8a3" }),
+            mk("spotify-wizard", "A3-waiting-in-browser", { yt: "firstrun", sp: "connecting", overlay: "A3" }),
+            mk("spotify-wizard", "A3-timeout-cancelled", { yt: "firstrun", toast: "cancelled" })
+          ]) },
+        { title: "Dialogs & toasts", desc: "Toast = SnackBar(inverseSurface) with a leading Icon; 5 s hold; sits above the footer so it never covers the primary action. Disconnect = AlertDialog.",
+          frames: flat([
+            mk("dialog", "disconnect-spotify", { sp: "connected", yt: "connected", overlay: "disconnect", dlgSvc: "Spotify" }),
+            mk("dialog", "disconnect-youtube-music", { sp: "connected", yt: "connected", overlay: "disconnect", dlgSvc: "YouTube Music" }),
+            mk("toast", "success-spotify-connected", { sp: "connected", toast: "connected" }),
+            mk("toast", "info-please-connect-again", { yt: "connected", toast: "reconnect" })
+          ]) }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
