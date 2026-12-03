@@ -26,3 +26,38 @@ def _never_touch_the_real_legacy_spotify_token(tmp_path, monkeypatch):
     from src.auth.token_manager import TokenManager
     monkeypatch.setattr(TokenManager, "LEGACY_SPOTIFY_CACHE",
                         str(tmp_path / "legacy_spotify_cache_isolated"))
+
+
+# --- Keep every test away from the real OS keyring ---
+
+import keyring
+import keyring.backend
+import pytest
+
+
+class InMemoryKeyring(keyring.backend.KeyringBackend):
+    """Dictionary-backed keyring used in place of the OS keystore."""
+
+    priority = 1
+
+    def __init__(self):
+        self.store = {}
+
+    def get_password(self, service, username):
+        return self.store.get((service, username))
+
+    def set_password(self, service, username, password):
+        self.store[(service, username)] = password
+
+    def delete_password(self, service, username):
+        self.store.pop((service, username), None)
+
+
+@pytest.fixture(autouse=True)
+def fake_keyring():
+    """Install an in-memory keyring for every test, restore afterwards."""
+    previous = keyring.get_keyring()
+    backend = InMemoryKeyring()
+    keyring.set_keyring(backend)
+    yield backend
+    keyring.set_keyring(previous)

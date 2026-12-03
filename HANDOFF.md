@@ -115,6 +115,21 @@ can't live in a browser tab. Runs on the user's own machine/IP (keeps the
 safety property; a hosted service would be the most ban-prone and would custody
 users' credentials).
 
+## Master key storage (encryption at rest)
+
+The Fernet master key that protects `.spotify_cache.enc` and the captured YouTube Music
+session now lives in the OS keystore via `keyring` (Windows Credential Manager, macOS
+Keychain, Secret Service on Linux), service `playlist_migrator`, account `master_key`.
+An old plaintext `~/.playlist_migrator/master.key` is moved into the keystore with the
+same bytes and then deleted, so existing encrypted data still decrypts.
+
+Fallback: if no usable keystore exists (headless Linux without Secret Service, keyring's
+fail/null backend) or the keystore errors, the key stays in `master.key`, created 0600 on
+POSIX, with a one-time WARNING in `app.log`. On Windows the fallback file relies on the
+profile's default ACL, since chmod does not restrict access there. The app never crashes
+for a missing keystore. Code: `ensure_master_key` in `src/utils/encryption.py`. Tests use an
+in-memory keyring (`tests/conftest.py`), never the real one.
+
 ## Open items
 
 - Architecture spec: extension↔app contract, the **401 re-capture flow**

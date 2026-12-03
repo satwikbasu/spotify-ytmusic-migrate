@@ -32,3 +32,6 @@ cryptography>=41.0.0
 
 # Load environment variables from .env file
 python-dotenv>=1.0.0
+
+# Master key storage in the OS keystore
+keyring>=24.0.0
