@@ -50,7 +50,14 @@ def res(ok, code=None, name="", client=None):
     return Mock(ok=ok, code=code, account_name=name, client=client)
 
 
-def test_no_extension_shows_install_state_and_auto_advances(screen, hub):
+@pytest.fixture
+def published(monkeypatch):
+    """Store listings exist: the three store buttons (the original contract)."""
+    from src.capture import constants
+    monkeypatch.setattr(constants, "EXTENSION_PUBLISHED", True)
+
+
+def test_no_extension_shows_install_state_and_auto_advances(published, screen, hub):
     screen.on_youtube_connect_click(None)
     assert screen.youtube_error_kind == "no_extension"
     assert "browser extension" in screen.youtube_error_text.value
@@ -244,3 +251,21 @@ def test_extension_has_no_token_input_or_localhost():
         assert "127.0.0.1" not in text and "localhost" not in text
         assert "<input" not in text
     assert constants.HOST_NAME in open(os.path.join(EXT, "background.js")).read()
+
+
+def test_unpublished_extension_offers_the_install_guide_not_store_pages(screen, hub, monkeypatch):
+    """Audit: 'Add to Chrome/Edge/Firefox' opened placeholder store pages. Until
+    the listings exist, Chrome/Edge open the Load unpacked guide; Firefox (only
+    temporary installs without a signed listing) is not offered."""
+    from src.capture import constants
+    monkeypatch.setattr(constants, "EXTENSION_PUBLISHED", False)
+    screen.on_youtube_connect_click(None)
+    labels = [b.text for b in screen.youtube_error_row.controls]
+    assert labels == ["Add to Chrome", "Add to Edge", "Check again"]
+    with patch("src.ui.extension_install.open_install_guide") as guide, \
+         patch.object(screen, "_open_url") as opener:
+        screen.youtube_error_row.controls[1].on_click(None)      # Add to Edge
+    guide.assert_called_once_with(screen.page, "edge")
+    opener.assert_not_called()                                    # no store page
+    assert screen._yt_ext_waiting is True                         # still auto-detects
+    hub.subscribe.assert_called()

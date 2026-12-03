@@ -1029,11 +1029,14 @@ def test_duplicate_playlists_are_returned_once():
     assert len(playlists) == 2
 
 
-def test_playlist_without_a_name_is_skipped():
-    """A record with name=None must not reach the migrator.
+def test_playlist_without_a_name_is_listed_as_unreadable():
+    """A record with name=None must not reach the migrator, but must not vanish.
 
     The real library contains one (id 5WoLlehPQTzoaNdIQgTrcC, 136 tracks,
-    owner=None). Left in, it reaches create_playlist(title=None) on YouTube.
+    owner=None). Left selectable, it reaches create_playlist(title=None) on
+    YouTube; dropped silently (the audit's finding), the user never learns why
+    it is missing. It is returned flagged 'unreadable', which Choose shows as
+    "Spotify won't let us read this playlist. Skipped." and never selects.
     """
     from unittest.mock import MagicMock
     import tempfile, os
@@ -1054,6 +1057,22 @@ def test_playlist_without_a_name_is_skipped():
     fetcher = SpotifyFetcher(client, RateLimiter(per_minute_limit=60, daily_limit=10000), cache)
     playlists = fetcher.get_user_playlists(use_cache=False)
 
-    returned_ids = [p['id'] for p in playlists]
-    assert 'nameless_1' not in returned_ids, "playlist with name=None was not skipped"
-    assert returned_ids == ['fine_1']
+    assert [p['id'] for p in playlists] == ['nameless_1', 'fine_1']
+    nameless_out = playlists[0]
+    assert nameless_out['unreadable'] is True
+    assert nameless_out['name'] == 'Untitled playlist'
+    assert nameless_out['tracks_count'] == 136
+    assert 'unreadable' not in playlists[1]
+
+
+def test_unreadable_playlists_are_never_migrated_by_the_all_playlists_path():
+    from unittest.mock import MagicMock, patch
+    from src.fetchers.spotify_fetcher import SpotifyFetcher
+    fetcher = SpotifyFetcher(MagicMock(), MagicMock(), MagicMock())
+    listed = [{'id': 'x', 'name': 'Untitled playlist', 'unreadable': True, 'tracks_count': 5},
+              {'id': 'y', 'name': 'Fine', 'tracks_count': 1}]
+    with patch.object(fetcher, 'get_user_playlists', return_value=listed), \
+         patch.object(fetcher, 'get_playlist_tracks', return_value=[]) as tracks:
+        out = fetcher.get_all_playlists_with_tracks()
+    assert [p['id'] for p in out] == ['y']
+    assert [c.args[0] for c in tracks.call_args_list] == ['y']

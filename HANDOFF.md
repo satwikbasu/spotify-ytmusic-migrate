@@ -147,3 +147,13 @@ in-memory keyring (`tests/conftest.py`), never the real one.
 
 - Bug ledger: https://claude.ai/code/artifact/9953d876-c1c9-4a23-9748-27f98ca6c757
 - Install-path decision doc: https://claude.ai/code/artifact/5298567a-0f0b-4dd7-bd64-7512f3328a47
+
+## Extension install while unpublished (2026-12-03)
+
+`src/capture/constants.py` `EXTENSION_PUBLISHED = False`. Until the store
+listings exist, "Add to Chrome/Edge" (Connect) and "Install" (Settings) open an
+in-app guide (`src/ui/extension_install.py`) for Load unpacked of `extension/`
+(the source folder: `extension/dist` is gitignored build output). Its manifest
+`key` pins `DEV_CHROMIUM_EXTENSION_ID`, which the native host already allows.
+Firefox is hidden (unsigned add-ons are temporary). When the listings are live:
+fill in the real store IDs, set the flag True, and the store buttons return.

@@ -56,6 +56,7 @@ class SpotifyFetcher:
     # /me/tracks. The id is deliberately not a valid Spotify playlist id so it
     # can never collide with a real one, and it is stable across runs so the
     # cache / migrations tables can key on it like any other playlist.
+    UNTITLED_PLAYLIST_NAME = "Untitled playlist"
     LIKED_SONGS_PLAYLIST_ID = 'liked_songs'
     LIKED_SONGS_PLAYLIST_NAME = 'Liked Songs'
 
@@ -451,14 +452,25 @@ class SpotifyFetcher:
                     for playlist in items:
                         total_fetched += 1
 
-                        # Spotify occasionally returns records with no name or owner
-                        # (deleted or otherwise unavailable playlists). They cannot be
-                        # created on YouTube Music, so drop them here.
+                        # Spotify occasionally returns records with no id or no name
+                        # (deleted or otherwise unavailable; the audit's had 136 tracks
+                        # and owner=None). They cannot be migrated, but are listed as
+                        # unreadable (never selectable) so they don't vanish silently.
+                        if not playlist or not playlist.get('id'):
+                            logger.warning("Skipping a playlist record with no id")
+                            continue
                         if not playlist.get('name'):
                             logger.warning(
-                                f"Skipping playlist with no name: id={playlist.get('id')!r} "
+                                f"Unreadable playlist (no name): id={playlist.get('id')!r} "
                                 f"tracks={self._playlist_track_total(playlist)}"
                             )
+                            if playlist['id'] not in seen_ids:
+                                seen_ids.add(playlist['id'])
+                                playlists.append({
+                                    'id': playlist['id'], 'name': self.UNTITLED_PLAYLIST_NAME,
+                                    'tracks_count': self._playlist_track_total(playlist),
+                                    'image_url': None, 'unreadable': True,
+                                })
                             continue
                         
                         # Spotify's offset paging can hand back the same playlist on
@@ -522,7 +534,7 @@ class SpotifyFetcher:
             # Cache all fetched playlists. Each record is cached independently so
             # that one malformed playlist cannot abort caching for the rest.
             cached_count = 0
-            for playlist in playlists:
+            for playlist in (p for p in playlists if not p.get("unreadable")):
                 try:
                     self.cache_manager.cache_playlist(playlist)
                     cached_count += 1
@@ -724,7 +736,7 @@ class SpotifyFetcher:
         logger.info("Fetching all playlists with tracks")
         
         # Fetch all playlists
-        playlists = self.get_user_playlists()
+        playlists = [p for p in self.get_user_playlists() if not p.get('unreadable')]
         
         # Fetch tracks for each playlist
         for i, playlist in enumerate(playlists, 1):

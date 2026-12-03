@@ -19,6 +19,7 @@ from src.auth.spotify_auth import (REDIRECT_PORT, REDIRECT_URI, SpotifyLoginCanc
                                    SpotifyLoginTimeout)
 from src.utils import user_config
 from config import app_config
+from src.capture import constants as capture_constants
 from src.capture.constants import CHROME_WEB_STORE_ID, EDGE_ADDONS_ID
 
 
@@ -35,7 +36,9 @@ def _start_thread(fn) -> threading.Thread:
 # Indirection so tests can run background work inline (tests/conftest.py).
 run_in_background = _start_thread
 
-DASHBOARD_URL = "https://developer.spotify.com/dashboard"
+# Straight to "Create app" (UX_FLOW A1); the audit found the bare dashboard
+# left the user hunting for the button.
+DASHBOARD_URL = "https://developer.spotify.com/dashboard/create"
 
 PREMIUM_REQUIRED_MESSAGE = (
     "Spotify Premium required right now \u2014 Free support is coming in a future update."
@@ -107,6 +110,7 @@ EDGE_STORE_URL = "https://microsoftedge.microsoft.com/addons/detail/" + EDGE_ADD
 FIREFOX_STORE_URL = "https://addons.mozilla.org/firefox/addon/playlist-migrator-capture/"  # PLACEHOLDER
 YOUTUBE_MUSIC_URL = "https://music.youtube.com"
 EXTENSION_WAIT_SECONDS = 120  # then "Still waiting for the extension..."
+EXTENSION_WAIT_SECONDS_BY_HAND = 300  # Load unpacked, until the store listing exists
 SPOTIFY_APP_NAME_HINT = "My Playlist Mover"
 
 # Plain-language YouTube Music connect problems (docs/UX_FLOW.md section 7, E7-E10).
@@ -448,8 +452,11 @@ class WelcomeScreen(BaseScreen):
 
         self._yt_waiting_box = ft.Container(
             ft.Row([self._spinner(),
-                    self._rich(["Click ", ("Add", True), " in the store, then come back here. "
-                                "We'll notice automatically."], color="onSurface")],
+                    (self._rich(["Click ", ("Add", True), " in the store, then come back here. "
+                                 "We'll notice automatically."], color="onSurface")
+                     if capture_constants.EXTENSION_PUBLISHED else
+                     self._rich(["Follow the steps to add it to your browser. "
+                                 "We'll notice automatically."], color="onSurface"))],
                    spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=self._c("surfaceContainerHigh"), border_radius=theme.RADIUS["md"],
             padding=ft.padding.symmetric(horizontal=14, vertical=12), visible=False)
@@ -769,8 +776,19 @@ class WelcomeScreen(BaseScreen):
     # YouTube Music: extension bridge (CaptureHub)
     # ------------------------------------------------------------------
 
+    @staticmethod
+    def _available_remedies(remedies):
+        """Until the extension is in the stores there is no Firefox install that
+        survives a browser restart, so its button is left out."""
+        if capture_constants.EXTENSION_PUBLISHED:
+            return list(remedies)
+        return [k for k in remedies if k != "add_firefox"]
+
     def _youtube_remedy_button(self, key: str) -> ft.Control:
         def add(url):
+            if not capture_constants.EXTENSION_PUBLISHED:
+                browser = "edge" if url == EDGE_STORE_URL else "chrome"
+                return lambda e=None: self._on_install_guide(browser)
             return lambda e=None: self._on_add_browser(url)
         browsers = {
             "add_chrome": ("Add to Chrome", add(CHROME_STORE_URL)),
@@ -806,7 +824,8 @@ class WelcomeScreen(BaseScreen):
         else:
             message, remedies = YOUTUBE_ERRORS.get(kind, YOUTUBE_ERRORS["rejected"])
             self.youtube_error_text.value = message
-            self.youtube_error_row.controls = [self._youtube_remedy_button(k) for k in remedies]
+            self.youtube_error_row.controls = [self._youtube_remedy_button(k)
+                                               for k in self._available_remedies(remedies)]
         self._render_youtube(update=False)
         self._safe_update()
 
@@ -824,12 +843,22 @@ class WelcomeScreen(BaseScreen):
         self._open_url(url)
         self._begin_extension_wait()
 
+    def _on_install_guide(self, browser: str) -> None:
+        """Unpublished extension: guide a Load unpacked install, then wait for it
+        exactly as after a store visit (the app notices it by itself)."""
+        from src.ui.extension_install import open_install_guide
+        self.install_guide = open_install_guide(self.page, browser)
+        self._begin_extension_wait()
+
     def _begin_extension_wait(self) -> None:
         """After the store page opens: 'Click Add ... we'll notice automatically'."""
         self._yt_ext_waiting = True
         self._yt_ext_timed_out = False
         self._cancel_ext_timer()
-        timer = threading.Timer(EXTENSION_WAIT_SECONDS, self._on_extension_timeout)
+        # A store click takes seconds; the by-hand install takes a few minutes.
+        wait = (EXTENSION_WAIT_SECONDS if capture_constants.EXTENSION_PUBLISHED
+                else EXTENSION_WAIT_SECONDS_BY_HAND)
+        timer = threading.Timer(wait, self._on_extension_timeout)
         timer.daemon = True
         timer.start()
         self._yt_ext_timer = timer
@@ -989,6 +1018,7 @@ class WelcomeScreen(BaseScreen):
         name = me.get("display_name") or me.get("id") or "your Spotify account"
         product = me.get("product")
         self.spotify_product = product
+        self.spotify_user_id = me.get("id")
         if product is None:
             # Absent unless user-read-private was granted. Unknown is not Free:
             # never block a possibly paying user on a missing field.
@@ -1020,6 +1050,8 @@ class WelcomeScreen(BaseScreen):
         self.app_state['spotify_client'] = client
         self.app_state['spotify_name'] = name
         self.app_state['spotify_product'] = self.spotify_product
+        # Keys the saved library snapshot Choose shows instead of re-fetching.
+        self.app_state['spotify_user_id'] = getattr(self, 'spotify_user_id', None)
         self.app_state['token_manager'] = self.token_manager
         self._update_card_state(True, True, name=name)
         logger.info("Spotify connected")

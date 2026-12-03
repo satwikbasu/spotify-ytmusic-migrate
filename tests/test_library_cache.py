@@ -145,3 +145,219 @@ def test_service_marks_are_vector_logos(service):
     path = REPO / "assets" / mark.content.src
     assert path.suffix == ".svg" and path.is_file()
     assert "<svg" in path.read_text(encoding="utf-8")
+
+
+# ------------------------------------------------------------ on disk (restarts)
+
+from datetime import datetime, timedelta
+
+from src.utils.cache_manager import CacheManager
+
+
+@pytest.fixture
+def db(tmp_path):
+    cm = CacheManager(db_path=str(tmp_path / "cache.db"))
+    yield cm
+    cm.close()
+
+
+def _launch(db, user_id="sam"):
+    """A fresh app_state, as after an app restart, sharing the same cache.db."""
+    return {'spotify_client': Mock(), 'spotify_user_id': user_id, 'cache_manager': db}
+
+
+def test_a_restart_shows_the_saved_library_without_fetching(db):
+    first = _fetcher()
+    _visit(_launch(db), first)
+    assert first.get_user_playlists.call_count == 1
+    second = _fetcher()
+    s = _visit(_launch(db), second)          # new session, new client object
+    second.get_user_playlists.assert_not_called()
+    assert [p['id'] for p in s.playlists] == ['p1', 'p2']
+    assert s.lib_state == mod.READY
+
+
+def test_the_saved_library_belongs_to_one_spotify_account(db):
+    _visit(_launch(db, "sam"), _fetcher())
+    other = _fetcher()
+    _visit(_launch(db, "alex"), other)
+    assert other.get_user_playlists.call_count == 1
+
+
+def test_a_saved_library_older_than_a_week_is_fetched_fresh(db):
+    db.save_library_snapshot("sam", True, LIB)
+    with db.connection:
+        db.connection.execute("UPDATE library_snapshots SET fetched_at = ?",
+                              ((datetime.now() - timedelta(days=8)).isoformat(),))
+    f = _fetcher()
+    _visit(_launch(db), f)
+    assert f.get_user_playlists.call_count == 1
+
+
+def test_refresh_replaces_the_saved_library(db):
+    s = _visit(_launch(db), _fetcher())
+    newer = Mock()
+    newer.get_user_playlists.return_value = LIB + [{'id': 'p3', 'name': 'New one', 'tracks_count': 3}]
+    s.fetcher = newer
+    real = asyncio.sleep
+    with patch("asyncio.sleep", new=lambda *_: real(0)):
+        asyncio.run(s.load_playlists(use_cache=False))
+    assert [p['id'] for p in db.get_library_snapshot("sam", True)["items"]] == ['p1', 'p2', 'p3']
+
+
+def test_without_an_account_id_nothing_is_saved(db):
+    state = _launch(db, None)
+    _visit(state, _fetcher())
+    assert db.connection.execute("SELECT COUNT(*) FROM library_snapshots").fetchone()[0] == 0
+
+
+def test_an_unreadable_snapshot_means_a_fresh_fetch(db):
+    with db.connection:
+        db.connection.execute("INSERT INTO library_snapshots VALUES ('sam', 1, 'not json', ?)",
+                              (datetime.now().isoformat(),))
+    f = _fetcher()
+    _visit(_launch(db), f)
+    assert f.get_user_playlists.call_count == 1
+
+
+def test_the_list_says_how_old_it_is_and_offers_refresh(db):
+    _visit(_launch(db), _fetcher())
+    with db.connection:
+        db.connection.execute("UPDATE library_snapshots SET fetched_at = ?",
+                              ((datetime.now() - timedelta(hours=3)).isoformat(),))
+    s = _visit(_launch(db), _fetcher())
+    row = s._status_host.controls[0]
+    assert row.data == "library_age"
+    assert row.controls[0].value == "Your Spotify library as of 3 hours ago"
+    assert row.controls[1].on_click == s.on_refresh
+
+
+@pytest.mark.parametrize("seconds,text", [
+    (5, "just now"), (60, "1 minute ago"), (125, "2 minutes ago"),
+    (3600, "1 hour ago"), (86400 * 2, "2 days ago")])
+def test_fetched_ago(seconds, text):
+    now = datetime(2026, 12, 3, 12, 0)
+    assert mod.fetched_ago(now - timedelta(seconds=seconds), now) == text
+
+
+def test_clear_cache_in_settings_forgets_the_saved_library(db):
+    from src.ui.screens.settings_screen import SettingsScreen
+    state = _launch(db)
+    _visit(state, _fetcher())
+    with patch("src.ui.screens.settings_screen.kit.toast"):
+        s = SettingsScreen(_page(), state)
+        s.build()
+        s.clear_cache()
+    assert db.get_library_snapshot("sam", True) is None
+    assert mod.LIBRARY_KEY not in state
+
+
+# ------------------------------------------------------------ re-run warning
+
+def _ready(state=None, moved=None):
+    s = _visit(state or {'spotify_client': Mock()}, _fetcher())
+    s.already_moved = moved or {}
+    return s
+
+
+def _labels(dialog):
+    return [a.text for a in dialog.actions]
+
+
+def test_start_with_nothing_moved_before_goes_straight_on():
+    s = _ready()
+    with patch.object(s, "_start_migration") as start:
+        s.on_start_migration_click()
+    start.assert_called_once()
+    assert s.repeats_dialog is None
+
+
+def test_start_with_a_repeat_asks_and_skip_moves_only_the_rest():
+    """Audit: re-running NOV '26 silently made a second playlist."""
+    s = _ready(moved={'p1': {'completed': True}})
+    with patch.object(s, "_start_migration") as start:
+        s.on_start_migration_click()
+        start.assert_not_called()
+        d = s.repeats_dialog
+        assert d.data == "repeats"
+        assert "Road trip" in d.title.controls[1].value
+        assert _labels(d) == ["Cancel", "Move again", "Skip it"]
+        d.actions[2].on_click(None)                # Skip it
+    assert [p['id'] for p in start.call_args.args[0]] == ['p2']
+
+
+def test_move_again_moves_everything_picked():
+    s = _ready(moved={'p1': {'completed': True}})
+    with patch.object(s, "_start_migration") as start:
+        s.on_start_migration_click()
+        s.repeats_dialog.actions[1].on_click(None)  # Move again
+    assert [p['id'] for p in start.call_args.args[0]] == ['p1', 'p2']
+
+
+def test_cancel_starts_nothing():
+    s = _ready(moved={'p1': {'completed': True}})
+    with patch.object(s, "_start_migration") as start:
+        s.on_start_migration_click()
+        s.repeats_dialog.actions[0].on_click(None)
+    start.assert_not_called()
+
+
+def test_when_every_pick_is_a_repeat_there_is_nothing_to_skip_to():
+    s = _ready(moved={'p1': {}, 'p2': {}})
+    s.on_start_migration_click()
+    assert _labels(s.repeats_dialog) == ["Cancel", "Move again"]
+    assert s.repeats_dialog.title.controls[1].value == "You've already moved 2 of these"
+
+
+def test_skipping_can_bring_a_big_run_under_the_confirm_threshold():
+    s = _ready(moved={'p1': {}})
+    s.playlists[0]['tracks_count'] = mod.BIG_RUN_SONGS + 1     # p1 is the huge one
+    with patch.object(s, "_start_migration") as start:
+        s.on_start_migration_click()
+        s.repeats_dialog.actions[2].on_click(None)
+    assert s.big_run_dialog is None
+    assert [p['id'] for p in start.call_args.args[0]] == ['p2']
+
+
+# ------------------------------------------------------------ extension install guide
+
+def test_install_guide_opens_the_bundled_folder_and_copies_the_address():
+    from src.ui import extension_install as ei
+    assert (ei.EXTENSION_DIR / "manifest.json").is_file()
+    page = _page()
+    with patch.object(ei, "open_extension_folder", return_value=True) as folder:
+        d = ei.open_install_guide(page, "chrome")
+    folder.assert_called_once()
+    page.open.assert_called_once_with(d)
+    copy = [c for c in _walk(d.content) if getattr(c, "data", None) == "copy_address"][0]
+    copy.on_click(None)
+    page.set_clipboard.assert_called_once_with("chrome://extensions")
+    assert d.copy_label.value == "Copied ✓"
+
+
+def test_bundled_extension_has_the_pinned_id_key():
+    """Load unpacked from extension/ must give the ID the native host allows."""
+    import json
+    from src.capture import constants
+    from src.ui import extension_install as ei
+    manifest = json.loads((ei.EXTENSION_DIR / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["key"] == constants.DEV_CHROMIUM_EXTENSION_KEY
+    assert constants.DEV_CHROMIUM_EXTENSION_ID in constants.CHROMIUM_ALLOWED_EXTENSION_IDS
+
+
+def test_install_guide_says_where_the_folder_is_when_it_cannot_open_it():
+    from src.ui import extension_install as ei
+    with patch.object(ei, "open_extension_folder", return_value=False):
+        d = ei.open_install_guide(_page(), "edge")
+    texts = [getattr(c, "value", "") for c in _walk(d.content)]
+    assert any(str(ei.EXTENSION_DIR) in (t or "") for t in texts)
+    assert any("edge://extensions" in (t or "") for t in texts)
+
+
+def _walk(control):
+    yield control
+    for attr in ("controls", "content", "actions"):
+        child = getattr(control, attr, None)
+        for c in (child if isinstance(child, list) else [child] if child is not None else []):
+            if isinstance(c, ft.Control):
+                yield from _walk(c)

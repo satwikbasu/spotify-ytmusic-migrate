@@ -10,6 +10,7 @@ Colours come from ``theme.role_color`` and text from ``theme.text_style`` /
 """
 
 import asyncio
+from datetime import datetime
 import logging
 import math
 from typing import Any, Dict, List, Optional, Set
@@ -58,16 +59,32 @@ _NETWORK_WORDS = ("connection", "network", "name resolution", "max retries", "un
 # one Liked Songs preference; Refresh, a new connection or a changed preference
 # fetches fresh.
 LIBRARY_KEY = "spotify_library"
+# On disk too (CacheManager.library_snapshots), so a restart skips the fetch.
+# A saved list older than this is fetched fresh.
+SNAPSHOT_MAX_AGE_DAYS = 7
 # Picks survive a trip to Settings (Back to Connect still clears them).
 SELECTION_KEY = "s2_selection"
 
 
-def cached_library(app_state: dict, spotify_client, include_liked: bool) -> Optional[List[Dict[str, Any]]]:
+def cached_library(app_state: dict, spotify_client, include_liked: bool) -> Optional[Dict[str, Any]]:
+    """This session's copy: ``{"items", "fetched_at", ...}`` or None."""
     entry = app_state.get(LIBRARY_KEY)
     if (entry and spotify_client is not None and entry.get("client") is spotify_client
             and entry.get("include_liked") == include_liked):
-        return entry.get("items")
+        return entry
     return None
+
+
+def fetched_ago(fetched_at: Optional[datetime], now: Optional[datetime] = None) -> str:
+    """'just now' / '5 minutes ago' / '3 hours ago' / '2 days ago'."""
+    if fetched_at is None:
+        return "just now"
+    seconds = max(0, ((now or datetime.now()) - fetched_at).total_seconds())
+    for unit, size in (("day", 86400), ("hour", 3600), ("minute", 60)):
+        if seconds >= size:
+            n = int(seconds // size)
+            return f"{n} {unit}{'' if n == 1 else 's'} ago"
+    return "just now"
 
 
 def _round_half_up(x: float) -> int:
@@ -121,7 +138,9 @@ class PlaylistSelectionScreen(BaseScreen):
         self.everything: bool = True
         self.lib_state: str = LOADING
         self.include_liked_songs: bool = True
+        self.library_fetched_at: Optional[datetime] = None
         self.big_run_dialog: Optional[ft.AlertDialog] = None
+        self.repeats_dialog: Optional[ft.AlertDialog] = None
 
         self.search_field: Optional[ft.TextField] = None
         self.playlist_list: Optional[ft.Column] = None
@@ -263,13 +282,19 @@ class PlaylistSelectionScreen(BaseScreen):
         spotify_client = self.app_state.get('spotify_client')
         cached = cached_library(self.app_state, spotify_client,
                                 self.include_liked_songs) if use_cache else None
+        if cached is None and use_cache and spotify_client is not None:
+            snap = await asyncio.get_running_loop().run_in_executor(None, self._disk_snapshot)
+            if snap is not None:
+                logger.info("Showing the library saved %s", fetched_ago(snap["fetched_at"]))
+                cached = self._remember(spotify_client, snap["items"], snap["fetched_at"])
         if cached is not None:
-            # Already fetched this session: show it now. "Already moved" is a local
-            # lookup, refreshed every time because a migration may just have ended.
-            logger.info("Showing the library fetched earlier this session")
+            # "Already moved" is a local lookup, refreshed every time because a
+            # migration may just have ended.
+            items = cached["items"]
             moved = await asyncio.get_running_loop().run_in_executor(
-                None, self._lookup_already_moved, cached)
-            self.set_playlists(cached, moved)
+                None, self._lookup_already_moved, items)
+            self.library_fetched_at = cached.get("fetched_at")
+            self.set_playlists(items, moved)
             return
 
         logger.info("Loading playlists from Spotify")
@@ -296,8 +321,9 @@ class PlaylistSelectionScreen(BaseScreen):
                 return items, self._lookup_already_moved(items)
 
             items, moved = await asyncio.get_running_loop().run_in_executor(None, work)
-            self.app_state[LIBRARY_KEY] = {"client": spotify_client, "items": items,
-                                           "include_liked": self.include_liked_songs}
+            entry = self._remember(spotify_client, items, datetime.now())
+            await asyncio.get_running_loop().run_in_executor(None, self._save_snapshot, items)
+            self.library_fetched_at = entry["fetched_at"]
             self.set_playlists(items, moved)
         except ValueError as e:
             logger.error(f"Configuration error: {e}")
@@ -309,6 +335,39 @@ class PlaylistSelectionScreen(BaseScreen):
             self.lib_state = NETWORK if (isinstance(e, (ConnectionError, TimeoutError))
                                          or any(w in text for w in _NETWORK_WORDS)) else ERROR
             self._render()
+
+    def _remember(self, client, items, fetched_at) -> Dict[str, Any]:
+        entry = {"client": client, "items": items, "fetched_at": fetched_at,
+                 "include_liked": self.include_liked_songs}
+        self.app_state[LIBRARY_KEY] = entry
+        return entry
+
+    def _snapshot_owner(self):
+        user_id = self.app_state.get('spotify_user_id')
+        cache = self.app_state.get('cache_manager')
+        if not user_id or cache is None or not hasattr(cache, "get_library_snapshot"):
+            return None, None
+        return user_id, cache
+
+    def _disk_snapshot(self) -> Optional[Dict[str, Any]]:
+        user_id, cache = self._snapshot_owner()
+        if cache is None:
+            return None
+        try:
+            return cache.get_library_snapshot(user_id, self.include_liked_songs,
+                                              max_age_days=SNAPSHOT_MAX_AGE_DAYS)
+        except Exception as e:  # noqa: BLE001 - a bad snapshot just means a fresh fetch
+            logger.warning(f"Could not read the saved library: {e}")
+            return None
+
+    def _save_snapshot(self, items: List[Dict[str, Any]]) -> None:
+        user_id, cache = self._snapshot_owner()
+        if cache is None:
+            return
+        try:
+            cache.save_library_snapshot(user_id, self.include_liked_songs, items)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"Could not save the library: {e}")
 
     def set_playlists(self, items: List[Dict[str, Any]],
                       already_moved: Optional[Dict[str, Dict[str, Any]]] = None) -> None:
@@ -431,6 +490,17 @@ class PlaylistSelectionScreen(BaseScreen):
                 [badge, self._t(message, "titleMedium", "onSurface", weight=ft.FontWeight.W_500),
                  ft.Row(buttons, spacing=8, wrap=True)], spacing=16, tight=True),
                 padding=24, data=f"message:{state}")]
+        if state == READY:
+            # Says where the list came from, so a saved copy is never mistaken
+            # for live data, and offers the way to re-read it.
+            return [ft.Row([
+                self._t(f"Your Spotify library as of {fetched_ago(self.library_fetched_at)}",
+                        "bodySmall", "onSurfaceVariant"),
+                ft.TextButton("Refresh", icon=ft.Icons.REFRESH_ROUNDED, on_click=self.on_refresh,
+                              style=ft.ButtonStyle(color=self._c("primary"),
+                                                   padding=ft.padding.symmetric(horizontal=8)),
+                              data="refresh"),
+            ], spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER, data="library_age")]
         return []
 
     def _everything_row(self) -> ft.Control:
@@ -680,16 +750,83 @@ class PlaylistSelectionScreen(BaseScreen):
     # ------------------------------------------------------------ start
 
     def on_start_migration_click(self, e=None) -> None:
-        count, songs = self._totals()
-        if count == 0:
+        chosen = self.chosen_playlists()
+        if not chosen:
             self.show_error("Pick at least one playlist", title="Nothing selected")
             return
-        if songs > BIG_RUN_SONGS or count > BIG_RUN_PLAYLISTS:
-            self._confirm_big_run(songs)
+        repeats = [p for p in chosen if p.get('id') in self.already_moved]
+        if repeats:
+            # The audit re-ran a playlist and silently got a second copy.
+            self._confirm_repeats(chosen, repeats)
         else:
-            self._start_migration()
+            self._proceed(chosen)
 
-    def _confirm_big_run(self, songs: int) -> ft.AlertDialog:
+    def _proceed(self, playlists: List[Dict[str, Any]]) -> None:
+        """Big-library check on what will actually run, then start."""
+        songs = sum(p.get('tracks_count') or 0 for p in playlists)
+        if songs > BIG_RUN_SONGS or len(playlists) > BIG_RUN_PLAYLISTS:
+            self._confirm_big_run(songs, playlists)
+        else:
+            self._start_migration(playlists)
+
+    def _open_dialog(self, dialog: ft.AlertDialog) -> None:
+        try:
+            self.page.open(dialog)
+        except Exception as ex:  # noqa: BLE001
+            logger.debug(f"Could not open dialog: {ex}")
+
+    def _confirm_repeats(self, chosen: List[Dict[str, Any]],
+                         repeats: List[Dict[str, Any]]) -> ft.AlertDialog:
+        """Some picks were moved before: skip them (default) or make second copies."""
+        rest = [p for p in chosen if p not in repeats]
+
+        def close(_=None):
+            dialog.open = False
+            self._update()
+
+        def skip(_=None):
+            close()
+            self._proceed(rest)
+
+        def again(_=None):
+            close()
+            self._proceed(chosen)
+
+        if len(repeats) == 1:
+            title = f"You've already moved \u201c{repeats[0].get('name') or 'this playlist'}\u201d"
+            body = ("Moving it again makes a second copy on YouTube Music. "
+                    "The first one stays as it is.")
+        else:
+            title = f"You've already moved {len(repeats)} of these"
+            body = ("Moving them again makes second copies on YouTube Music. "
+                    "The first ones stay as they are.")
+        actions: List[ft.Control] = [kit.text_button(self.page, "Cancel", on_click=close)]
+        if rest:
+            n = len(rest)
+            body += (f" Skip {'it' if len(repeats) == 1 else 'them'} and we'll move the other "
+                     f"{'playlist' if n == 1 else f'{n} playlists'}.")
+            actions += [kit.outlined_button(self.page, "Move again", on_click=again),
+                        kit.primary_button(self.page, "Skip it" if len(repeats) == 1 else "Skip those",
+                                           on_click=skip, large=False)]
+        else:
+            actions.append(kit.primary_button(self.page, "Move again", on_click=again, large=False))
+        dialog = ft.AlertDialog(
+            modal=True, bgcolor=self._c("surfaceContainerHigh"),
+            shape=ft.RoundedRectangleBorder(radius=RADIUS["xl"]),
+            title=ft.Column([
+                ft.Container(ft.Icon(ft.Icons.CONTENT_COPY_ROUNDED, size=24,
+                                     color=self._c("onPrimaryContainer")),
+                             width=48, height=48, border_radius=RADIUS["full"],
+                             bgcolor=self._c("primaryContainer"), alignment=ft.alignment.center),
+                self._t(title, "headlineSmall")], spacing=16, tight=True),
+            content=ft.Container(self._t(body, "bodyLarge", "onSurfaceVariant"), width=412),
+            actions=actions, actions_alignment=ft.MainAxisAlignment.END, data="repeats")
+        self.repeats_dialog = dialog
+        self._open_dialog(dialog)
+        return dialog
+
+    def _confirm_big_run(self, songs: int,
+                         playlists: Optional[List[Dict[str, Any]]] = None) -> ft.AlertDialog:
         """Friendly big-library sheet (not a warning): Start primary, Not yet text."""
         def close(_=None):
             dialog.open = False
@@ -697,7 +834,7 @@ class PlaylistSelectionScreen(BaseScreen):
 
         def go(_=None):
             close()
-            self._start_migration()
+            self._start_migration(playlists)
 
         dialog = ft.AlertDialog(
             modal=True, bgcolor=self._c("surfaceContainerHigh"),
@@ -716,15 +853,12 @@ class PlaylistSelectionScreen(BaseScreen):
                      kit.primary_button(self.page, "Start", on_click=go, large=False)],
             actions_alignment=ft.MainAxisAlignment.END, data="big-run")
         self.big_run_dialog = dialog
-        try:
-            self.page.open(dialog)
-        except Exception as ex:  # noqa: BLE001
-            logger.debug(f"Could not open dialog: {ex}")
+        self._open_dialog(dialog)
         return dialog
 
-    def _start_migration(self) -> None:
+    def _start_migration(self, playlists: Optional[List[Dict[str, Any]]] = None) -> None:
         """Hand the chosen playlist dicts to S3 via app_state and navigate."""
-        chosen = self.chosen_playlists()
+        chosen = self.chosen_playlists() if playlists is None else playlists
         self.app_state['selected_playlists'] = chosen
         logger.info(f"Stored {len(chosen)} playlists in app state")
         from src.ui.screens.migration_progress_screen import MigrationProgressScreen

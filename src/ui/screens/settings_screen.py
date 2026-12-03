@@ -386,11 +386,12 @@ class SettingsScreen(BaseScreen):
         return f"History and cache: {format_size(folder_size(app_data_dir()))}"
 
     def clear_cache(self, e=None) -> None:
-        """Match cache only; migration history is kept."""
+        """Song matches and the saved Spotify library list; migration history is kept."""
         cache = self.app_state.get("cache_manager")
         try:
             if cache is not None:
                 cache.clear_match_cache()
+                cache.clear_library_snapshots()
             else:
                 db = app_data_dir() / "cache.db"
                 if db.exists():
@@ -398,12 +399,14 @@ class SettingsScreen(BaseScreen):
                     tmp = CacheManager(db_path=str(db))
                     try:
                         tmp.clear_match_cache()
+                        tmp.clear_library_snapshots()
                     finally:
                         tmp.close()
         except Exception as ex:
             logger.error("Could not clear the cache: %s", type(ex).__name__)
             kit.toast(self.page, "Couldn't clear the cache. Try again.", "error")
             return
+        self.app_state.pop("spotify_library", None)  # Choose's in-memory copy too
         self._rerender()
         kit.toast(self.page, "Cache cleared.", "success")
 
@@ -591,7 +594,7 @@ class SettingsScreen(BaseScreen):
                                                      large=False)
         steps = ft.Column([
             kit.text(t, self.page, "bodySmall", "onSurfaceVariant") for t in (
-                "1. Open developer.spotify.com/dashboard and create an app (any name).",
+                "1. Open developer.spotify.com/dashboard/create and create an app (any name).",
                 "2. Redirect URI, pasted exactly: http://127.0.0.1:29317/callback",
                 "3. Tick Web API, agree to the terms and Save.",
                 "4. Open the app's Settings and copy the Client ID.")], spacing=4, visible=False)
@@ -717,6 +720,14 @@ class SettingsScreen(BaseScreen):
         ], spacing=SPACE["lg"], vertical_alignment=ft.CrossAxisAlignment.START,
             data="spotify_row:connected")
 
+    def _on_install_extension(self, e=None) -> None:
+        from src.capture import constants as capture_constants
+        if capture_constants.EXTENSION_PUBLISHED:
+            self._open_url(CHROME_STORE_URL)
+            return
+        from src.ui.extension_install import open_install_guide
+        self.install_guide = open_install_guide(self.page, "chrome")
+
     def _extension_line(self) -> ft.Control:
         browsers = self.extension_browsers()
         if browsers:
@@ -726,7 +737,7 @@ class SettingsScreen(BaseScreen):
                                     "bodyMedium", "onSurfaceVariant")],
                           spacing=8, tight=True, data="extension:connected")
         install = ft.FilledButton(
-            text="Install", height=32, on_click=lambda e: self._open_url(CHROME_STORE_URL),
+            text="Install", height=32, on_click=self._on_install_extension,
             style=ft.ButtonStyle(shape=ft.StadiumBorder(), bgcolor=self._c("onWarningContainer"),
                                  color=self._c("warningContainer"),
                                  text_style=theme.text_style("labelLarge")))

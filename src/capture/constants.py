@@ -46,3 +46,11 @@ SOCKET_NAME = "capture.sock"
 KEY_FILE_NAME = "capture.key"
 INFO_FILE_NAME = "capture.json"
 NATIVE_HOSTS_DIR_NAME = "native_hosts"
+
+# --- Install path ------------------------------------------------------------
+# False until the extension is listed in the stores. Meanwhile the app guides
+# a "Load unpacked" install of the extension/ folder (its manifest "key" pins
+# DEV_CHROMIUM_EXTENSION_ID, which the native host already allows), instead of
+# sending people to store pages that don't exist yet. Firefox is hidden: an
+# unsigned add-on only loads temporarily and is gone after a browser restart.
+EXTENSION_PUBLISHED = False

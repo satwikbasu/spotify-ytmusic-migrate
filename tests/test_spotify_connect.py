@@ -235,7 +235,7 @@ class TestWizard:
             screen._open_wizard("A0")
             assert screen.wizard_step == "A0"
             screen._wizard_go("A1")
-        opener.assert_called_once_with("https://developer.spotify.com/dashboard")
+        opener.assert_called_once_with("https://developer.spotify.com/dashboard/create")
         screen.page.set_clipboard.assert_called_with("http://127.0.0.1:29317/callback")
         assert screen.wizard_step == "A1"
 

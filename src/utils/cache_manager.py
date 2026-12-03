@@ -159,6 +159,7 @@ class CacheManager:
                 # in its own table so it survives restarts/resumes and so the
                 # tracks-table key migration above is not disturbed.
                 self._ensure_failed_tracks_table(cursor)
+                self._ensure_library_snapshot_table(cursor)
 
                 # Create indexes for performance
                 cursor.execute("""
@@ -228,6 +229,62 @@ class CacheManager:
             FROM tracks_legacy
         """)
         cursor.execute("DROP TABLE tracks_legacy")
+
+    @staticmethod
+    def _ensure_library_snapshot_table(cursor: sqlite3.Cursor) -> None:
+        """The playlist list Choose shows, so a restart does not re-read the
+        whole Spotify library. One row per Spotify account and Liked Songs
+        preference (the two lists differ). New table; nothing else changes."""
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS library_snapshots (
+                user_id TEXT NOT NULL,
+                include_liked INTEGER NOT NULL,
+                items TEXT NOT NULL,
+                fetched_at TIMESTAMP NOT NULL,
+                PRIMARY KEY (user_id, include_liked)
+            )
+        """)
+
+    def save_library_snapshot(self, user_id: str, include_liked: bool,
+                              items: List[Dict[str, Any]]) -> None:
+        """Remember a freshly fetched playlist list for ``user_id``."""
+        try:
+            with self.connection:
+                self.connection.execute(
+                    "INSERT OR REPLACE INTO library_snapshots VALUES (?, ?, ?, ?)",
+                    (user_id, int(bool(include_liked)), json.dumps(items),
+                     datetime.now().isoformat()))
+        except (sqlite3.Error, TypeError, ValueError) as e:
+            logger.warning(f"Could not save the library snapshot: {e}")
+
+    def get_library_snapshot(self, user_id: str, include_liked: bool,
+                             max_age_days: float = 7) -> Optional[Dict[str, Any]]:
+        """``{"items": [...], "fetched_at": datetime}`` or None when missing,
+        older than ``max_age_days`` or unreadable."""
+        try:
+            row = self.connection.execute(
+                "SELECT items, fetched_at FROM library_snapshots "
+                "WHERE user_id = ? AND include_liked = ?",
+                (user_id, int(bool(include_liked)))).fetchone()
+            if row is None:
+                return None
+            fetched_at = datetime.fromisoformat(row["fetched_at"])
+            if datetime.now() - fetched_at > timedelta(days=max_age_days):
+                return None
+            items = json.loads(row["items"])
+            if not isinstance(items, list):
+                return None
+            return {"items": items, "fetched_at": fetched_at}
+        except (sqlite3.Error, ValueError, TypeError) as e:
+            logger.warning(f"Could not read the library snapshot: {e}")
+            return None
+
+    def clear_library_snapshots(self) -> None:
+        try:
+            with self.connection:
+                self.connection.execute("DELETE FROM library_snapshots")
+        except sqlite3.Error as e:
+            logger.warning(f"Could not clear library snapshots: {e}")
 
     @staticmethod
     def _ensure_failed_tracks_table(cursor: sqlite3.Cursor) -> None:
