@@ -7,11 +7,26 @@ Fernet guarantees that encrypted data cannot be manipulated or read without the 
 It uses AES 128 encryption in CBC mode with PKCS7 padding, and HMAC using SHA256 for authentication.
 """
 
+import logging
 import os
 import json
 from typing import Dict, Any
 
 from cryptography.fernet import Fernet, InvalidToken
+
+try:
+    import keyring
+    import keyring.errors
+except Exception:  # keyring missing or broken: file fallback is used
+    keyring = None
+
+logger = logging.getLogger(__name__)
+
+KEYRING_SERVICE = "playlist_migrator"
+KEYRING_ACCOUNT = "master_key"
+
+# Set once the "no OS keystore" warning has been logged in this process.
+_fallback_warned = False
 
 
 # Default path for the master encryption key
@@ -64,10 +79,13 @@ def save_key(key: bytes, key_path: str) -> None:
         parent_dir = os.path.dirname(expanded_path)
         if parent_dir and not os.path.exists(parent_dir):
             os.makedirs(parent_dir, mode=0o700)
-            print(f"Created directory: {parent_dir}")
+            logger.debug("Created directory: %s", parent_dir)
         
         # Write key to file
-        with open(expanded_path, 'wb') as key_file:
+        # Create with owner-only permissions from the start (no window where
+        # the file is world-readable). The mode is ignored on Windows.
+        fd = os.open(expanded_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'wb') as key_file:
             key_file.write(key)
         
         # Set restrictive file permissions (owner read/write only)
@@ -78,7 +96,7 @@ def save_key(key: bytes, key_path: str) -> None:
             # Windows doesn't support chmod in the same way
             pass
         
-        print(f"Encryption key saved to: {expanded_path}")
+        logger.debug("Encryption key saved to: %s", expanded_path)
         
     except IOError as e:
         raise IOError(f"Failed to save encryption key to {key_path}: {str(e)}") from e
@@ -248,11 +266,11 @@ def encrypt_json_file(file_path: str, key: bytes) -> None:
         with open(encrypted_path, 'wb') as f:
             f.write(encrypted_data)
         
-        print(f"Encrypted file created: {encrypted_path}")
+        logger.debug("Encrypted file created: %s", encrypted_path)
         
         # Step 5: Delete original file for security
         os.remove(expanded_path)
-        print(f"Original file deleted: {expanded_path}")
+        logger.debug("Original file deleted: %s", expanded_path)
         
     except json.JSONDecodeError as e:
         raise json.JSONDecodeError(
@@ -335,32 +353,112 @@ def decrypt_json_file(encrypted_path: str, key: bytes) -> Dict[str, Any]:
         raise IOError(f"Failed to decrypt file {encrypted_path}: {str(e)}") from e
 
 
-def ensure_master_key(key_path: str = DEFAULT_KEY_PATH) -> bytes:
-    """Ensure a master encryption key exists, creating one if necessary.
-    
-    Checks if a master key exists at the specified path. If not, generates
-    a new key and saves it. Returns the key (either loaded or newly created).
-    
-    Args:
-        key_path (str): Path to the master key file. Defaults to ~/.playlist_migrator/master.key.
-        
-    Returns:
-        bytes: The master encryption key.
-        
-    Example:
-        >>> key = ensure_master_key()
-        # First run: Generates and saves new key
-        # Subsequent runs: Loads existing key
-    """
+def _keyring_account(key_path: str) -> str:
+    """Keystore account name. The default path uses the plain name; any other
+    path (tests, custom setups) gets its own entry so keys never mix."""
+    if os.path.abspath(os.path.expanduser(key_path)) == os.path.abspath(DEFAULT_KEY_PATH):
+        return KEYRING_ACCOUNT
+    return f"{KEYRING_ACCOUNT}:{os.path.abspath(os.path.expanduser(key_path))}"
+
+
+def _keystore_available() -> bool:
+    """True if keyring has a real backend (not the fail/null placeholders)."""
+    if keyring is None:
+        return False
     try:
-        # Try to load existing key
+        backend = keyring.get_keyring()
+        if getattr(backend, "priority", 1) <= 0:
+            return False
+        name = type(backend).__module__
+        return not (name.endswith(".fail") or name.endswith(".null"))
+    except Exception:
+        return False
+
+
+def _restrict_permissions(path: str) -> None:
+    """Make a key file owner-only (POSIX). Windows ignores chmod semantics."""
+    try:
+        os.chmod(path, 0o600)
+    except (OSError, AttributeError):
+        pass
+
+
+def _file_key_fallback(key_path: str) -> bytes:
+    """Load or create the key as an owner-only file, warning once."""
+    global _fallback_warned
+    if not _fallback_warned:
+        _fallback_warned = True
+        logger.warning(
+            "No usable OS keystore found; the master encryption key is stored "
+            "in a file (%s) restricted to your user account. Anyone who can "
+            "read that file as you can decrypt saved credentials. Install or "
+            "unlock a keystore (Windows Credential Manager, macOS Keychain, "
+            "or a Secret Service such as GNOME Keyring) to remove this "
+            "limitation.",
+            key_path,
+        )
+    try:
         key = load_key(key_path)
-        print(f"Loaded existing master key from: {key_path}")
-        return key
     except FileNotFoundError:
-        # No key exists, generate new one
-        print("No master key found. Generating new encryption key...")
+        logger.debug("Generating new master key file")
         key = generate_key()
         save_key(key, key_path)
-        print("Master key generated and saved successfully.")
+    _restrict_permissions(os.path.expanduser(key_path))
+    return key
+
+
+def ensure_master_key(key_path: str = DEFAULT_KEY_PATH) -> bytes:
+    """Return the master encryption key, creating it if necessary.
+
+    The key lives in the OS keystore (Windows Credential Manager, macOS
+    Keychain, Secret Service) via ``keyring``. A legacy plaintext key file at
+    ``key_path`` is moved into the keystore with the same bytes and then
+    deleted, so existing encrypted data stays readable. If no usable keystore
+    exists, or it errors, the key is kept in an owner-only file at ``key_path``
+    and a one-time warning is logged. This function does not raise because the
+    keystore is missing.
+
+    Args:
+        key_path: Legacy/fallback key file. Defaults to ~/.playlist_migrator/master.key.
+
+    Returns:
+        bytes: The master encryption key.
+    """
+    if not _keystore_available():
+        return _file_key_fallback(key_path)
+
+    account = _keyring_account(key_path)
+    expanded = os.path.expanduser(key_path)
+    try:
+        stored = keyring.get_password(KEYRING_SERVICE, account)
+        if stored:
+            key = stored.encode()
+            if os.path.exists(expanded):
+                try:
+                    same = load_key(expanded) == key
+                except (IOError, OSError):
+                    same = False
+                if same:
+                    os.remove(expanded)
+                    logger.info("Removed leftover plaintext master key file")
+                else:
+                    logger.warning(
+                        "A master key file exists at %s but differs from the "
+                        "keystore key; using the keystore key.", expanded)
+            logger.debug("Loaded master key from OS keystore")
+            return key
+
+        migrating = os.path.exists(expanded)
+        key = load_key(key_path) if migrating else generate_key()
+        keyring.set_password(KEYRING_SERVICE, account, key.decode())
+        if keyring.get_password(KEYRING_SERVICE, account) != key.decode():
+            raise keyring.errors.KeyringError("keystore read-back mismatch")
+        if migrating:
+            os.remove(expanded)
+            logger.info("Moved master key from file into the OS keystore")
+        else:
+            logger.debug("Generated new master key in OS keystore")
         return key
+    except Exception as e:
+        logger.debug("OS keystore failed (%s); using file fallback", e)
+        return _file_key_fallback(key_path)
