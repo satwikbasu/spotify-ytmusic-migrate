@@ -1,587 +1,710 @@
-"""Playlist Selection Screen - Browse and select playlists for migration.
+"""S2 Choose: pick what to move (docs/design/S2 Choose.dc.html, UX_FLOW section 3).
 
-This module implements the playlist selection screen where users can view
-all their Spotify playlists and choose which ones to migrate to YouTube Music.
+One list with a big "Everything" switch on top. Everything ON means the whole
+library (private playlists and Liked Songs included, contract 4.3) and the list
+below is dimmed and locked; OFF lets the user pick, with live search.
+
+Colours come from ``theme.role_color`` and text from ``theme.text_style`` /
+``kit.text`` only. The ``app_state`` contract with S3 is unchanged:
+``app_state['selected_playlists']`` is the list of chosen playlist dicts.
 """
 
-import flet as ft
+import asyncio
 import logging
-from typing import List, Dict, Any, Optional, Set
+import math
+from typing import Any, Dict, List, Optional, Set
 
+import flet as ft
+
+from src.ui import kit, theme
 from src.ui.base_screen import BaseScreen
-from src.ui.components import AppButton, PlaylistCard, LoadingIndicator
+from src.ui.theme import RADIUS, SPACE
 from src.fetchers.spotify_fetcher import SpotifyFetcher
-from src.utils.rate_limiter import RateLimiter
-from src.utils.cache_manager import CacheManager
 from src.utils import user_config
-from config import app_config
-
+from src.utils.cache_manager import CacheManager
+from src.utils.rate_limiter import RateLimiter
 
 logger = logging.getLogger(__name__)
 
+YT_PLAYLIST_CAP = 5000          # YouTube Music playlist limit; bigger ones are split
+SECONDS_PER_TRACK = 2           # jittered budget, contract 4.3
+BIG_RUN_SONGS = 10_000          # confirm sheet threshold (UX_FLOW 3.3)
+BIG_RUN_PLAYLISTS = 50
+ROW_HEIGHT = 56
+
+# Library load states. "ready" shows the list; the rest replace it (design frames).
+LOADING, READY, EMPTY_LIBRARY, ALL_EMPTY, NETWORK, ERROR = (
+    "loading", "ready", "empty-library", "all-empty", "network", "error")
+
+_MESSAGES = {
+    # state: (icon, text, button label)
+    EMPTY_LIBRARY: (ft.Icons.LIBRARY_MUSIC_OUTLINED,
+                    "Your Spotify library looks empty — no playlists or liked songs. "
+                    "Add some music on Spotify, then come back.", "Refresh"),
+    ALL_EMPTY: (ft.Icons.QUEUE_MUSIC_ROUNDED,
+                "All your playlists are empty, so there's nothing to move yet.", "Refresh"),
+    NETWORK: (ft.Icons.WIFI_OFF_ROUNDED,
+              "Can't reach the internet right now. We'll keep trying — nothing is lost.",
+              "Try again"),
+    ERROR: (ft.Icons.ERROR_OUTLINE_ROUNDED,
+            "Something went wrong reading your Spotify library. Please try again.", "Try again"),
+}
+_NETWORK_WORDS = ("connection", "network", "name resolution", "max retries", "unreachable",
+                  "timed out", "timeout", "getaddrinfo")
+
+
+def _round_half_up(x: float) -> int:
+    return int(math.floor(x + 0.5))
+
+
+def estimate_text(songs: int) -> str:
+    """UX_FLOW 3.3: < 1 h -> minutes, < 24 h -> hours, else days (+ background note)."""
+    seconds = max(0, songs) * SECONDS_PER_TRACK
+    if seconds < 3600:
+        m = max(1, _round_half_up(seconds / 60))
+        return f"{m} minute{'' if m == 1 else 's'}"
+    if seconds < 86400:
+        h = _round_half_up(seconds / 3600)
+        return f"{h} hour{'' if h == 1 else 's'}"
+    d = _round_half_up(seconds / 86400)
+    return (f"{d} day{'' if d == 1 else 's'} — "
+            "it runs in the background and resumes if interrupted")
+
+
+def split_count(tracks_count: int) -> int:
+    """K destination playlists for a source of this size (0 when no split is needed)."""
+    return math.ceil(tracks_count / YT_PLAYLIST_CAP) if tracks_count > YT_PLAYLIST_CAP else 0
+
+
+def _songs(n: int) -> str:
+    return f"{n:,} song{'' if n == 1 else 's'}"
+
 
 class PlaylistSelectionScreen(BaseScreen):
-    """Playlist selection screen for choosing playlists to migrate.
-    
-    This screen displays all user playlists from Spotify and allows selection
-    of which playlists to migrate to YouTube Music. Features include:
-    - Fetching and displaying all public playlists
-    - Select/Deselect all functionality
-    - Search filtering
-    - Real-time selection count
-    - Validation before migration
-    
-    Layout (Screen 3):
-        - Progress: "Select Playlists [2/5]"
-        - Header: "Found X public playlists"
-        - Action buttons: [Select All] [Deselect All]
-        - Search bar
-        - Scrollable playlist list with PlaylistCard components
-        - Footer:
-            * Selection summary: "Selected: X playlists (Total: Y songs)"
-            * Buttons: [Back] [Start Migration]
-    
+    """S2 Choose.
+
     Attributes:
-        playlists (List[Dict]): All fetched playlists.
-        filtered_playlists (List[Dict]): Playlists after search filtering.
-        selected_playlists (Set[str]): Set of selected playlist IDs.
-        fetcher (Optional[SpotifyFetcher]): Spotify data fetcher.
-        search_query (str): Current search filter text.
+        playlists: every playlist from Spotify, Liked Songs first, de-duplicated.
+        filtered_playlists: playlists matching the search (all when search is empty).
+        selected_playlists: ids picked while Everything is OFF.
+        everything: the Everything switch (default ON for a first run).
+        already_moved: ``{playlist_id: info}`` for playlists with a completed job.
     """
-    
+
+    FULL_SCREEN = True
+
     def __init__(self, page: ft.Page, app_state: dict):
-        """Initialize the playlist selection screen.
-        
-        Args:
-            page (ft.Page): Flet page object.
-            app_state (dict): Shared application state.
-        """
         super().__init__(page, app_state)
-        
-        # Data state
         self.playlists: List[Dict[str, Any]] = []
         self.filtered_playlists: List[Dict[str, Any]] = []
         self.selected_playlists: Set[str] = set()
+        self.already_moved: Dict[str, Dict[str, Any]] = {}
         self.fetcher: Optional[SpotifyFetcher] = None
         self.search_query: str = ""
+        self.everything: bool = True
+        self.lib_state: str = LOADING
         self.include_liked_songs: bool = True
-        self.liked_switch: Optional[ft.Switch] = None
-        
-        # UI component references
-        self.header_text: Optional[ft.Text] = None
+        self.big_run_dialog: Optional[ft.AlertDialog] = None
+
         self.search_field: Optional[ft.TextField] = None
-        self.playlist_list: Optional[ft.ListView] = None
+        self.playlist_list: Optional[ft.Column] = None
         self.selection_summary: Optional[ft.Text] = None
-        self.start_button: Optional[AppButton] = None
-        
-        logger.debug("PlaylistSelectionScreen initialized")
-    
+        self.summary_note: Optional[ft.Text] = None
+        self.start_button: Optional[ft.FilledButton] = None
+        self.start_helper: Optional[ft.Text] = None
+
+        self._status_host: Optional[ft.Column] = None
+        self._everything_host: Optional[ft.Container] = None
+        self._toolbar: Optional[ft.Row] = None
+        self._nomatch_host: Optional[ft.Column] = None
+        self._list_host: Optional[ft.Container] = None
+        self._clear_search_btn: Optional[ft.IconButton] = None
+        self._built = False
+
+    # ------------------------------------------------------------ derived data
+
+    @staticmethod
+    def _is_liked(p: Dict[str, Any]) -> bool:
+        return p.get('id') == SpotifyFetcher.LIKED_SONGS_PLAYLIST_ID
+
+    @staticmethod
+    def _is_unreadable(p: Dict[str, Any]) -> bool:
+        return bool(p.get('unreadable'))
+
+    def _is_selectable(self, p: Dict[str, Any]) -> bool:
+        return (bool(p.get('id')) and not self._is_unreadable(p)
+                and (p.get('tracks_count') or 0) > 0)
+
+    def _selectable(self) -> List[Dict[str, Any]]:
+        return [p for p in self.playlists if self._is_selectable(p)]
+
+    def chosen_playlists(self) -> List[Dict[str, Any]]:
+        """What Start would move: everything selectable, or the explicit picks."""
+        if self.everything:
+            return self._selectable()
+        return [p for p in self._selectable() if p.get('id') in self.selected_playlists]
+
+    def _totals(self):
+        chosen = self.chosen_playlists()
+        return len(chosen), sum(p.get('tracks_count') or 0 for p in chosen)
+
+    def _is_checked(self, p: Dict[str, Any]) -> bool:
+        if not self._is_selectable(p):
+            return False
+        return self.everything or p.get('id') in self.selected_playlists
+
+    # ------------------------------------------------------------ colour helper
+
+    def _c(self, role: str) -> str:
+        return theme.role_color(self.page, role)
+
+    def _t(self, value: str, role: str = "bodyMedium", color: str = "onSurface", **kw) -> ft.Text:
+        return kit.text(value, self.page, role, color, **kw)
+
+    # ------------------------------------------------------------ build
+
     def build(self) -> ft.Control:
-        """Build the playlist selection screen UI.
-        
-        Returns:
-            ft.Control: The playlist selection screen content.
-        """
-        # Header
-        title = ft.Text(
-            "Select Playlists",
-            size=app_config.HEADING_SIZE_LARGE,
-            weight=ft.FontWeight.BOLD,
-            color=app_config.TEXT_COLOR_LIGHT
-        )
-        
-        # Playlist count header
-        self.header_text = ft.Text(
-            "Loading playlists...",
-            size=app_config.BODY_SIZE,
-            color=app_config.TEXT_COLOR_LIGHT,
-            opacity=0.7
-        )
-        
-        # "Include Liked Songs" switch (remembered between runs)
+        page = self.page
         self.include_liked_songs = user_config.get_include_liked_songs()
-        self.liked_switch = ft.Switch(
-            label="Include Liked Songs",
-            value=self.include_liked_songs,
-            active_color=app_config.PRIMARY_COLOR,
-            on_change=self.on_liked_songs_toggle
-        )
-        liked_hint = ft.Text(
-            "Your Liked Songs become a playlist called \"Liked Songs\" on YouTube Music.",
-            size=app_config.BODY_SIZE - 2,
-            color=app_config.TEXT_COLOR_LIGHT,
-            opacity=0.6
-        )
-        
-        # Action buttons row
-        action_buttons = ft.Row(
-            controls=[
-                AppButton(
-                    text="Select All",
-                    on_click=self.on_select_all_click,
-                    primary=False,
-                    expand=False
-                ),
-                ft.Container(width=12),
-                AppButton(
-                    text="Deselect All",
-                    on_click=self.on_deselect_all_click,
-                    primary=False,
-                    expand=False
-                )
-            ],
-            alignment=ft.MainAxisAlignment.START
-        )
-        
-        # Search bar
+
+        self._status_host = ft.Column(spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
+        self._everything_host = ft.Container()
+        self._nomatch_host = ft.Column(spacing=0, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self.search_field = ft.TextField(
-            hint_text="Search playlists...",
-            prefix_icon=ft.Icons.SEARCH,
-            border_radius=8,
-            bgcolor="#2A2A2A",
-            border_color=app_config.PRIMARY_COLOR,
-            focused_border_color=app_config.PRIMARY_COLOR,
-            cursor_color=app_config.PRIMARY_COLOR,
-            color=ft.Colors.WHITE,
-            text_size=app_config.BODY_SIZE,
-            on_change=self.on_search_change,
-            expand=True
+            hint_text="Search playlists", on_change=self.on_search_change,
+            border=ft.InputBorder.NONE, filled=False, expand=True, height=40,
+            content_padding=ft.padding.only(left=0, right=0, top=0, bottom=12),
+            text_style=theme.text_style("bodyLarge"), hint_style=theme.text_style(
+                "bodyLarge", color=self._c("onSurfaceVariant")),
+            color=self._c("onSurface"), cursor_color=self._c("primary"),
+            data="search",
         )
-        
-        search_row = ft.Row(
-            controls=[self.search_field],
-            alignment=ft.MainAxisAlignment.START
-        )
-        
-        # Playlist list (scrollable) - must use expand=1 for proper height calculation
-        self.playlist_list = ft.ListView(
-            spacing=12,
-            padding=ft.padding.only(top=0, bottom=20, left=0, right=0),
-            expand=1,
-            auto_scroll=False
-        )
-        
-        # Selection summary
-        self.selection_summary = ft.Text(
-            "Selected: 0 playlists (Total: 0 tracks)",
-            size=app_config.BODY_SIZE,
-            weight=ft.FontWeight.W_500,
-            color=app_config.TEXT_COLOR_LIGHT
-        )
-        
-        # Footer buttons
-        back_button = AppButton(
-            text="Back",
-            on_click=self._handle_back,
-            primary=False,
-            expand=False
-        )
-        
-        self.start_button = AppButton(
-            text="Start Migration",
-            on_click=self.on_start_migration_click,
-            primary=True,
-            gradient=True,
-            disabled=True,
-            expand=False
-        )
-        
-        footer = ft.Container(
-            content=ft.Column(
-                controls=[
-                    ft.Divider(height=1, color=app_config.TEXT_COLOR_DARK, opacity=0.2),
-                    ft.Container(height=12),
-                    self.selection_summary,
-                    ft.Container(height=16),
-                    ft.Row(
-                        controls=[
-                            back_button,
-                            ft.Container(expand=True),
-                            self.start_button
-                        ],
-                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN
-                    )
-                ],
-                spacing=0
-            ),
-            padding=ft.padding.only(left=40, right=40, bottom=20, top=20)
-        )
-        
-        # Main content layout - proper structure for scrolling
-        # Key: Column with expand, Container with expand for ListView
-        content = ft.Column(
-            controls=[
-                # Header section
-                ft.Container(
-                    content=ft.Column(
-                        controls=[
-                            title,
-                            ft.Container(height=8),
-                            self.header_text,
-                            ft.Container(height=24),
-                            self.liked_switch,
-                            liked_hint,
-                            ft.Container(height=12),
-                            action_buttons,
-                            ft.Container(height=16),
-                            search_row
-                        ],
-                        spacing=0
-                    ),
-                    padding=ft.padding.only(left=40, right=40, top=20, bottom=16)
-                ),
-                # Scrollable area - Container with expand containing ListView
-                ft.Container(
-                    content=self.playlist_list,
-                    expand=True,
-                    padding=ft.padding.symmetric(horizontal=40)
-                ),
-                # Footer
-                footer
-            ],
-            spacing=0,
-            expand=True
-        )
-        
-        # Load playlists after building UI
-        self.page.run_task(self.load_playlists)
-        
-        return content
-    
-    async def load_playlists(self) -> None:
-        """Load playlists from Spotify.
-        
-        Fetches all user playlists using SpotifyFetcher and updates the UI.
-        Shows loading indicator during fetch and error dialog on failure.
-        """
+        self._clear_search_btn = ft.IconButton(
+            icon=ft.Icons.CLOSE_ROUNDED, icon_size=20, icon_color=self._c("onSurfaceVariant"),
+            on_click=self.on_clear_search, visible=False, tooltip="Clear search",
+            width=36, height=36, data="clear-search")
+        search_pill = ft.Container(
+            ft.Row([ft.Icon(ft.Icons.SEARCH_ROUNDED, size=22, color=self._c("onSurfaceVariant")),
+                    self.search_field, self._clear_search_btn],
+                   spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            height=40, expand=True, padding=ft.padding.only(left=14, right=4),
+            bgcolor=self._c("surfaceContainerHigh"), border_radius=RADIUS["full"])
+        self._toolbar = ft.Row(
+            [search_pill,
+             kit.text_button(page, "Select all", on_click=self.on_select_all_click),
+             kit.text_button(page, "Select none", on_click=self.on_deselect_all_click)],
+            spacing=8, visible=False, vertical_alignment=ft.CrossAxisAlignment.CENTER,
+            data="toolbar")
+
+        self.playlist_list = ft.Column(spacing=1)
+        self._list_host = ft.Container(
+            self.playlist_list, bgcolor=self._c("outlineVariant"), border_radius=RADIUS["lg"],
+            border=ft.border.all(1, self._c("outlineVariant")),
+            clip_behavior=ft.ClipBehavior.ANTI_ALIAS, visible=False,
+            animate_opacity=theme.motion("standard"), data="list")
+
+        self.selection_summary = self._t("", "titleSmall")
+        self.summary_note = self._t("You can close the window; we'll keep going.", "bodySmall",
+                                    "onSurfaceVariant")
+        self.start_button = kit.primary_button(page, "Start moving", on_click=self.on_start_migration_click,
+                                               disabled=True)
+        self.start_button.style.bgcolor = {ft.ControlState.DISABLED: self._c("disabledContainer"),
+                                           ft.ControlState.DEFAULT: self._c("primary")}
+        self.start_button.style.color = {ft.ControlState.DISABLED: self._c("onDisabled"),
+                                         ft.ControlState.DEFAULT: self._c("onPrimary")}
+        self.start_button.data = "start"
+        self.start_helper = self._t("Pick at least one playlist", "bodySmall", "onSurfaceVariant",
+                                    visible=False)
+
+        left = ft.Column([self.selection_summary, self.summary_note], spacing=2, tight=True,
+                         expand=True, data="summary")
+        right = ft.Column([self.start_button, self.start_helper], spacing=4, tight=True,
+                          horizontal_alignment=ft.CrossAxisAlignment.END)
+        back = kit.text_button(page, "Back", on_click=self._handle_back)
+        back.data = "back"
+        footer_bar = kit.footer(page, [back, right], left=left)
+
+        title = self._t("What should we move?", "headlineMedium")
+        content = kit.body(page, [title, self._status_host, self._everything_host,
+                                  self._toolbar, self._nomatch_host, self._list_host], spacing=12)
+        self._built = True
+        self._render()
+
+        page.run_task(self.load_playlists)
+        return kit.screen(page, content, step=1, footer_bar=footer_bar,
+                          on_settings=self._open_settings)
+
+    # ------------------------------------------------------------ loading
+
+    async def load_playlists(self, use_cache: bool = True) -> None:
+        """Fetch the library (off the UI thread) and show it, or an E15/E16/E18 state."""
         logger.info("Loading playlists from Spotify")
-        
-        # Wait a moment for UI to fully initialize
-        import asyncio
-        await asyncio.sleep(0.1)
-        
-        # Show loading
-        self.show_loading(True, "Fetching playlists from Spotify...")
-        
+        await asyncio.sleep(0.1)  # let the screen mount first
+        self.lib_state = LOADING
+        self._render()
+
         try:
-            # Get Spotify client from app state
             spotify_client = self.app_state.get('spotify_client')
             if not spotify_client:
                 raise ValueError("Spotify client not found in app state")
-            
-            # Initialize fetcher if not already done
             if self.fetcher is None:
-                # Get or create cache manager
                 cache_manager = self.app_state.get('cache_manager')
                 if not cache_manager:
                     cache_manager = CacheManager()
                     self.app_state['cache_manager'] = cache_manager
-                
-                # Get or create rate limiter
                 rate_limiter = self.app_state.get('rate_limiter')
                 if not rate_limiter:
-                    rate_limiter = RateLimiter(
-                        per_minute_limit=60,
-                        daily_limit=10000
-                    )
+                    rate_limiter = RateLimiter(per_minute_limit=60, daily_limit=10000)
                     self.app_state['rate_limiter'] = rate_limiter
-                
-                # Create fetcher
-                self.fetcher = SpotifyFetcher(
-                    spotify_client=spotify_client,
-                    rate_limiter=rate_limiter,
-                    cache_manager=cache_manager
-                )
-                logger.info("SpotifyFetcher initialized")
-            
-            # Fetch playlists
-            self.playlists = self.fetcher.get_user_playlists(
-                use_cache=True,
-                include_liked_songs=self.include_liked_songs
-            )
-            self.filtered_playlists = self.playlists.copy()
-            
-            logger.info(f"Fetched {len(self.playlists)} playlists")
-            
-            # Update UI
-            self._update_playlist_list()
-            self._update_header()
-            self._update_footer()
-            
+                self.fetcher = SpotifyFetcher(spotify_client=spotify_client,
+                                              rate_limiter=rate_limiter, cache_manager=cache_manager)
+            self.include_liked_songs = user_config.get_include_liked_songs()
+
+            def work():
+                items = self.fetcher.get_user_playlists(
+                    use_cache=use_cache, include_liked_songs=self.include_liked_songs)
+                return items, self._lookup_already_moved(items)
+
+            items, moved = await asyncio.get_running_loop().run_in_executor(None, work)
+            self.set_playlists(items, moved)
         except ValueError as e:
             logger.error(f"Configuration error: {e}")
-            self.show_error(
-                f"Configuration error: {str(e)}",
-                title="Error Loading Playlists"
-            )
-            
-        except Exception as e:
+            self.lib_state = ERROR
+            self._render()
+        except Exception as e:  # noqa: BLE001 - anything from the network/API layer
             logger.error(f"Failed to load playlists: {e}")
-            self.show_error(
-                f"Failed to load playlists from Spotify.\n\n"
-                f"Error: {str(e)}\n\n"
-                f"Please try again or check your connection.",
-                title="Error Loading Playlists"
-            )
-            
-        finally:
-            # Hide loading
-            self.show_loading(False)
-    
-    def _update_playlist_list(self) -> None:
-        """Update the playlist list view with current filtered playlists."""
-        # Clear existing list
-        self.playlist_list.controls.clear()
-        
-        if not self.filtered_playlists:
-            # Show empty state
-            empty_message = ft.Container(
-                content=ft.Column(
-                    controls=[
-                        ft.Icon(
-                            name=ft.Icons.MUSIC_NOTE_OUTLINED,
-                            size=64,
-                            color=app_config.TEXT_COLOR_DARK,
-                            opacity=0.3
-                        ),
-                        ft.Container(height=16),
-                        ft.Text(
-                            "No playlists found" if not self.search_query else "No playlists match your search",
-                            size=app_config.BODY_SIZE,
-                            color=app_config.TEXT_COLOR_LIGHT,
-                            opacity=0.6,
-                            text_align=ft.TextAlign.CENTER
-                        )
-                    ],
-                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
-                    alignment=ft.MainAxisAlignment.CENTER
-                ),
-                alignment=ft.alignment.center,
-                expand=True
-            )
-            self.playlist_list.controls.append(empty_message)
+            text = f"{type(e).__name__} {e}".lower()
+            self.lib_state = NETWORK if (isinstance(e, (ConnectionError, TimeoutError))
+                                         or any(w in text for w in _NETWORK_WORDS)) else ERROR
+            self._render()
+
+    def set_playlists(self, items: List[Dict[str, Any]],
+                      already_moved: Optional[Dict[str, Dict[str, Any]]] = None) -> None:
+        """Install a fetched library: de-duplicate, pin Liked Songs, pick the view state."""
+        seen: Set[str] = set()
+        clean: List[Dict[str, Any]] = []
+        for p in items or []:
+            pid = p.get('id')
+            if pid is not None:
+                if pid in seen:
+                    continue  # never show the same playlist (or a second Liked Songs) twice
+                seen.add(pid)
+            clean.append(p)
+        clean.sort(key=lambda p: 0 if self._is_liked(p) else 1)  # stable: Liked Songs pinned first
+        self.playlists = clean
+        self.already_moved = already_moved or {}
+        self.selected_playlists &= {p.get('id') for p in clean}
+        self.filtered_playlists = self._filter(self.search_query)
+        if not clean:
+            self.lib_state = EMPTY_LIBRARY
+        elif not self._selectable() and not any(self._is_unreadable(p) for p in clean):
+            self.lib_state = ALL_EMPTY
         else:
-            # Add playlist cards
-            for i, playlist in enumerate(self.filtered_playlists):
-                playlist_id = playlist.get('id', '')
-                is_selected = playlist_id in self.selected_playlists
-                
-                # Debug: log first playlist data
-                if i == 0:
-                    logger.info(f"First playlist data: {playlist}")
-                
-                card = PlaylistCard(
-                    playlist=playlist,
-                    selected=is_selected,
-                    on_click=lambda e, pid=playlist_id: self.on_playlist_toggle(pid)
-                )
-                
-                self.playlist_list.controls.append(card)
-        
-        # Force update the page
+            self.lib_state = READY
+        self._render()
+
+    def _lookup_already_moved(self, items: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
+        """Completed-job history for the "Already moved" badge (never blocks selection)."""
+        ids = [p.get('id') for p in items if p.get('id')]
+        if not ids:
+            return {}
+        try:
+            manager = self.app_state.get('migration_manager')
+            if manager is not None and hasattr(manager, 'get_already_migrated'):
+                found = manager.get_already_migrated(ids)
+            else:
+                from src.utils.background_worker import BackgroundWorker
+                worker = self.app_state.get('background_worker')
+                if worker is None:
+                    cache = self.app_state.get('cache_manager') or CacheManager()
+                    worker = BackgroundWorker(cache)
+                found = worker.get_completed_migrations(ids)
+            return {pid: info for pid, info in (found or {}).items() if info.get('completed')}
+        except Exception as e:  # noqa: BLE001 - a missing badge must never block choosing
+            logger.warning(f"Could not read migration history: {e}")
+            return {}
+
+    # ------------------------------------------------------------ rendering
+
+    def _update(self) -> None:
+        if not self._built:
+            return
         try:
             self.page.update()
-        except AssertionError:
-            # UI not fully initialized yet, skip update
+        except Exception:  # noqa: BLE001 - page not mounted yet (tests, first build)
             logger.debug("UI not ready for update, skipping")
-    
-    def _update_header(self) -> None:
-        """Update the header text with playlist count."""
-        total_count = len(self.playlists)
-        filtered_count = len(self.filtered_playlists)
-        
-        if self.search_query:
-            self.header_text.value = f"Showing {filtered_count} of {total_count} playlists"
-        else:
-            self.header_text.value = f"Found {total_count} public playlists"
-        
-        self.page.update()
-    
-    def _update_footer(self) -> None:
-        """Update the footer with selection count and total tracks."""
-        selected_count = len(self.selected_playlists)
-        
-        # Calculate total tracks in selected playlists
-        total_tracks = 0
-        for playlist in self.playlists:
-            if playlist.get('id') in self.selected_playlists:
-                total_tracks += playlist.get('tracks_count', 0)
-        
-        # Update summary text
-        self.selection_summary.value = (
-            f"Selected: {selected_count} playlists "
-            f"(Total: {total_tracks:,} tracks)"
-        )
-        
-        # Update start button state
-        self.start_button.disabled = selected_count == 0
-        
-        # Update page if controls are attached
-        if hasattr(self.selection_summary, 'page') and self.selection_summary.page:
-            self.selection_summary.update()
-        if hasattr(self.start_button, 'page') and self.start_button.page:
-            self.start_button.update()
-    
-    def on_liked_songs_toggle(self, e) -> None:
-        """Handle the "Include Liked Songs" switch.
 
-        Saves the preference, drops Liked Songs from the selection when turned
-        off, and reloads the list so "Select All" / Everything follow the switch.
-        """
-        self.include_liked_songs = bool(e.control.value)
-        user_config.set_include_liked_songs(self.include_liked_songs)
-        logger.info(f"Include Liked Songs: {self.include_liked_songs}")
-        
-        if not self.include_liked_songs:
-            self.selected_playlists.discard(SpotifyFetcher.LIKED_SONGS_PLAYLIST_ID)
-        
-        self.page.run_task(self.load_playlists)
-    
+    def _render(self, update: bool = True) -> None:
+        """Re-draw everything that depends on state. The search field is never rebuilt,
+        so typing keeps focus."""
+        if not self._built:
+            return
+        state = self.lib_state
+        ready = state == READY
+        self._status_host.controls = self._status_controls(state)
+        self._everything_host.content = self._everything_row() if ready else None
+        self._everything_host.visible = ready
+        self._toolbar.visible = ready and not self.everything
+        self._clear_search_btn.visible = bool(self.search_query)
+        self._render_list()
+        self._render_footer()
+        if update:
+            self._update()
+
+    def _status_controls(self, state: str) -> List[ft.Control]:
+        if state == LOADING:
+            sk = lambda w: kit.skeleton(self.page, w, 14, 6)  # noqa: E731
+            rows = []
+            for w in (0.62, 0.48, 0.7, 0.4, 0.56, 0.44):
+                rows.append(ft.Container(
+                    ft.Row([ft.Container(width=18, height=18, border_radius=3,
+                                         bgcolor=self._c("surfaceContainerHighest")),
+                            ft.Container(width=40, height=40, border_radius=8,
+                                         bgcolor=self._c("surfaceContainerHigh")),
+                            ft.Column([ft.Container(width=int(w * 300), height=14, border_radius=6,
+                                                    bgcolor=self._c("surfaceContainerHighest")),
+                                       ft.Container(width=64, height=10, border_radius=5,
+                                                    bgcolor=self._c("surfaceContainerHigh"))],
+                                      spacing=8, tight=True)],
+                           spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                    height=ROW_HEIGHT, padding=ft.padding.symmetric(horizontal=16),
+                    bgcolor=self._c("surfaceContainerLow"), data="skeleton-row"))
+            top_card = kit.card(self.page, ft.Row(
+                [ft.Column([sk(120), kit.skeleton(self.page, 260, 12, 6)], spacing=10, expand=True),
+                 kit.skeleton(self.page, 52, 32, 16)],
+                vertical_alignment=ft.CrossAxisAlignment.CENTER), padding=20, data="skeleton-card")
+            return [
+                ft.Row([ft.ProgressRing(width=16, height=16, stroke_width=2,
+                                        color=self._c("primary")),
+                        self._t("Reading your Spotify library…", "bodyMedium", "onSurfaceVariant")],
+                       spacing=10, data="loading"),
+                top_card,
+                ft.Container(ft.Column(rows, spacing=1), bgcolor=self._c("outlineVariant"),
+                             border=ft.border.all(1, self._c("outlineVariant")),
+                             border_radius=RADIUS["lg"], clip_behavior=ft.ClipBehavior.ANTI_ALIAS),
+            ]
+        if state in _MESSAGES:
+            icon, message, label = _MESSAGES[state]
+            bad = state in (NETWORK, ERROR)
+            badge = ft.Container(
+                ft.Icon(icon, size=26, color=self._c("onErrorContainer" if bad else "onSurfaceVariant")),
+                width=48, height=48, border_radius=RADIUS["full"], alignment=ft.alignment.center,
+                bgcolor=self._c("errorContainer" if bad else "surfaceContainerHighest"))
+            buttons: List[ft.Control] = []
+            if state == EMPTY_LIBRARY:
+                buttons.append(kit.outlined_button(self.page, "Open Spotify", icon=ft.Icons.OPEN_IN_NEW_ROUNDED,
+                                                   on_click=self.on_open_spotify))
+            buttons.append(kit.primary_button(self.page, label, on_click=self.on_refresh, large=False))
+            return [kit.card(self.page, ft.Column(
+                [badge, self._t(message, "titleMedium", "onSurface", weight=ft.FontWeight.W_500),
+                 ft.Row(buttons, spacing=8, wrap=True)], spacing=16, tight=True),
+                padding=24, data=f"message:{state}")]
+        return []
+
+    def _everything_row(self) -> ft.Control:
+        n_lists = len([p for p in self._selectable() if not self._is_liked(p)])
+        liked = next((p for p in self._selectable() if self._is_liked(p)), None)
+        total = sum(p.get('tracks_count') or 0 for p in self._selectable())
+        noun = "playlist" if n_lists == 1 else "playlists"
+        sub = f"All {n_lists} {noun}, including private ones"
+        sub += (f", plus your Liked Songs ({liked.get('tracks_count', 0):,} songs). " if liked else ". ")
+        sub += f"Total: {total:,} songs."
+        if self.everything:
+            switch = ft.Container(
+                ft.Container(ft.Icon(ft.Icons.CHECK_ROUNDED, size=16, color=self._c("primary")),
+                             width=24, height=24, border_radius=RADIUS["full"],
+                             bgcolor=self._c("onPrimary"), alignment=ft.alignment.center),
+                width=52, height=32, border_radius=16, bgcolor=self._c("primary"),
+                alignment=ft.alignment.center_right, padding=ft.padding.symmetric(horizontal=4))
+        else:
+            switch = ft.Container(
+                ft.Container(width=16, height=16, border_radius=RADIUS["full"], bgcolor=self._c("outline")),
+                width=52, height=32, border_radius=16, bgcolor=self._c("surfaceContainerHighest"),
+                border=ft.border.all(2, self._c("outline")), alignment=ft.alignment.center_left,
+                padding=ft.padding.symmetric(horizontal=6))
+        return ft.Container(
+            ft.Row([ft.Column([self._t("Everything", "titleMedium"),
+                               self._t(sub, "bodyMedium", "onSurfaceVariant")], spacing=2, expand=True),
+                    switch], spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            padding=ft.padding.only(left=20, right=16, top=14, bottom=14),
+            bgcolor=self._c("surfaceContainerLow"), border=ft.border.all(1, self._c("outlineVariant")),
+            border_radius=RADIUS["lg"], on_click=self.on_everything_toggle, data="everything")
+
+    def _render_list(self) -> None:
+        ready = self.lib_state == READY
+        rows: List[ft.Control] = []
+        if ready:
+            visible = self.playlists if self.everything else self.filtered_playlists
+            rows = [self._row(p) for p in visible]
+        self.playlist_list.controls = rows
+        no_match = ready and not self.everything and not rows
+        self._list_host.visible = ready and bool(rows)
+        self._list_host.opacity = 0.64 if self.everything else 1.0
+        self._list_host.ignore_interactions = self.everything
+        self._nomatch_host.controls = [self._no_match_card()] if no_match else []
+
+    def _no_match_card(self) -> ft.Control:
+        return ft.Container(
+            ft.Column([ft.Icon(ft.Icons.SEARCH_OFF_ROUNDED, size=32, color=self._c("onSurfaceVariant")),
+                       self._t(f"No playlists match '{self.search_query}'.", "titleMedium",
+                               weight=ft.FontWeight.W_500),
+                       kit.outlined_button(self.page, "Clear search", on_click=self.on_clear_search)],
+                      spacing=12, horizontal_alignment=ft.CrossAxisAlignment.CENTER),
+            padding=ft.padding.symmetric(horizontal=24, vertical=40), alignment=ft.alignment.center,
+            border=ft.border.all(1, self._c("outlineVariant")), border_radius=RADIUS["lg"],
+            data="no-match")
+
+    # -- rows
+
+    def _checkbox(self, checked: bool, disabled: bool) -> ft.Control:
+        if checked:
+            box = ft.Container(ft.Icon(ft.Icons.CHECK_ROUNDED, size=16, color=self._c("onPrimary")),
+                               width=18, height=18, border_radius=3, bgcolor=self._c("primary"),
+                               alignment=ft.alignment.center)
+        else:
+            box = ft.Container(width=18, height=18, border_radius=3,
+                               border=ft.border.all(2, self._c("outlineVariant" if disabled
+                                                               else "onSurfaceVariant")))
+        return ft.Container(box, width=24, height=24, alignment=ft.alignment.center,
+                            data="checked" if checked else "unchecked")
+
+    def _cover(self, p: Dict[str, Any]) -> ft.Control:
+        if self._is_liked(p):
+            return ft.Container(ft.Icon(ft.Icons.FAVORITE_ROUNDED, size=22, color=self._c("onPrimaryContainer")),
+                                width=40, height=40, border_radius=8, bgcolor=self._c("primaryContainer"),
+                                alignment=ft.alignment.center, data="cover:liked")
+        placeholder = ft.Container(
+            ft.Icon(ft.Icons.MUSIC_NOTE_ROUNDED, size=18, color=self._c("onSurfaceVariant")),
+            width=40, height=40, border_radius=8, bgcolor=self._c("surfaceContainerHighest"),
+            border=ft.border.all(1, self._c("outlineVariant")), alignment=ft.alignment.center,
+            data="cover:placeholder")
+        url = p.get('image_url')
+        if url:
+            return ft.Image(src=url, width=40, height=40, border_radius=8, fit=ft.ImageFit.COVER,
+                            error_content=placeholder, data="cover:image")
+        return placeholder
+
+    def _badge(self, label: str, bg: str, fg: str, icon=None, tooltip: Optional[str] = None,
+               outlined: bool = False, kind: str = "") -> ft.Control:
+        parts: List[ft.Control] = []
+        if icon:
+            parts.append(ft.Icon(icon, size=14, color=self._c(fg)))
+        parts.append(ft.Text(label, style=theme.text_style("labelMedium"), color=self._c(fg)))
+        return ft.Container(
+            ft.Row(parts, spacing=4, tight=True), height=20, border_radius=6, tooltip=tooltip,
+            padding=ft.padding.only(left=4 if icon else 6, right=6),
+            bgcolor=None if outlined else self._c(bg),
+            border=ft.border.all(1, self._c("outlineVariant")) if outlined else None,
+            alignment=ft.alignment.center_left, data=f"badge:{kind}")
+
+    def _badges(self, p: Dict[str, Any]) -> List[ft.Control]:
+        out: List[ft.Control] = []
+        n = p.get('tracks_count') or 0
+        if not self._is_liked(p):
+            if p.get('public') is False:
+                out.append(self._badge("Private", "surfaceContainerHighest", "onSurfaceVariant",
+                                       ft.Icons.LOCK_OUTLINE_ROUNDED, kind="private"))
+            if p.get('collaborative'):
+                out.append(self._badge("Collaborative", "surfaceContainerHighest", "onSurfaceVariant",
+                                       ft.Icons.GROUP_OUTLINED, kind="collaborative"))
+        k = split_count(n)
+        if k:
+            name = p.get('name') or 'Playlist'
+            out.append(self._badge(
+                f"Will be split into {k} playlists", "warningContainer", "onWarningContainer",
+                ft.Icons.INFO_OUTLINE_ROUNDED, kind="split",
+                tooltip=(f"YouTube Music playlists hold at most 5,000 songs, so this one becomes "
+                         f"'{name} (1)', '{name} (2)', …")))
+        if p.get('id') in self.already_moved:
+            out.append(self._badge("Already moved", "successContainer", "onSuccessContainer",
+                                   ft.Icons.CHECK_ROUNDED, kind="already-moved",
+                                   tooltip="Moving it again creates a new playlist on YouTube Music."))
+        if n == 0 and not self._is_unreadable(p):
+            out.append(self._badge("Empty", "", "onSurfaceVariant", outlined=True, kind="empty"))
+        return out
+
+    def _sub(self, p: Dict[str, Any]) -> str:
+        n = p.get('tracks_count') or 0
+        if self._is_unreadable(p):
+            return "Spotify won't let us read this playlist. Skipped."
+        if self._is_liked(p):
+            return f"{_songs(n)} · becomes a playlist called 'Liked Songs' on YouTube Music"
+        return _songs(n)
+
+    def _row(self, p: Dict[str, Any]) -> ft.Control:
+        selectable = self._is_selectable(p)
+        checked = self._is_checked(p)
+        pid = p.get('id')
+        info = ft.Column(
+            [ft.Text(p.get('name') or 'Untitled playlist', style=theme.text_style("titleSmall"),
+                     color=self._c("onSurface"), max_lines=1, overflow=ft.TextOverflow.ELLIPSIS),
+             ft.Row([ft.Text(self._sub(p), style=theme.text_style("bodySmall"),
+                             color=self._c("onSurfaceVariant"), max_lines=1,
+                             overflow=ft.TextOverflow.ELLIPSIS)] + self._badges(p),
+                    spacing=6, vertical_alignment=ft.CrossAxisAlignment.CENTER)],
+            spacing=0, expand=True, tight=True)
+        on_click = None if (self.everything or not selectable) else (lambda e, i=pid: self.on_playlist_toggle(i))
+        return ft.Container(
+            ft.Row([self._checkbox(checked, not selectable), self._cover(p), info],
+                   spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            height=ROW_HEIGHT, padding=ft.padding.symmetric(horizontal=16, vertical=8),
+            bgcolor=self._c("surfaceContainerLow"), on_click=on_click, data=f"row:{pid}")
+
+    # -- footer
+
+    def _render_footer(self) -> None:
+        ready = self.lib_state == READY
+        count, songs = self._totals() if ready else (0, 0)
+        can_start = ready and count > 0
+        self.selection_summary.value = (
+            f"{count} playlist{'' if count == 1 else 's'} · {songs:,} songs · "
+            f"about {estimate_text(songs)}")
+        self.selection_summary.visible = self.summary_note.visible = can_start
+        self.start_button.disabled = not can_start
+        if self.everything and can_start:
+            self.start_button.text = "Start moving everything"
+        elif can_start:
+            self.start_button.text = f"Start moving {count} playlist{'' if count == 1 else 's'}"
+        else:
+            self.start_button.text = "Start moving"
+        self.start_helper.visible = ready and count == 0
+
+    # ------------------------------------------------------------ filtering
+
+    def _filter(self, query: str) -> List[Dict[str, Any]]:
+        q = (query or "").strip().lower()
+        if not q:
+            return list(self.playlists)
+        return [p for p in self.playlists if p.get('name') and q in p['name'].lower()]
+
+    # ------------------------------------------------------------ events
+
+    def on_everything_toggle(self, e=None) -> None:
+        if self.lib_state != READY:
+            return
+        if self.everything and not self.selected_playlists:
+            # switching to manual picking starts from the full set, like the design
+            self.selected_playlists = {p['id'] for p in self._selectable()}
+        self.everything = not self.everything
+        self._render()
+
     def on_playlist_toggle(self, playlist_id: str) -> None:
-        """Toggle playlist selection.
-        
-        Args:
-            playlist_id (str): ID of the playlist to toggle.
-        """
         if playlist_id in self.selected_playlists:
             self.selected_playlists.remove(playlist_id)
-            logger.debug(f"Deselected playlist: {playlist_id}")
         else:
             self.selected_playlists.add(playlist_id)
-            logger.debug(f"Selected playlist: {playlist_id}")
-        
-        # Update footer
-        self._update_footer()
-    
-    def on_select_all_click(self, e) -> None:
-        """Select all visible playlists.
-        
-        Args:
-            e: Flet event object.
-        """
-        logger.info("Selecting all playlists")
-        
-        # Add all filtered playlist IDs to selection
-        for playlist in self.filtered_playlists:
-            playlist_id = playlist.get('id')
-            if playlist_id:
-                self.selected_playlists.add(playlist_id)
-        
-        # Update UI
-        self._update_playlist_list()
-        self._update_footer()
-    
-    def on_deselect_all_click(self, e) -> None:
-        """Deselect all playlists.
-        
-        Args:
-            e: Flet event object.
-        """
-        logger.info("Deselecting all playlists")
-        
-        # Clear selection
-        self.selected_playlists.clear()
-        
-        # Update UI
-        self._update_playlist_list()
-        self._update_footer()
-    
+        self._render()
+
+    def on_select_all_click(self, e=None) -> None:
+        """Select every selectable playlist in the current (filtered) view."""
+        for p in self.filtered_playlists:
+            if self._is_selectable(p):
+                self.selected_playlists.add(p['id'])
+        self._render()
+
+    def on_deselect_all_click(self, e=None) -> None:
+        """Deselect the playlists in the current (filtered) view."""
+        for p in self.filtered_playlists:
+            self.selected_playlists.discard(p.get('id'))
+        self._render()
+
     def on_search_change(self, e) -> None:
-        """Handle search query change.
-        
-        Filters playlists by name (case-insensitive).
-        
-        Args:
-            e: Flet event object.
-        """
-        self.search_query = e.control.value.lower().strip()
-        logger.debug(f"Search query: '{self.search_query}'")
-        
-        # Filter playlists
-        if not self.search_query:
-            # Show all playlists
-            self.filtered_playlists = self.playlists.copy()
-        else:
-            # Filter by name - handle None values
-            self.filtered_playlists = [
-                playlist for playlist in self.playlists
-                if playlist.get('name') and self.search_query in playlist.get('name').lower()
-            ]
-        
-        # Update UI
-        self._update_playlist_list()
-        self._update_header()
-    
-    def on_start_migration_click(self, e) -> None:
-        """Handle start migration button click.
-        
-        Validates selection and navigates to migration progress screen.
-        
-        Args:
-            e: Flet event object.
-        """
-        # Validate selection
-        if not self.selected_playlists:
-            self.show_error(
-                "Please select at least one playlist to migrate.",
-                title="No Playlists Selected"
-            )
+        """Filter as you type (matches by name, case-insensitive)."""
+        value = e.control.value if getattr(e, 'control', None) is not None else ""
+        self.search_query = (value or "").strip().lower()
+        self.filtered_playlists = self._filter(self.search_query)
+        self._render()
+
+    def on_clear_search(self, e=None) -> None:
+        if self.search_field is not None:
+            self.search_field.value = ""
+        self.search_query = ""
+        self.filtered_playlists = self._filter("")
+        self._render()
+
+    def on_refresh(self, e=None) -> None:
+        self.page.run_task(self._reload_fresh)
+
+    async def _reload_fresh(self) -> None:
+        await self.load_playlists(use_cache=False)
+
+    def on_open_spotify(self, e=None) -> None:
+        try:
+            self.page.launch_url("https://open.spotify.com")
+        except Exception as ex:  # noqa: BLE001
+            logger.warning(f"Could not open Spotify: {ex}")
+
+    def on_liked_songs_toggle(self, e) -> None:
+        """Remember the Include Liked Songs preference and reload the list.
+
+        The switch itself lives in Settings; this keeps the S2 side of it working
+        (drops Liked Songs from picks when turned off, then re-fetches)."""
+        self.include_liked_songs = bool(e.control.value)
+        user_config.set_include_liked_songs(self.include_liked_songs)
+        if not self.include_liked_songs:
+            self.selected_playlists.discard(SpotifyFetcher.LIKED_SONGS_PLAYLIST_ID)
+        self.page.run_task(self.load_playlists)
+
+    # ------------------------------------------------------------ start
+
+    def on_start_migration_click(self, e=None) -> None:
+        count, songs = self._totals()
+        if count == 0:
+            self.show_error("Pick at least one playlist", title="Nothing selected")
             return
-        
-        selected_count = len(self.selected_playlists)
-        logger.info(f"Starting migration for {selected_count} playlists")
-        
-        # Warn if many playlists selected
-        if selected_count > 50:
-            def proceed_with_migration():
-                self._start_migration()
-            
-            self.show_confirmation(
-                f"You have selected {selected_count} playlists. "
-                f"This migration may take several hours to complete.\n\n"
-                f"Are you sure you want to continue?",
-                title="Large Migration Warning",
-                on_confirm=proceed_with_migration,
-                confirm_text="Continue",
-                cancel_text="Go Back"
-            )
+        if songs > BIG_RUN_SONGS or count > BIG_RUN_PLAYLISTS:
+            self._confirm_big_run(songs)
         else:
-            # Proceed directly
             self._start_migration()
-    
+
+    def _confirm_big_run(self, songs: int) -> ft.AlertDialog:
+        """Friendly big-library sheet (not a warning): Start primary, Not yet text."""
+        def close(_=None):
+            dialog.open = False
+            self._update()
+
+        def go(_=None):
+            close()
+            self._start_migration()
+
+        dialog = ft.AlertDialog(
+            modal=True, bgcolor=self._c("surfaceContainerHigh"),
+            shape=ft.RoundedRectangleBorder(radius=RADIUS["xl"]),
+            title=ft.Column([
+                ft.Container(ft.Icon(ft.Icons.LIBRARY_MUSIC_OUTLINED, size=26,
+                                     color=self._c("onPrimaryContainer")),
+                             width=48, height=48, border_radius=RADIUS["full"],
+                             bgcolor=self._c("primaryContainer"), alignment=ft.alignment.center),
+                self._t(f"This is a big library — roughly {estimate_text(songs)}.", "headlineSmall")],
+                spacing=16, tight=True),
+            content=ft.Container(self._t(
+                "The app keeps working in the background and picks up where it left off if your "
+                "computer restarts. Ready?", "bodyLarge", "onSurfaceVariant"), width=412),
+            actions=[kit.text_button(self.page, "Not yet", on_click=close),
+                     kit.primary_button(self.page, "Start", on_click=go, large=False)],
+            actions_alignment=ft.MainAxisAlignment.END, data="big-run")
+        self.big_run_dialog = dialog
+        try:
+            self.page.open(dialog)
+        except Exception as ex:  # noqa: BLE001
+            logger.debug(f"Could not open dialog: {ex}")
+        return dialog
+
     def _start_migration(self) -> None:
-        """Start the migration process.
-        
-        Prepares selected playlists data and navigates to migration screen.
-        """
-        # Get selected playlist objects
-        selected_playlist_objects = [
-            playlist for playlist in self.playlists
-            if playlist.get('id') in self.selected_playlists
-        ]
-        
-        # Store in app state
-        self.app_state['selected_playlists'] = selected_playlist_objects
-        
-        logger.info(f"Stored {len(selected_playlist_objects)} playlists in app state")
-        
-        # Navigate to MigrationProgressScreen
+        """Hand the chosen playlist dicts to S3 via app_state and navigate."""
+        chosen = self.chosen_playlists()
+        self.app_state['selected_playlists'] = chosen
+        logger.info(f"Stored {len(chosen)} playlists in app state")
         from src.ui.screens.migration_progress_screen import MigrationProgressScreen
         self.navigate_to(MigrationProgressScreen, show_back=False, progress_text="Step 3 of 5")
-    
-    def _handle_back(self, e) -> None:
-        """Handle back button click.
-        
-        Returns to welcome screen.
-        
-        Args:
-            e: Flet event object.
-        """
-        logger.info("Navigating back to welcome screen")
-        
-        # Clear selected playlists
+
+    # ------------------------------------------------------------ navigation
+
+    def _handle_back(self, e=None) -> None:
         self.selected_playlists.clear()
-        
-        # Navigate back to welcome screen
         from src.ui.screens.welcome_screen import WelcomeScreen
         self.navigate_to(WelcomeScreen, progress_text="Step 1 of 5")
+
+    def _open_settings(self, e=None) -> None:
+        from src.ui.screens.settings_screen import SettingsScreen
+        self.navigate_to(SettingsScreen, show_back=True)
