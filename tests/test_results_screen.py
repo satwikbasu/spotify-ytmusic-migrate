@@ -490,7 +490,8 @@ class TestCsvReport:
         assert len(failed) == 3
         by_song = {r[1]: r for r in failed}
         assert by_song['Night Drive'][0] == 'Rock' and by_song['Night Drive'][2] == 'Mira'
-        assert by_song['Night Drive'][7] == 'No match found above threshold'
+        # The report is read by people: the engine's reason in plain words.
+        assert by_song['Night Drive'][7] == "Not in YouTube Music's catalogue"
 
     def test_stopped_playlist_gets_a_line_and_its_songs_a_stopped_reason(self, page, cache, tmp_path):
         fail(cache, 'pl0', 's1', 'Left behind')

@@ -34,7 +34,7 @@ def mock_ytmusic_client():
     """Mock YouTube Music client."""
     client = Mock()
     client.create_playlist = Mock(return_value='yt_playlist_123')
-    client.add_playlist_items = Mock()
+    client.add_playlist_items = Mock(return_value={'status': 'STATUS_SUCCEEDED'})
     return client
 
 

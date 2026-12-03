@@ -69,6 +69,7 @@ class FakeSearcher:
 def _client():
     c = Mock()
     c.create_playlist.return_value = 'PL1'
+    c.add_playlist_items.return_value = {'status': 'STATUS_SUCCEEDED'}  # ytmusicapi's success shape
     return c
 
 

@@ -31,6 +31,7 @@ def _migrator(cache, matcher_results, add_fail=False):
     matcher.match_track.side_effect = matcher_results
     client = Mock()
     client.create_playlist.return_value = 'PL1'
+    client.add_playlist_items.return_value = {'status': 'STATUS_SUCCEEDED'}  # ytmusicapi's success shape
     if add_fail:
         client.add_playlist_items.side_effect = RuntimeError('boom')
     limiter = Mock()

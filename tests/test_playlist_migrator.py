@@ -20,7 +20,7 @@ def mock_ytmusic():
     """Mock YTMusic client."""
     client = Mock()
     client.create_playlist.return_value = "PL123456"
-    client.add_playlist_items.return_value = None
+    client.add_playlist_items.return_value = {'status': 'STATUS_SUCCEEDED'}  # ytmusicapi's real success shape
     return client
 
 
@@ -395,7 +395,8 @@ def test_add_tracks_batch_single_batch(mock_sleep, migrator, mock_ytmusic):
     # Should be added in one batch
     mock_ytmusic.add_playlist_items.assert_called_once_with(
         playlistId='PL123',
-        videoIds=['v1', 'v2', 'v3']
+        videoIds=['v1', 'v2', 'v3'],
+        duplicates=True  # skip songs already there instead of refusing the batch
     )
 
 
@@ -447,7 +448,7 @@ def test_add_tracks_batch_429_retry(mock_sleep, migrator, mock_ytmusic, mock_lim
     # First attempt fails with 429, second succeeds
     mock_ytmusic.add_playlist_items.side_effect = [
         YTMusicServerError("429 Too Many Requests"),
-        None  # Success
+        {'status': 'STATUS_SUCCEEDED'}  # Success
     ]
     
     migrator.add_tracks_batch('PL123', ['v1', 'v2'])
@@ -478,7 +479,7 @@ def test_add_tracks_batch_server_error_retry(mock_sleep, migrator, mock_ytmusic)
     # First attempt fails, second succeeds
     mock_ytmusic.add_playlist_items.side_effect = [
         YTMusicServerError("500 Internal Server Error"),
-        None
+        {'status': 'STATUS_SUCCEEDED'}
     ]
     
     migrator.add_tracks_batch('PL123', ['v1'])
@@ -497,7 +498,7 @@ def test_add_tracks_batch_unexpected_error_continues(mock_sleep, migrator, mock_
         ValueError("Unexpected error"),
         ValueError("Unexpected error"),
         ValueError("Unexpected error"),  # Max retries for first batch
-        None  # Second batch succeeds
+        {'status': 'STATUS_SUCCEEDED'}  # Second batch succeeds
     ]
     
     migrator.add_tracks_batch('PL123', video_ids)
@@ -642,8 +643,9 @@ def test_incremental_flush_writes_before_search_completes(mock_sleep, migrator, 
         events.append(('search', name))
         return [{'videoId': 'v_' + name, 'title': name, 'artists': []}]
     
-    def add(playlistId, videoIds):
+    def add(playlistId, videoIds, **kw):
         events.append(('add', len(videoIds)))
+        return {'status': 'STATUS_SUCCEEDED'}
     
     mock_searcher.search_track.side_effect = search
     mock_matcher.match_track.side_effect = lambda t, r: (r[0]['videoId'], 90.0)
@@ -725,7 +727,7 @@ def test_resume_skips_added_tracks_and_reuses_playlist(mock_sleep, migrator, moc
     searched = [c.args[0] for c in mock_searcher.search_track.call_args_list]
     assert searched == ['Song 4', 'Song 5']
     mock_ytmusic.add_playlist_items.assert_called_once_with(
-        playlistId='PL_EXISTING', videoIds=['v_Song 4', 'v_Song 5'])
+        playlistId='PL_EXISTING', videoIds=['v_Song 4', 'v_Song 5'], duplicates=True)
     assert report['resumed_from'] == 3
     assert report['matched_tracks'] == 5          # whole job
     assert report['total_tracks'] == 5
@@ -844,7 +846,7 @@ def test_resume_continues_into_second_shard(mock_sleep, migrator, mock_ytmusic, 
     mock_ytmusic.create_playlist.assert_called_once_with(
         title='Huge (2)', description="Migrated from Spotify by spotify-yt-migrate")
     mock_ytmusic.add_playlist_items.assert_called_once_with(
-        playlistId='PL_2', videoIds=[f'v_t{n-1}', f'v_t{n}'])
+        playlistId='PL_2', videoIds=[f'v_t{n-1}', f'v_t{n}'], duplicates=True)
     assert report['playlist_ids'] == ['PL_1', 'PL_2']
     assert report['matched_tracks'] == n
 
@@ -855,7 +857,7 @@ def test_add_tracks_batch_returns_only_written_ids(mock_sleep, migrator, mock_yt
     video_ids = [f'v{i}' for i in range(150)]
     mock_ytmusic.add_playlist_items.side_effect = [
         ValueError("boom"), ValueError("boom"), ValueError("boom"),  # first batch exhausts retries
-        None,                                                        # second batch succeeds
+        {'status': 'STATUS_SUCCEEDED'},                         # second batch succeeds
     ]
     added = migrator.add_tracks_batch('PL123', video_ids)
     assert added == video_ids[100:]

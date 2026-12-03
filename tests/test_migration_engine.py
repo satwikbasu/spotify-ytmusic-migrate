@@ -23,7 +23,7 @@ def mock_ytmusic():
     """Mock YTMusic client with realistic responses."""
     client = Mock()
     client.create_playlist.return_value = "PLrAXtmErZgOdP_8GztsuKi9kkflr2AuWI"
-    client.add_playlist_items.return_value = None
+    client.add_playlist_items.return_value = {'status': 'STATUS_SUCCEEDED'}  # ytmusicapi's real success shape
     return client
 
 

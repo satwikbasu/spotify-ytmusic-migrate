@@ -35,6 +35,20 @@ YT_MUSIC_PLAYLIST_URL = "https://music.youtube.com/playlist?list={}"
 
 REASON_CATALOGUE = "Not in YouTube Music's catalogue"
 REASON_STOPPED = "Playlist stopped early"
+REASON_NO_RESPONSE = "YouTube Music didn't respond \u2014 worth another try"
+REASON_REFUSED = "YouTube Music wouldn't add it"
+
+
+def song_reason(raw: Optional[str]) -> str:
+    """The engine's failure reason in plain words. Only a real search miss is
+    "not in the catalogue"; a search that errored or an add YouTube refused is
+    said as such, because those songs may well be on YouTube Music."""
+    from src.migrators.playlist_migrator import PlaylistMigrator as PM
+    if raw == PM.REASON_SEARCH_ERROR:
+        return REASON_NO_RESPONSE
+    if raw == PM.REASON_ADD_REFUSED:
+        return REASON_REFUSED
+    return REASON_CATALOGUE
 DEFAULT_STOP_ERROR = "YouTube Music wouldn't create this playlist"
 
 ALL_PLAYLISTS = "all"
@@ -455,7 +469,7 @@ class ResultsScreen(BaseScreen):
                 border=ft.border.all(1, self._c("outline")), border_radius=6,
                 padding=ft.padding.only(left=4, right=6, top=2, bottom=2), data="reason:stopped")
         else:
-            reason = ft.Text(REASON_CATALOGUE, style=theme.text_style("bodySmall", size=13),
+            reason = ft.Text(song_reason(row.get('reason')), style=theme.text_style("bodySmall", size=13),
                              color=self._c("onSurfaceVariant"), max_lines=1,
                              overflow=ft.TextOverflow.ELLIPSIS)
         return ft.Container(
@@ -692,7 +706,7 @@ class ResultsScreen(BaseScreen):
                                      track.get('youtube_video_id', ''), track.get('confidence', 100.0),
                                      'Success', ''])
             for row in self.failures:
-                reason = REASON_STOPPED if row['stopped'] else (row['reason'] or REASON_CATALOGUE)
+                reason = REASON_STOPPED if row['stopped'] else song_reason(row.get('reason'))
                 writer.writerow([row['playlist'], row['song'], row['artist'], row.get('spotify_id', ''),
                                  '', 0.0, 'Failed', reason])
             for result in self.stopped_results:

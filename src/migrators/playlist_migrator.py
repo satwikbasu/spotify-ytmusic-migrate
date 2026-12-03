@@ -57,6 +57,10 @@ class PlaylistMigrator:
     SHARD_SIZE = YOUTUBE_PLAYLIST_MAX_ITEMS
     # Searches per track before a miss is recorded (1 try + 2 retries).
     MAX_SEARCH_ATTEMPTS = 3
+    # Failure reasons (kept in failed_tracks; S4 turns them into plain words).
+    REASON_NO_MATCH = 'No match found above threshold'
+    REASON_SEARCH_ERROR = 'Search failed: YouTube Music did not respond'
+    REASON_ADD_REFUSED = 'Failed to add to YouTube Music playlist'
 
     # YouTube Music URL template
     PLAYLIST_URL_TEMPLATE = "https://music.youtube.com/playlist?list={}"
@@ -318,11 +322,7 @@ class PlaylistMigrator:
                         matched_count += 1
                         match_scores.append(item['confidence'])
                     else:
-                        record_failure(
-                            item['track'],
-                            'Failed to add to YouTube Music playlist',
-                            item['index']
-                        )
+                        record_failure(item['track'], self.REASON_ADD_REFUSED, item['index'])
                 added_total += len(added_list)
             
             final_index = upto_index
@@ -351,7 +351,11 @@ class PlaylistMigrator:
                         f"(confidence: {confidence:.1f}%)"
                     )
                 else:
-                    record_failure(spotify_track, 'No match found above threshold', idx)
+                    # A search that kept erroring is not "not on YouTube Music".
+                    errored = getattr(self, '_last_miss_errored', False)
+                    record_failure(spotify_track,
+                                   self.REASON_SEARCH_ERROR if errored else self.REASON_NO_MATCH,
+                                   idx)
                     logger.warning(f"[{idx}/{total_tracks}] No match: {track_name}")
 
             except YouTubeAuthError:
@@ -523,9 +527,13 @@ class PlaylistMigrator:
         # request count. Title and artist search is the only path that works.
         video_id, confidence = None, 0.0
         youtube_results: List[Dict[str, Any]] = []
+        self._last_miss_errored = False
         for attempt in range(1, self.MAX_SEARCH_ATTEMPTS + 1):
             logger.debug(f"Fuzzy searching for: {track_name} (attempt {attempt})")
             youtube_results = self.youtube_searcher.search_track(track_name, artists)
+            # Only the final attempt decides the reason: an error on attempt 1
+            # followed by a real empty result on attempt 3 is a genuine miss.
+            self._last_miss_errored = getattr(self.youtube_searcher, 'last_search_errored', False) is True
             if youtube_results:
                 video_id, confidence = self.track_matcher.match_track(
                     spotify_track, youtube_results
@@ -645,14 +653,28 @@ class PlaylistMigrator:
                     # Check rate limiter (blocks if necessary)
                     self.rate_limiter.check_limit()
                     
-                    # Add batch to playlist
-                    self.ytmusic_client.add_playlist_items(
+                    # Add batch to playlist. duplicates=True is ytmusicapi's name
+                    # for DEDUPE_OPTION_SKIP: a song already in the playlist (a
+                    # resumed run, or two tracks matching one video) is skipped.
+                    # With the default, YouTube refuses the WHOLE batch.
+                    response = self.ytmusic_client.add_playlist_items(
                         playlistId=playlist_id,
-                        videoIds=batch
+                        videoIds=batch,
+                        duplicates=True
                     )
-                    
-                    # Record successful request
                     self.rate_limiter.record_request()
+
+                    # ytmusicapi RETURNS a refusal instead of raising. It used to
+                    # be ignored, so a refused batch counted as added: songs
+                    # that exist on YouTube Music silently missing.
+                    if not self._add_succeeded(response):
+                        logger.warning(
+                            f"YouTube Music refused batch {batch_idx} "
+                            f"({self._add_status(response)}); adding its songs one by one"
+                        )
+                        added.extend(self._add_individually(playlist_id, batch))
+                        break
+
                     added.extend(batch)
                     
                     logger.info(f"Batch {batch_idx} added successfully")
@@ -715,6 +737,48 @@ class PlaylistMigrator:
         
         return added
     
+    @staticmethod
+    def _add_status(response: Any) -> str:
+        if isinstance(response, dict):
+            return str(response.get("status") or "no status")
+        return str(response)
+
+    @classmethod
+    def _add_succeeded(cls, response: Any) -> bool:
+        """Only an explicit SUCCEEDED status means the songs are in the playlist."""
+        return "SUCCEEDED" in cls._add_status(response)
+
+    def _add_individually(self, playlist_id: str, batch: List[str]) -> List[str]:
+        """After a refused batch: one song at a time, so a single unplayable or
+        region-blocked video cannot keep the other 99 out. Returns what was
+        written; the rest is recorded as failed by the caller."""
+        written: List[str] = []
+        for video_id in dict.fromkeys(batch):  # once per video; repeats follow it
+            try:
+                self.rate_limiter.check_limit()
+                response = self.ytmusic_client.add_playlist_items(
+                    playlistId=playlist_id, videoIds=[video_id], duplicates=True)
+                self.rate_limiter.record_request()
+            except YouTubeAuthError:
+                raise
+            except (YTMusicServerError, YTMusicUserError) as e:
+                if is_auth_error(e):
+                    raise YouTubeAuthError(
+                        f"YouTube Music rejected the session while adding tracks: {e}",
+                        cause=e) from e
+                logger.warning(f"Could not add video {video_id}: {e}")
+                continue
+            except Exception as e:  # noqa: BLE001 - one song must not stop the rest
+                logger.warning(f"Could not add video {video_id}: {e}")
+                continue
+            if self._add_succeeded(response):
+                written.extend(v for v in batch if v == video_id)
+            else:
+                logger.warning(f"YouTube Music refused video {video_id} "
+                               f"({self._add_status(response)})")
+            time.sleep(self.BATCH_DELAY)
+        return written
+
     @staticmethod
     def chunks(lst: List[Any], n: int) -> Generator[List[Any], None, None]:
         """Yield successive n-sized chunks from list.

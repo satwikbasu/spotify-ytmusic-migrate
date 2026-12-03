@@ -66,6 +66,7 @@ class YouTubeSearcher:
         
         self.ytmusic_client = ytmusic_client
         self.rate_limiter = rate_limiter
+        self.last_search_errored = False
 
         # Identity-check bookkeeping (see IDENTITY_CHECK_INTERVAL)
         self._searches_since_identity_check = 0
@@ -216,6 +217,7 @@ class YouTubeSearcher:
             >>> results[0]['videoId']
             'abc123...'
         """
+        self.last_search_errored = False
         if not track_name:
             logger.warning("Empty track name provided to search_track()")
             return []
@@ -307,6 +309,9 @@ class YouTubeSearcher:
         Returns:
             List of search results or empty list on error.
         """
+        # True when this call gave up on errors (not "YouTube has no results"),
+        # so the migrator does not record a temporary failure as "not found".
+        self.last_search_errored = False
         for attempt in range(self.MAX_RETRIES):
             try:
                 # Check rate limiter before making request (blocks if necessary)
@@ -369,6 +374,7 @@ class YouTubeSearcher:
                         continue
                     else:
                         logger.error(f"Max retries exceeded for 429 error: {query}")
+                        self.last_search_errored = True
                         return []
                 
                 # Other server errors
@@ -380,6 +386,7 @@ class YouTubeSearcher:
                     continue
                 else:
                     logger.error(f"Max retries exceeded for server error: {query}")
+                    self.last_search_errored = True
                     return []
             
             except ConnectionError as e:
@@ -392,6 +399,7 @@ class YouTubeSearcher:
                     continue
                 else:
                     logger.error(f"Max retries exceeded for connection error: {query}")
+                    self.last_search_errored = True
                     return []
             
             except Exception as e:
@@ -407,6 +415,7 @@ class YouTubeSearcher:
                     continue
                 else:
                     logger.error(f"Max retries exceeded for unexpected error: {query}")
+                    self.last_search_errored = True
                     return []
         
         # Should not reach here, but return empty list as fallback

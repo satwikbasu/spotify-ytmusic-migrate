@@ -535,7 +535,7 @@ def test_reauthenticate_youtube_resumes_from_where_it_paused(real_manager, signe
     fresh.create_playlist.assert_not_called()
     # Only tracks 4-6 were searched with the fresh client (1-3 came from cache)
     assert fresh.search.call_count == 3
-    fresh.add_playlist_items.assert_called_once_with(playlistId='PL_NEW', videoIds=['vid4', 'vid5', 'vid6'])
+    fresh.add_playlist_items.assert_called_once_with(playlistId='PL_NEW', videoIds=['vid4', 'vid5', 'vid6'], duplicates=True)
     overall = real_manager.get_migration_status()
     assert overall['paused_auth_jobs'] == 0
     assert overall['auth_required'] is False
