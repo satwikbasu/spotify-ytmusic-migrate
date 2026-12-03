@@ -72,12 +72,12 @@ def test_build_reads_saved_preference(home):
     s = PlaylistSelectionScreen(page, {})
     s.build()
     assert s.include_liked_songs is False
-    assert s.liked_switch.value is False
-    assert s.liked_switch.label == "Include Liked Songs"
+    # S2 no longer renders its own switch (the setting lives in Settings); the
+    # saved preference still drives the fetch.
 
 
 def test_default_on_when_nothing_saved(screen):
-    assert screen.liked_switch.value is True
+    assert screen.include_liked_songs is True
 
 
 def test_on_fetches_with_liked_and_select_all_includes_it(screen):
