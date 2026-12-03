@@ -292,8 +292,45 @@ def claim_single_instance(run_dir: Optional[str] = None, ask=ask_running_instanc
 # reads its existing get_migration_status() and calls stop().
 # ============================================================================
 
-# Tray art. Placeholder generated from the app colours; swap the file, not the code.
-TRAY_ICON_PATH = Path(__file__).resolve().parent / "assets" / "icons" / "tray.png"
+# Tray art: the designer's mono mark, rasterised from assets/brand/tray-*.svg into
+# assets/icons/tray-{idle|migrating}-on-{light|dark}-{16|24|32|48}.png. "on-dark" is the
+# light-ink variant for a dark taskbar. Migrating adds the dot top-right.
+TRAY_ICON_DIR = Path(__file__).resolve().parent / "assets" / "icons"
+TRAY_ICON_PATH = TRAY_ICON_DIR / "tray-idle-on-dark-32.png"   # default / fallback
+TRAY_ICON_SIZES = (16, 24, 32, 48)
+
+
+def _windows_taskbar_is_dark() -> bool:
+    """True unless Windows is set to a light taskbar (dark is the default and the
+    safe guess elsewhere)."""
+    if sys.platform != "win32":
+        return True
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize") as key:
+            return winreg.QueryValueEx(key, "SystemUsesLightTheme")[0] == 0
+    except Exception:
+        return True
+
+
+def _tray_icon_size() -> int:
+    """Nearest shipped size to the small-icon size Windows asks for (else 32)."""
+    want = 32
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            want = ctypes.windll.user32.GetSystemMetrics(49) or 32  # SM_CXSMICON
+        except Exception:
+            want = 32
+    return min(TRAY_ICON_SIZES, key=lambda s: abs(s - want))
+
+
+def tray_icon_file(migrating: bool = False, dark_taskbar: Optional[bool] = None,
+                   size: Optional[int] = None) -> Path:
+    dark = _windows_taskbar_is_dark() if dark_taskbar is None else dark_taskbar
+    px = size or _tray_icon_size()
+    return TRAY_ICON_DIR / f"tray-{'migrating' if migrating else 'idle'}-on-{'dark' if dark else 'light'}-{px}.png"
 
 SLEEP_GUARD_INTERVAL_SECONDS = 5.0
 SLEEP_REASON = "Migrating playlists to YouTube Music"
@@ -358,6 +395,9 @@ class SleepGuard:
                 self._logger.info(f"Sleep guard engaged ({self.handle.backend})")
             elif not active and self.handle is not None:
                 self.release()
+            tray = self.app_state.get('tray_icon')
+            if tray is not None:
+                tray.set_migrating(active)  # idle mark once the job is over
         except Exception as e:
             self._logger.warning(f"Sleep guard tick failed: {e}")
 
@@ -401,7 +441,8 @@ class TrayIcon:
     window is minimized to the Dock instead. Not verified on a Mac.
     """
 
-    def __init__(self, on_show, on_quit, title: str = "Playlist Migrator"):
+    def __init__(self, on_show, on_quit, title: str = "Playlist Migrator", migrating: bool = True):
+        self.migrating = migrating
         self.on_show = on_show
         self.on_quit = on_quit
         self.title = title
@@ -409,12 +450,13 @@ class TrayIcon:
         self._logger = logging.getLogger(__name__)
 
     @staticmethod
-    def _make_image():
+    def _make_image(migrating: bool = False):
         from PIL import Image, ImageDraw  # optional dependency
-        try:
-            return Image.open(TRAY_ICON_PATH).convert("RGBA")
-        except Exception:
-            pass  # missing/corrupt art: draw a stand-in
+        for path in (tray_icon_file(migrating), TRAY_ICON_PATH):
+            try:
+                return Image.open(path).convert("RGBA")
+            except Exception:
+                continue  # missing/corrupt art: try the default, then draw a stand-in
         size = 64
         image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         draw = ImageDraw.Draw(image)
@@ -432,7 +474,7 @@ class TrayIcon:
         try:
             import pystray  # importing can itself fail headless (no $DISPLAY)
             self._icon = pystray.Icon(
-                "playlist_migrator", self._make_image(), self.title, self._build_menu(pystray)
+                "playlist_migrator", self._make_image(self.migrating), self.title, self._build_menu(pystray)
             )
             self._icon.run_detached()
             self._logger.info("Tray icon shown; migration continues in background")
@@ -441,6 +483,17 @@ class TrayIcon:
             self._icon = None
             self._logger.info(f"System tray unavailable ({e}); falling back to minimize")
             return False
+
+    def set_migrating(self, migrating: bool) -> None:
+        """Swap between the idle mark and the migrating mark (dot top-right)."""
+        if migrating == self.migrating:
+            return
+        self.migrating = migrating
+        if self._icon is not None:
+            try:
+                self._icon.icon = self._make_image(migrating)
+            except Exception as e:
+                self._logger.debug(f"Tray icon swap failed: {e}")
 
     def stop(self) -> None:
         icon, self._icon = self._icon, None

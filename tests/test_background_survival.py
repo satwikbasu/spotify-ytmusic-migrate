@@ -324,3 +324,31 @@ class TestSleepGuard:
         guard = main.SleepGuard({'migration_manager': mgr})
         guard.tick()  # must not raise
         assert guard.handle is None
+
+
+class TestTrayIconArt:
+    """The designer's mono mark, rasterised per theme/size, idle vs migrating."""
+
+    def test_every_variant_and_size_exists(self):
+        for migrating in (False, True):
+            for dark in (False, True):
+                for px in main.TRAY_ICON_SIZES:
+                    assert main.tray_icon_file(migrating, dark, px).is_file()
+
+    def test_idle_and_migrating_are_different_images(self):
+        from PIL import Image, ImageChops
+        a = Image.open(main.tray_icon_file(False, True, 32)).convert("RGBA")
+        b = Image.open(main.tray_icon_file(True, True, 32)).convert("RGBA")
+        assert ImageChops.difference(a, b).getbbox() is not None
+
+    def test_tray_starts_migrating_and_swaps_back_to_idle(self):
+        tray = main.TrayIcon(on_show=Mock(), on_quit=Mock())
+        assert tray.migrating is True
+        tray._icon = Mock()
+        tray.set_migrating(False)
+        assert tray.migrating is False and tray._icon.icon is not None
+
+    def test_sleep_guard_tick_flips_the_tray_icon(self):
+        state = {'tray_icon': Mock(), 'migration_manager': None}
+        main.SleepGuard(state).tick()
+        state['tray_icon'].set_migrating.assert_called_with(False)
