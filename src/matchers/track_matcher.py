@@ -5,6 +5,7 @@ track match for a given Spotify track, using weighted similarity scores for
 title, artist, album, and duration validation.
 """
 
+import re
 from typing import List, Optional, Tuple, Dict, Any
 from rapidfuzz import fuzz
 
@@ -12,6 +13,7 @@ from src.utils.string_utils import (
     normalize_string,
     sanitize_for_search,
     extract_featured_artists,
+    remove_noise_words,
     strip_version_tags
 )
 
@@ -41,6 +43,9 @@ class TrackMatcher:
     DURATION_GOOD = 5         # <= 5s diff: 1.15x multiplier
     DURATION_ACCEPTABLE = 10  # <= 10s diff: 1.05x multiplier
     DURATION_REJECT = 30      # > 30s diff: auto-reject
+    # Video results (searched last) must match title and artist each on their own.
+    VIDEO_MIN_TITLE = 85
+    VIDEO_MIN_ARTIST = 70
     
     def __init__(self, threshold: int = 75):
         """Initialize the track matcher.
@@ -175,6 +180,19 @@ class TrackMatcher:
                 # No multiplier, but give partial credit
                 duration_bonus = 40.0
         
+        # Video results: the artist is usually in the title ("Artist - Song
+        # (Official Video)") and the "artist" is the uploading channel
+        # ("ArtistVEVO", "Artist - Topic"). Score the best consistent reading.
+        if self._is_video(youtube_track):
+            title_score, artist_score = self._video_scores(
+                norm_spotify, youtube_track, title_score, artist_score)
+            # Videos include covers, reuploads and other songs from the same
+            # channel; a strong artist plus exact duration must not carry a
+            # weak title (or the reverse). Each has to match on its own.
+            if title_score < self.VIDEO_MIN_TITLE or artist_score < self.VIDEO_MIN_ARTIST:
+                return {'score': 0.0, 'title': title_score, 'artist': artist_score,
+                        'duration_diff': duration_diff}
+
         # 5. Combine weighted scores
         combined_score = (
             title_score * self.TITLE_WEIGHT +
@@ -185,6 +203,49 @@ class TrackMatcher:
         
         return {'score': min(combined_score, 100.0), 'title': title_score,
                 'artist': artist_score, 'duration_diff': duration_diff}
+
+    _VIDEO_NOISE = re.compile(
+        r"[\(\[][^\)\]]*\b(?:official|lyrics?|visuali[sz]er|audio|video|hd|hq|4k|mv)\b[^\)\]]*[\)\]]",
+        re.IGNORECASE)
+    # "Artist - Song", "Song | Artist", "Artist – Song", "Artist — Song"
+    _VIDEO_SEPARATOR = re.compile(r"\s+[-\u2013\u2014|]\s+")
+    _CHANNEL_NOISE = re.compile(r"\s*(?:-\s*topic|vevo|official|music|tv|records)\s*$", re.IGNORECASE)
+
+    @staticmethod
+    def _is_video(youtube_track: Dict[str, Any]) -> bool:
+        return str(youtube_track.get('resultType', '')).lower() == 'video'
+
+    def _video_scores(self, norm_spotify: Dict[str, Any], youtube_track: Dict[str, Any],
+                      title_score: float, artist_score: float) -> Tuple[float, float]:
+        """Best (title, artist) pair for a video result; never worse than the
+        plain reading. Pairs are kept together so a title from one reading is
+        never combined with an artist from another."""
+        sp_title = norm_spotify['title']
+        sp_artists = ' '.join(norm_spotify['artists'])
+        sp_primary = norm_spotify['artists'][0] if norm_spotify['artists'] else ''
+
+        def artist_vs(name: str) -> float:
+            name = normalize_string(name)
+            if not name:
+                return 0.0
+            return max(fuzz.ratio(sp_artists, name), fuzz.ratio(sp_primary, name))
+
+        raw = self._VIDEO_NOISE.sub('', youtube_track.get('title', '') or '')
+        raw = strip_version_tags(remove_noise_words(raw)).strip()
+        channels = [a.get('name', '') for a in youtube_track.get('artists') or []
+                    if isinstance(a, dict)]
+        channel = max((artist_vs(self._CHANNEL_NOISE.sub('', c)) for c in channels), default=0.0)
+
+        pairs = [(title_score, artist_score),
+                 (fuzz.token_sort_ratio(sp_title, normalize_string(raw)), channel)]
+        parts = self._VIDEO_SEPARATOR.split(raw, maxsplit=1)
+        if len(parts) == 2:
+            left, right = (part.strip() for part in parts)
+            for song, artist in ((right, left), (left, right)):
+                song_title, _ = extract_featured_artists(song)
+                pairs.append((fuzz.token_sort_ratio(sp_title, normalize_string(song_title)),
+                              max(artist_vs(artist), channel)))
+        return max(pairs, key=lambda p: p[0] * self.TITLE_WEIGHT + p[1] * self.ARTIST_WEIGHT)
 
     def explain_candidates(
         self,

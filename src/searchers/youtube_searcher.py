@@ -173,7 +173,8 @@ class YouTubeSearcher:
     def search_track(
         self,
         track_name: str,
-        artists: List[str]
+        artists: List[str],
+        filter_type: str = 'songs'
     ) -> List[Dict[str, Any]]:
         """Search YouTube Music for a track using fuzzy text matching.
         
@@ -232,12 +233,17 @@ class YouTubeSearcher:
         logger.info(f"Searching YouTube Music: '{query}'")
         
         # Perform search with rate limiting and error handling
-        return self._search_with_retry(
+        # 'videos' finds tracks YouTube Music only has as an uploaded video
+        # (common for niche releases), which the songs catalogue never returns.
+        results = self._search_with_retry(
             query=query,
-            filter_type='songs',
+            filter_type=filter_type,
             limit=self.DEFAULT_LIMIT,
-            search_type='track'
+            search_type='track' if filter_type == 'songs' else f'track ({filter_type})'
         )
+        for r in results:
+            r.setdefault('resultType', 'song' if filter_type == 'songs' else 'video')
+        return results
     
     def search_by_isrc(self, isrc: str) -> Optional[Dict[str, Any]]:
         """Search YouTube Music by ISRC for exact matching.

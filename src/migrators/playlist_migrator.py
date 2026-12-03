@@ -541,9 +541,16 @@ class PlaylistMigrator:
         for attempt in range(1, self.MAX_SEARCH_ATTEMPTS + 1):
             logger.debug(f"Fuzzy searching for: {track_name} (attempt {attempt})")
             # Attempt 2 searches the title alone: the artist words can crowd
-            # the song out of the results. The matcher still checks the artist.
+            # the song out of the results. Attempt 3 searches VIDEOS: some
+            # tracks exist on YouTube only as an uploaded video, never in the
+            # songs catalogue (two niche tracks were the first video result).
+            # The matcher still checks artist and duration on every result.
             query_artists = [] if attempt == 2 else artists
-            youtube_results = self.youtube_searcher.search_track(track_name, query_artists)
+            if attempt == 3:
+                youtube_results = self.youtube_searcher.search_track(
+                    track_name, query_artists, filter_type='videos')
+            else:
+                youtube_results = self.youtube_searcher.search_track(track_name, query_artists)
             # Only the final attempt decides the reason: an error on attempt 1
             # followed by a real empty result on attempt 3 is a genuine miss.
             self._last_miss_errored = getattr(self.youtube_searcher, 'last_search_errored', False) is True

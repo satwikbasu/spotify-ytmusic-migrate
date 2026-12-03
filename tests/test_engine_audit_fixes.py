@@ -58,7 +58,7 @@ class FakeSearcher:
         self.responder = responder  # (track_name, attempt_no) -> results
         self.calls = {}
 
-    def search_track(self, name, artists):
+    def search_track(self, name, artists, filter_type="songs"):  # same signature as the real one
         self.limiter.check_limit()
         n = self.calls[name] = self.calls.get(name, 0) + 1
         results = self.responder(name, n)
