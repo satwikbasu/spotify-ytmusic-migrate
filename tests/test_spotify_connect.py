@@ -103,7 +103,7 @@ class TestReturningUser:
         screen.restore_session()
 
         assert screen.spotify_authenticated is True
-        assert screen.spotify_status_text.value == "✅ Connected as Sam"
+        assert screen.spotify_status_text.value == "Connected as Sam"
         assert screen.spotify_button.text == "Disconnect"
         assert screen.app_state["spotify_client"] is tm.get_spotify_client.return_value
         tm_cls.assert_called_once_with(spotify_client_id=GOOD_ID)

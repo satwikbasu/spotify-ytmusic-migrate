@@ -93,7 +93,7 @@ class TestWelcomeScreenBuild:
         assert welcome_screen.spotify_status_text is not None
         assert welcome_screen.spotify_button is not None
         assert welcome_screen.spotify_status_text.value == "Not connected"
-        assert welcome_screen.spotify_button.text == "Connect"
+        assert welcome_screen.spotify_button.text == "Connect Spotify"
     
     def test_build_creates_youtube_card(self, welcome_screen):
         """Test build() creates YouTube authentication card."""
@@ -102,7 +102,7 @@ class TestWelcomeScreenBuild:
         assert welcome_screen.youtube_status_text is not None
         assert welcome_screen.youtube_button is not None
         assert welcome_screen.youtube_status_text.value == "Not connected"
-        assert welcome_screen.youtube_button.text == "Connect"
+        assert welcome_screen.youtube_button.text == "Connect YouTube Music"
     
     def test_build_creates_continue_button(self, welcome_screen):
         """Test build() creates continue button."""
@@ -172,7 +172,7 @@ class TestWelcomeScreenCardState:
         welcome_screen._update_card_state(is_spotify=True, authenticated=False)
         
         assert welcome_screen.spotify_status_text.value == "Not connected"
-        assert welcome_screen.spotify_button.text == "Connect"
+        assert welcome_screen.spotify_button.text == "Connect Spotify"
         assert welcome_screen.spotify_button.primary is True
     
     def test_update_youtube_card_authenticated(self, welcome_screen):
@@ -193,8 +193,9 @@ class TestWelcomeScreenCardState:
         welcome_screen._update_card_state(is_spotify=False, authenticated=False)
         
         assert welcome_screen.youtube_status_text.value == "Not connected"
-        assert welcome_screen.youtube_button.text == "Connect"
-        assert welcome_screen.youtube_button.primary is True
+        assert welcome_screen.youtube_button.text == "Connect YouTube Music"
+        # design: the filled button sits on the next step; Spotify is still open, so YT is tonal
+        assert welcome_screen.youtube_button.primary is False
 
 
 class TestWelcomeScreenContinueButton:
@@ -236,15 +237,78 @@ class TestWelcomeScreenContinueButton:
         
         assert welcome_screen.continue_button.disabled is False
     
-    def test_continue_button_has_animation_when_enabled(self, welcome_screen):
-        """Test continue button has pulsing animation when enabled."""
+    def test_continue_button_goes_back_to_disabled_when_a_card_disconnects(self, welcome_screen):
+        """Replaces the old pulse-animation check (the redesign has no pulse)."""
         welcome_screen.build()
-        welcome_screen.spotify_authenticated = True
-        welcome_screen.youtube_authenticated = True
-        
-        welcome_screen._update_continue_button()
-        
-        assert welcome_screen.continue_button.animate_opacity is not None
+        welcome_screen._update_card_state(True, True, name="Sam")
+        welcome_screen._update_card_state(False, True, name="Sam")
+        assert welcome_screen.continue_button.disabled is False
+        welcome_screen._update_card_state(False, False)
+        assert welcome_screen.continue_button.disabled is True
+
+
+class TestWelcomeScreenRedesign:
+    """Behaviour of the redesigned S1 shell."""
+
+    def test_is_a_full_screen_screen_with_stepper_and_footer(self, welcome_screen):
+        assert WelcomeScreen.FULL_SCREEN is True
+        root = welcome_screen.build()
+        datas = [c.data for c in root.controls]
+        assert datas == ["header", "body", "footer"]
+
+    def test_back_from_s2_restores_connected_cards(self, mock_page):
+        """Audit bug: S1 shown again must not claim both accounts are Not connected."""
+        sp, yt = Mock(), Mock()
+        state = {'spotify_client': sp, 'spotify_name': 'Sam', 'spotify_product': 'premium',
+                 'youtube_client': yt, 'youtube_name': 'Maya'}
+        screen = WelcomeScreen(mock_page, state)
+        screen.build()
+        assert screen.spotify_authenticated and screen.youtube_authenticated
+        assert screen.spotify_status_text.value == "Connected as Sam"
+        assert screen.youtube_status_text.value == "Connected as Maya"
+        assert screen.spotify_button.text == "Disconnect"
+        assert screen.continue_button.disabled is False
+
+    def test_connected_spotify_makes_youtube_the_primary_action(self, welcome_screen):
+        welcome_screen.build()
+        assert welcome_screen.youtube_button.primary is False   # tonal while Spotify is not done
+        welcome_screen._update_card_state(True, True, name="Sam")
+        assert welcome_screen.youtube_button.primary is True
+
+    def test_settings_gear_opens_settings_screen(self, welcome_screen):
+        from src.ui.screens.settings_screen import SettingsScreen
+        with patch.object(welcome_screen, 'navigate_to') as nav:
+            welcome_screen._on_settings_click()
+        assert nav.call_args[0][0] is SettingsScreen
+
+    def test_youtube_cancel_while_waiting_ignores_a_late_result(self, welcome_screen):
+        hub = Mock()
+        hub.ports.return_value = [{"port_id": "p"}]
+        welcome_screen.app_state['capture_hub'] = hub
+        welcome_screen.build()
+        welcome_screen.on_youtube_connect_click(None)
+        assert welcome_screen.youtube_button.text == "Cancel"
+        welcome_screen.on_youtube_connect_click(None)          # Cancel
+        assert welcome_screen.youtube_button.text == "Connect YouTube Music"
+        late = hub.connect_youtube.call_args[0][0]
+        late(Mock(ok=True, client=Mock(), account_name="Sam", code=None))
+        assert welcome_screen.youtube_authenticated is False
+
+    def test_cancelled_spotify_login_is_a_neutral_line_not_an_error(self, welcome_screen):
+        welcome_screen.build()
+        welcome_screen._set_spotify_error("cancelled")
+        assert "cancelled" in welcome_screen.spotify_error_text.value
+        assert welcome_screen.spotify_error_row.visible is False   # no remedy row
+        assert welcome_screen.spotify_button.visible is True
+        assert welcome_screen.spotify_button.text == "Connect Spotify"
+
+    def test_last_attempted_client_id_prefills_a2_without_the_green_check(self, welcome_screen):
+        welcome_screen.build()
+        welcome_screen._last_attempted_client_id = "a" * 32
+        welcome_screen._open_wizard("A2")
+        assert welcome_screen.client_id_field.value == "a" * 32
+        assert "you just tried" in welcome_screen.client_id_helper.value
+        assert welcome_screen.wizard_connect_button.disabled is False
 
 
 class TestWelcomeScreenSpotifyConnect:
