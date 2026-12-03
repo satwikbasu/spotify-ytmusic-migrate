@@ -92,6 +92,13 @@ Replaces the manual `headers.json` paste with a one-click capture.
 - **Premium check without `user-read-private`**: `/me` omits `product`, so
   every Premium user was told they were on Free. Scope now requested; a
   missing `product` no longer blocks. Same first real-machine test.
+- **Pre-validating a Spotify Client ID before the browser opens**: impossible.
+  The authorize endpoint answers every ID (valid, bogus, wrong redirect) with
+  the same 303 to the login page; Spotify checks the ID only after sign-in.
+- **Letting spotipy start logins itself**: an API call with an invalid saved
+  token makes spotipy pop a browser (and leave a listener on 29317) or, with
+  open_browser=False, block on input(). Every auth manager now refuses that
+  (`SpotifyReauthRequired`); only the Connect click starts a login.
 - **Standalone Android app capturing login**: no way to read another app's
   session; WebView login blocked.
 - **iOS background migration**: iOS suspends backgrounded apps within minutes;

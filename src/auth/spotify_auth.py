@@ -15,11 +15,17 @@ Redirect URI handling (CONTEXT_CONTRACT.md §4.2):
 """
 
 import os
+import secrets
+import socket
+import threading
 import time
+import webbrowser
+from http.server import HTTPServer
 from typing import Optional
+from urllib.parse import urlsplit
 
 import spotipy
-from spotipy.oauth2 import SpotifyPKCE
+from spotipy.oauth2 import RequestHandler, SpotifyOauthError, SpotifyPKCE
 import requests.exceptions
 
 
@@ -28,6 +34,106 @@ LOOPBACK_HOST = "127.0.0.1"
 # program is unlikely to hold it. Changing it means every user re-registers.
 REDIRECT_PORT = 29317
 REDIRECT_URI = f"http://{LOOPBACK_HOST}:{REDIRECT_PORT}/callback"
+
+# How long to wait for the browser login before giving up (UX_FLOW §2.2, A3).
+# Spotify shows its own error page for a wrong Client ID and never redirects
+# back, so without a limit the app would wait forever.
+LOGIN_TIMEOUT_SECONDS = 180
+_POLL_SECONDS = 0.25
+
+# Windows only. There, SO_REUSEADDR lets a SECOND process bind a port that is
+# already in use, so a stale instance could receive the redirect. Exclusive use
+# makes a busy port fail loudly instead.
+_EXCLUSIVE_ADDR_USE = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+
+
+class SpotifyLoginCancelled(Exception):
+    """The user clicked Cancel while the browser login was pending."""
+
+
+class SpotifyLoginTimeout(Exception):
+    """The browser login did not complete in time (often a wrong Client ID)."""
+
+
+class SpotifyLoginStateError(Exception):
+    """The redirect carried a state that this login did not issue."""
+
+
+class SpotifyReauthRequired(Exception):
+    """The saved login is missing or no longer valid; the user must click Connect."""
+
+
+def _refuse_interactive_login(*args, **kwargs):
+    """Stand-in for spotipy's interactive login, installed on every auth manager.
+
+    Without it, any API call made with an invalid saved token makes spotipy start
+    its own login: a surprise browser pop-up with a listener that never closes
+    (open_browser=True), or a terminal input() prompt that freezes the GUI
+    (open_browser=False). Only an explicit Connect click may start a login, via
+    SpotifyAuthenticator._browser_login().
+    """
+    raise SpotifyReauthRequired(
+        "Spotify needs you to log in again: the saved login is missing or no longer valid"
+    )
+
+
+class _CallbackServer(HTTPServer):
+    allow_reuse_address = False  # set per-OS in server_bind
+
+    def server_bind(self):
+        if _EXCLUSIVE_ADDR_USE is not None:
+            self.socket.setsockopt(socket.SOL_SOCKET, _EXCLUSIVE_ADDR_USE, 1)
+        else:
+            # POSIX: only skips TIME_WAIT left by the previous login's requests;
+            # two live sockets can still never share the port.
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        super().server_bind()
+
+
+class LoopbackCallback:
+    """Listen on 127.0.0.1 for Spotify's OAuth redirect, with timeout and cancel.
+
+    Replaces spotipy's listener, which handled exactly one request with no
+    timeout (a favicon fetch could consume it) and never closed its socket.
+    Binding happens in the constructor, so a busy port fails before the browser
+    opens. Use as a context manager so the socket is always released.
+    """
+
+    def __init__(self, port: int):
+        self._server = _CallbackServer((LOOPBACK_HOST, port), RequestHandler)
+        self._server.timeout = _POLL_SECONDS
+        self._server.auth_code = None
+        self._server.error = None
+        self._server.state = None
+        self._server.auth_token_form = None
+        self.port = self._server.server_address[1]
+
+    def wait(self, state: str, timeout: float = LOGIN_TIMEOUT_SECONDS,
+             cancel_event: Optional[threading.Event] = None) -> str:
+        """Return the authorization code, or raise on timeout/cancel/error."""
+        deadline = time.monotonic() + timeout
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                raise SpotifyLoginCancelled("Spotify login cancelled")
+            if time.monotonic() >= deadline:
+                raise SpotifyLoginTimeout(f"Spotify login timed out after {int(timeout)} seconds")
+            self._server.handle_request()  # returns after _POLL_SECONDS if idle
+            if self._server.error is not None:
+                raise SpotifyOauthError(f"Received error from OAuth server: {self._server.error}")
+            if self._server.auth_code:
+                if self._server.state != state:
+                    raise SpotifyLoginStateError("Spotify login rejected: unexpected state")
+                return self._server.auth_code
+            # Anything else (favicon, prefetch) is ignored; keep listening.
+
+    def close(self) -> None:
+        self._server.server_close()
+
+    def __enter__(self) -> "LoopbackCallback":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
 
 
 class SpotifyAuthenticator:
@@ -97,17 +203,39 @@ class SpotifyAuthenticator:
                 redirect_uri=self.redirect_uri,
                 scope=self.scope,
                 cache_path=self.cache_path,
-                open_browser=True,
+                open_browser=False,  # we open it ourselves (_browser_login)
             )
+            # API calls must never start a login (see _refuse_interactive_login).
+            self._sp_oauth._get_auth_response = _refuse_interactive_login
         return self._sp_oauth
 
-    def authenticate(self) -> spotipy.Spotify:
+    def _browser_login(self, oauth_manager: SpotifyPKCE,
+                       cancel_event: Optional[threading.Event],
+                       timeout: float) -> str:
+        """Open Spotify's login page and wait for the redirect's code.
+
+        The listener binds before the browser opens, so a busy port fails at
+        once and the redirect can never arrive before we are listening.
+        """
+        port = urlsplit(self.redirect_uri).port or REDIRECT_PORT
+        state = secrets.token_urlsafe(16)
+        with LoopbackCallback(port) as callback:
+            webbrowser.open(oauth_manager.get_authorize_url(state=state))
+            return callback.wait(state=state, timeout=timeout, cancel_event=cancel_event)
+
+    def authenticate(self, cancel_event: Optional[threading.Event] = None,
+                     timeout: float = LOGIN_TIMEOUT_SECONDS) -> spotipy.Spotify:
         """Authenticate with Spotify and return an authenticated client.
 
         Uses a cached token when one exists, otherwise opens the user's browser
         for the PKCE authorization flow and receives the code on the loopback
         callback server. Network failures are retried with exponential backoff
-        (1s, 2s, 4s, 8s; max 4 attempts).
+        (1s, 2s, 4s, 8s; max 4 attempts); the browser login itself is never
+        repeated by a retry.
+
+        Args:
+            cancel_event: Set it to abandon a pending browser login.
+            timeout: Seconds to wait for the browser login before giving up.
 
         Returns:
             spotipy.Spotify: An authenticated Spotify client instance.
@@ -120,6 +248,7 @@ class SpotifyAuthenticator:
         """
         retry_count = 0
         last_exception = None
+        code: Optional[str] = None
 
         while retry_count < self.MAX_RETRIES:
             try:
@@ -128,9 +257,10 @@ class SpotifyAuthenticator:
                 token_info = oauth_manager.get_cached_token()
 
                 if not token_info:
-                    # No cached token: run the PKCE flow. spotipy opens the
-                    # browser and serves the loopback callback itself.
-                    token_info = oauth_manager.get_access_token()
+                    # No cached token: browser login once, then exchange the code.
+                    if code is None:
+                        code = self._browser_login(oauth_manager, cancel_event, timeout)
+                    token_info = oauth_manager.get_access_token(code=code, check_cache=False)
 
                 if not token_info:
                     raise spotipy.SpotifyException(
@@ -163,6 +293,10 @@ class SpotifyAuthenticator:
             except requests.exceptions.RequestException as e:
                 last_exception = e
                 retry_count += 1
+
+            except (SpotifyLoginCancelled, SpotifyLoginTimeout, SpotifyLoginStateError,
+                    SpotifyReauthRequired):
+                raise  # the user's answer, not a transient failure: never retry
 
             except Exception as e:
                 raise RuntimeError(f"Unexpected error during Spotify authentication: {str(e)}") from e

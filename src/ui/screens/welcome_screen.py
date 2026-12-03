@@ -6,19 +6,32 @@ authenticate with both Spotify and YouTube Music services.
 
 import flet as ft
 import logging
+import threading
 import webbrowser
 from typing import Optional, Tuple
 
 from src.ui.base_screen import BaseScreen
 from src.ui.components import AppButton, AppTextField
 from src.auth.token_manager import TokenManager
-from src.auth.spotify_auth import REDIRECT_PORT, REDIRECT_URI
+from src.auth.spotify_auth import (REDIRECT_PORT, REDIRECT_URI, SpotifyLoginCancelled,
+                                   SpotifyLoginTimeout)
 from src.utils import user_config
 from config import app_config
 from src.capture.constants import CHROME_WEB_STORE_ID, EDGE_ADDONS_ID
 
 
 logger = logging.getLogger(__name__)
+
+
+def _start_thread(fn) -> threading.Thread:
+    """Run slow work (the browser login) off the UI thread."""
+    thread = threading.Thread(target=fn, daemon=True, name="spotify-login")
+    thread.start()
+    return thread
+
+
+# Indirection so tests can run background work inline (tests/conftest.py).
+run_in_background = _start_thread
 
 DASHBOARD_URL = "https://developer.spotify.com/dashboard"
 
@@ -52,6 +65,11 @@ SPOTIFY_ERRORS = {
         "Spotify says this account isn't allowed to use the app yet. Open your app's "
         "User Management page and add the email of the Spotify account you're logging into.",
         ["open_dashboard", "try_again"],
+    ),
+    "timed_out": (
+        "Spotify didn't finish the login. If Spotify showed an error page, the "
+        "Client ID is probably wrong \u2014 check it and try again.",
+        ["fix_client_id", "try_again"],
     ),
     "cancelled": (
         "Spotify login was cancelled. Click Connect to try again.",
@@ -127,11 +145,18 @@ YOUTUBE_ERRORS = {
 def classify_spotify_error(exc: BaseException) -> str:
     """Map a connect/test failure to a key of ``SPOTIFY_ERRORS`` (no jargon leaks out)."""
     parts = []
+    chain = []
     cur: Optional[BaseException] = exc
     while cur is not None and len(parts) < 4:
         parts.append(str(cur).lower())
+        chain.append(cur)
         cur = cur.__cause__
     text = " ".join(parts)
+
+    if any(isinstance(c, SpotifyLoginTimeout) for c in chain):
+        return "timed_out"
+    if any(isinstance(c, SpotifyLoginCancelled) for c in chain):
+        return "cancelled"
 
     if "invalid redirect" in text:
         return "redirect"
@@ -208,6 +233,12 @@ class WelcomeScreen(BaseScreen):
         self._token_manager_client_id: Optional[str] = None
         self.spotify_name: Optional[str] = None
         self.spotify_error_kind: Optional[str] = None
+        # Browser login in flight: cancellable, and the Client ID being tried is
+        # only saved once it has actually worked.
+        self.spotify_connecting: bool = False
+        self._spotify_cancel = threading.Event()
+        self._pending_client_id: Optional[str] = None
+        self._last_attempted_client_id: Optional[str] = None
 
         # Wizard state (Option A: A0 why, A1 create app, A2 paste ID, A3 log in)
         self.wizard_step: Optional[str] = None
@@ -245,7 +276,7 @@ class WelcomeScreen(BaseScreen):
             bool: True if a TokenManager is ready. False when no Client ID is
             saved yet (the caller opens the setup wizard) or setup failed.
         """
-        client_id = user_config.get_spotify_client_id()
+        client_id = self._pending_client_id or user_config.get_spotify_client_id()
         if not client_id:
             return False
 
@@ -568,10 +599,16 @@ class WelcomeScreen(BaseScreen):
         Args:
             e: Flet event object.
         """
-        if self.spotify_authenticated:
+        if self.spotify_connecting:
+            self.cancel_spotify_login()
+        elif self.spotify_authenticated:
             self._handle_disconnect(is_spotify=True)
         else:
             self._start_spotify_connect()
+
+    def cancel_spotify_login(self, e=None) -> None:
+        """Abandon a pending browser login (wizard A3 or the card's Cancel)."""
+        self._spotify_cancel.set()
 
     def _start_spotify_connect(self) -> None:
         """One click if a Client ID is saved; otherwise run the setup wizard."""
@@ -734,20 +771,49 @@ class WelcomeScreen(BaseScreen):
     # ------------------------------------------------------------------
 
     def _authenticate_spotify(self) -> None:
-        """Log in with the saved Client ID (PKCE, opens the browser) and verify with /me."""
+        """Start the browser login (PKCE) in the background; the window stays usable.
+
+        No full-screen overlay: the card shows "Waiting..." with a Cancel button,
+        and the login gives up on its own after LOGIN_TIMEOUT_SECONDS.
+        """
         self._set_spotify_error(None)
-        self.show_loading(True, "Waiting for you in your browser...")
+        self._spotify_cancel = threading.Event()
+        self._set_spotify_connecting(True)
+        run_in_background(self._spotify_login_worker)
+
+    def _spotify_login_worker(self) -> None:
         try:
             if not self._initialize_token_manager():
                 return
-            client = self.token_manager.authenticate_spotify()
+            client = self.token_manager.authenticate_spotify(cancel_event=self._spotify_cancel)
+            if self._pending_client_id:
+                # Only now is this Client ID known to work; save it.
+                user_config.set_spotify_client_id(self._pending_client_id)
             self._complete_spotify(client)
         except Exception as e:
             logger.error(f"Spotify connect failed: {e}")
             self._set_spotify_error(classify_spotify_error(e))
         finally:
-            self.show_loading(False)
+            self._pending_client_id = None
+            self._set_spotify_connecting(False)
             self._close_wizard()
+
+    def _set_spotify_connecting(self, connecting: bool) -> None:
+        """Show the card's waiting state (with Cancel), or restore its normal state."""
+        self.spotify_connecting = connecting
+        if self.spotify_status_text is None or self.spotify_button is None:
+            return
+        if connecting:
+            self.spotify_status_text.value = (
+                "Waiting for you in your browser\u2026 If Spotify shows an error page, "
+                "click Cancel and check your Client ID."
+            )
+            self.spotify_status_text.opacity = 1.0
+            self.spotify_button.text = "Cancel"
+            self.spotify_button.primary = False
+            self._safe_update()
+        else:
+            self._update_card_state(True, self.spotify_authenticated, name=self.spotify_name)
 
     def _diagnose_me(self, client) -> Tuple[str, Optional[str]]:
         """Call /me once and return ("ok"|"premium", display name).
@@ -897,7 +963,8 @@ class WelcomeScreen(BaseScreen):
             ]
         elif step == "A2":
             title = "2. Paste your Client ID"
-            saved = user_config.get_spotify_client_id() or ""
+            saved = (user_config.get_spotify_client_id()
+                     or self._last_attempted_client_id or "")
             self.client_id_field = AppTextField(
                 label="Client ID", value=saved, on_change=self._on_client_id_change,
                 autofocus=True, text_style=ft.TextStyle(font_family="monospace"),
@@ -926,8 +993,12 @@ class WelcomeScreen(BaseScreen):
                     "Spotify opened in your browser. Log in and click Agree. "
                     "We'll finish here automatically."
                 ),
+                self._wizard_text(
+                    "If Spotify shows an error page instead, click Cancel and check "
+                    "your Client ID."
+                ),
             ]
-            actions = []
+            actions = [ft.TextButton(text="Cancel", on_click=self.cancel_spotify_login)]
 
         self.wizard_dialog.title = ft.Text(
             value=title, size=app_config.HEADING_SIZE_SMALL,
@@ -968,7 +1039,9 @@ class WelcomeScreen(BaseScreen):
         if not self._validate_client_id_field():
             self._safe_update()
             return
-        user_config.set_spotify_client_id(self.client_id_field.value)
+        # Not saved yet: a wrong ID must not be reused on every launch.
+        self._pending_client_id = user_config.clean_client_id(self.client_id_field.value)
+        self._last_attempted_client_id = self._pending_client_id
         self._wizard_go("A3")
         self._authenticate_spotify()
 

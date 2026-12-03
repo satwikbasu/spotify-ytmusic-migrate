@@ -160,8 +160,10 @@ def test_spotify_auth_new_user(temp_dir, mock_spotify_credentials, mock_spotify_
         mock_oauth_instance.get_access_token.return_value = mock_spotify_token
         mock_oauth_instance.validate_token.return_value = mock_spotify_token
         
-        # Mock Spotify client
-        with patch('src.auth.spotify_auth.spotipy.Spotify') as mock_spotify:
+        # Mock Spotify client; the browser login is simulated (real one is
+        # covered in test_spotify_login.py)
+        with patch('src.auth.spotify_auth.spotipy.Spotify') as mock_spotify, \
+             patch.object(SpotifyAuthenticator, '_browser_login', return_value="CODE"):
             mock_client = MagicMock()
             mock_client.current_user.return_value = {"id": "test_user"}
             mock_spotify.return_value = mock_client
@@ -535,7 +537,7 @@ def test_spotify_pkce_constructed_with_client_id_and_no_secret(temp_dir):
     assert kwargs["redirect_uri"] == "http://127.0.0.1:29317/callback"
     assert kwargs["scope"] == SpotifyAuthenticator.REQUIRED_SCOPES
     assert kwargs["cache_path"] == auth.cache_path
-    assert kwargs["open_browser"] is True
+    assert kwargs["open_browser"] is False  # the app opens the browser itself
     assert auth.redirect_uri == "http://127.0.0.1:29317/callback"
 
 
@@ -558,7 +560,8 @@ def test_spotify_auth_failure_hint_names_the_fixed_redirect_uri():
     """The rejection hint must quote the URI the user registered, not the
     port-less form the dashboard refuses to save."""
     auth = SpotifyAuthenticator(client_id="abc")
-    with patch('src.auth.spotify_auth.SpotifyPKCE') as mock_pkce:
+    with patch('src.auth.spotify_auth.SpotifyPKCE') as mock_pkce, \
+         patch.object(SpotifyAuthenticator, '_browser_login', return_value="CODE"):
         mock_pkce.return_value.get_cached_token.return_value = None
         mock_pkce.return_value.get_access_token.side_effect = spotipy.SpotifyException(
             401, -1, "invalid_client")
@@ -573,7 +576,8 @@ def test_spotify_authenticate_with_only_client_id_runs_pkce_flow(temp_dir, mock_
     auth.cache_path = os.path.join(temp_dir, ".spotify_cache")
 
     with patch('src.auth.spotify_auth.SpotifyPKCE') as mock_pkce, \
-         patch('src.auth.spotify_auth.spotipy.Spotify') as mock_spotify:
+         patch('src.auth.spotify_auth.spotipy.Spotify') as mock_spotify, \
+         patch.object(SpotifyAuthenticator, '_browser_login', return_value="CODE"):
         pkce = mock_pkce.return_value
         pkce.get_cached_token.return_value = None
         pkce.get_access_token.return_value = mock_spotify_token
@@ -582,7 +586,7 @@ def test_spotify_authenticate_with_only_client_id_runs_pkce_flow(temp_dir, mock_
         client = auth.authenticate()
 
     assert client is mock_spotify.return_value
-    pkce.get_access_token.assert_called_once_with()
+    pkce.get_access_token.assert_called_once_with(code="CODE", check_cache=False)
     mock_spotify.assert_called_once_with(auth_manager=pkce)
 
 

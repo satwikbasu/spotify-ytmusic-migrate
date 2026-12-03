@@ -211,7 +211,7 @@ class TokenManager:
             logger.error(f"Failed to decrypt token file: {str(e)}")
             raise IOError(f"Token decryption failed: {str(e)}") from e
     
-    def authenticate_spotify(self) -> spotipy.Spotify:
+    def authenticate_spotify(self, cancel_event=None) -> spotipy.Spotify:
         """Authenticate with Spotify and encrypt the token.
         
         Performs the OAuth flow for Spotify authentication, then encrypts
@@ -228,7 +228,7 @@ class TokenManager:
         
         try:
             # Perform authentication
-            sp_client = self.spotify_auth.authenticate()
+            sp_client = self.spotify_auth.authenticate(cancel_event=cancel_event)
             logger.info("Spotify authentication successful")
             
             # Encrypt the cache file
