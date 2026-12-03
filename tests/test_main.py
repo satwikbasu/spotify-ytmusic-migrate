@@ -305,7 +305,8 @@ class TestMainFunction:
         mock_page = Mock(spec=ft.Page)
         mock_page.overlay = []
         
-        with patch('main.initialize_app_state', return_value={}):
+        app_state = {}
+        with patch('main.initialize_app_state', return_value=app_state):
             with patch('main.WelcomeScreen') as mock_screen_class:
                 mock_screen = Mock()
                 mock_screen.show = Mock()
@@ -313,7 +314,8 @@ class TestMainFunction:
                 
                 main(mock_page)
                 
-                mock_screen_class.assert_called_once_with(mock_page, {})
+                # the screens get the shared state dict (main() adds lifecycle handles to it)
+                mock_screen_class.assert_called_once_with(mock_page, app_state)
                 mock_screen.show.assert_called_once()
     
     def test_main_handles_initialization_error(self):

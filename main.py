@@ -30,6 +30,7 @@ import logging
 import os
 from logging.handlers import RotatingFileHandler
 import threading
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -47,6 +48,7 @@ from config import app_config
 from src.ui.screens.welcome_screen import WelcomeScreen
 from src.utils.cache_manager import CacheManager
 from src.utils import power
+from src.utils.single_instance import InstanceLock, ask_running_instance_to_show
 
 
 # ============================================================================
@@ -173,41 +175,109 @@ def initialize_app_state() -> dict:
 # Application Lifecycle Management
 # ============================================================================
 
+# How long shutdown waits for the migration worker to finish its current step.
+# The job is persisted and resumes on the next launch, so quitting must not hang
+# on it (the old 30 s default left the database open until interpreter exit).
+SHUTDOWN_STOP_TIMEOUT_SECONDS = 5.0
+# If the process is still alive this long after the window was destroyed, it is
+# ended anyway (Flet's own teardown has been seen to hang around for ~16 s).
+EXIT_GRACE_SECONDS = 4.0
+
+
 def cleanup_app_state(app_state: dict) -> None:
-    """Clean up application resources on shutdown.
-    
-    Stops background workers, closes database connections, and performs
-    any other necessary cleanup to ensure graceful shutdown.
-    
+    """Clean up application resources on shutdown. Runs once; every step is
+    independent, so one failing (or timing out) never skips the others.
+
     Args:
         app_state (dict): Application state dictionary containing services.
     """
     logger = logging.getLogger(__name__)
+    if app_state.get('_cleaned_up'):
+        return
+    app_state['_cleaned_up'] = True
     logger.info("Cleaning up application resources...")
-    
-    try:
-        hub = app_state.get('capture_hub')
-        if hub is not None:
-            hub.stop()
 
-        # Stop migration manager if running
-        if app_state.get('migration_manager'):
-            logger.info("Stopping migration manager...")
-            migration_manager = app_state['migration_manager']
-            if hasattr(migration_manager, 'stop'):
-                migration_manager.stop()
-        
-        # Close cache manager
-        if app_state.get('cache_manager'):
-            logger.info("Closing cache manager...")
-            cache_manager = app_state['cache_manager']
-            if hasattr(cache_manager, 'close'):
-                cache_manager.close()
-        
-        logger.info("Cleanup completed successfully")
-    
+    def step(name, fn):
+        try:
+            fn()
+        except Exception as e:
+            logger.warning(f"Cleanup step '{name}' failed: {e}")
+
+    guard = app_state.get('sleep_guard')
+    if guard is not None:
+        step("sleep guard", guard.stop)
+
+    hub = app_state.get('capture_hub')
+    if hub is not None:
+        step("capture hub", hub.stop)
+
+    manager = app_state.get('migration_manager')
+    if manager is not None and hasattr(manager, 'stop'):
+        logger.info("Stopping migration manager...")
+        step("migration manager",
+             lambda: manager.stop(timeout=SHUTDOWN_STOP_TIMEOUT_SECONDS))
+
+    cache = app_state.get('cache_manager')
+    if cache is not None and hasattr(cache, 'close'):
+        logger.info("Closing cache manager...")
+        step("cache manager", cache.close)
+
+    logger.info("Cleanup completed")
+
+
+def arm_exit_watchdog(exit_fn, grace_seconds: float = EXIT_GRACE_SECONDS) -> threading.Thread:
+    """End the process if it is still alive ``grace_seconds`` after quitting.
+
+    A daemon thread, so it never keeps a healthy exit waiting. The migration is
+    already persisted by this point and resumes on the next launch.
+    """
+    def run():
+        time.sleep(grace_seconds)
+        logging.getLogger(__name__).warning("Process still alive after shutdown; forcing exit")
+        finalize_exit(0, exit_fn=exit_fn)
+
+    thread = threading.Thread(target=run, name="exit-watchdog", daemon=True)
+    thread.start()
+    return thread
+
+
+def finalize_exit(code: int = 0, lock=None, exit_fn=os._exit) -> None:
+    """Release the instance lock, flush logs, and end the process now.
+
+    ``os._exit`` skips interpreter teardown, which is where Flet's asyncio loop
+    printed ``RuntimeError: Event loop is closed`` on every exit.
+    """
+    if lock is not None:
+        try:
+            lock.release()
+        except Exception:
+            pass
+    try:
+        logging.shutdown()
+    except Exception:
+        pass
+    exit_fn(code)
+
+
+def claim_single_instance(run_dir: Optional[str] = None, ask=ask_running_instance_to_show):
+    """Become the one running copy, or hand over to the one already running.
+
+    Returns the held :class:`InstanceLock`, or ``None`` if another copy runs
+    (after asking it to bring its window to the front, best effort).
+    """
+    logger = logging.getLogger(__name__)
+    lock = InstanceLock(run_dir)
+    if lock.acquire():
+        return lock
+    try:
+        shown = ask(lock.run_dir)
     except Exception as e:
-        logger.error(f"Error during cleanup: {e}", exc_info=True)
+        logger.debug(f"Could not reach the running copy: {e}")
+        shown = False
+    logger.info("Playlist Migrator is already running; "
+                + ("asked it to show its window." if shown else
+                   "could not reach its window (look for its tray icon or taskbar entry)."))
+    return None
 
 
 # ============================================================================
@@ -219,6 +289,9 @@ def cleanup_app_state(app_state: dict) -> None:
 # to sleep while a job is active. Nothing here edits MigrationManager; it only
 # reads its existing get_migration_status() and calls stop().
 # ============================================================================
+
+# Tray art. Placeholder generated from the app colours; swap the file, not the code.
+TRAY_ICON_PATH = Path(__file__).resolve().parent / "assets" / "icons" / "tray.png"
 
 SLEEP_GUARD_INTERVAL_SECONDS = 5.0
 SLEEP_REASON = "Migrating playlists to YouTube Music"
@@ -317,6 +390,13 @@ class TrayIcon:
     Uses ``pystray`` + ``Pillow`` if they are installed and a display exists.
     Both are optional: :meth:`start` returns False (and the caller falls back
     to minimizing) whenever the tray cannot be created. Never raises.
+
+    Threading: ``run_detached()`` runs the tray's message loop on its own
+    thread on Windows (Win32) and Linux (appindicator / Xorg), so it never
+    blocks Flet. On macOS, pystray's Cocoa backend wants the process's main
+    thread, which Flet owns; creating the icon from the worker thread that
+    delivers the close event may fail, in which case this returns False and the
+    window is minimized to the Dock instead. Not verified on a Mac.
     """
 
     def __init__(self, on_show, on_quit, title: str = "Playlist Migrator"):
@@ -329,6 +409,10 @@ class TrayIcon:
     @staticmethod
     def _make_image():
         from PIL import Image, ImageDraw  # optional dependency
+        try:
+            return Image.open(TRAY_ICON_PATH).convert("RGBA")
+        except Exception:
+            pass  # missing/corrupt art: draw a stand-in
         size = 64
         image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         draw = ImageDraw.Draw(image)
@@ -336,15 +420,17 @@ class TrayIcon:
         draw.polygon([(24, 18), (24, 46), (46, 32)], fill=(255, 255, 255, 255))
         return image
 
+    def _build_menu(self, pystray):
+        return pystray.Menu(
+            pystray.MenuItem("Show", lambda icon, item: self.on_show(), default=True),
+            pystray.MenuItem("Quit (stops migration)", lambda icon, item: self.on_quit()),
+        )
+
     def start(self) -> bool:
         try:
             import pystray  # importing can itself fail headless (no $DISPLAY)
-            menu = pystray.Menu(
-                pystray.MenuItem("Show", lambda icon, item: self.on_show(), default=True),
-                pystray.MenuItem("Quit (stops migration)", lambda icon, item: self.on_quit()),
-            )
             self._icon = pystray.Icon(
-                "playlist_migrator", self._make_image(), self.title, menu
+                "playlist_migrator", self._make_image(), self.title, self._build_menu(pystray)
             )
             self._icon.run_detached()
             self._logger.info("Tray icon shown; migration continues in background")
@@ -406,30 +492,47 @@ def quit_application(page, app_state: dict) -> None:
         except Exception as e:
             logger.debug(f"Window destroy failed: {e}")
     logger.info("Application shutdown complete")
+    exit_fn = app_state.get('exit_fn')
+    if exit_fn is not None:
+        arm_exit_watchdog(exit_fn, app_state.get('exit_grace_seconds', EXIT_GRACE_SECONDS))
 
 
 def hide_to_background(page, app_state: dict) -> str:
     """Keep the job running and get the window out of the way.
 
-    Returns ``'tray'`` if a tray icon was created, else ``'minimized'``.
+    Returns ``'tray'`` if a tray icon exists, else ``'minimized'``. Calls
+    ``app_state['on_hidden_to_background'](mode)`` if set: the hook for the
+    first-close "Still running in the background" toast (UI redesign).
     """
     logger = logging.getLogger(__name__)
     logger.info("Migration active; hiding window instead of exiting")
-    tray = TrayIcon(
-        on_show=lambda: show_window(page, app_state),
-        on_quit=lambda: quit_application(page, app_state),
-    )
-    if tray.start():
-        app_state['tray_icon'] = tray
+    mode = 'minimized'
+    if app_state.get('tray_icon') is not None:
+        mode = 'tray'  # already in the tray; never stack a second icon
         _set_window_hidden(page, True)
-        return 'tray'
-    # No tray: minimize and keep running (never crash, never kill the job).
-    try:
-        page.window.minimized = True
-        page.update()
-    except Exception as e:
-        logger.debug(f"Minimize failed: {e}")
-    return 'minimized'
+    else:
+        tray = TrayIcon(
+            on_show=lambda: show_window(page, app_state),
+            on_quit=lambda: quit_application(page, app_state),
+        )
+        if tray.start():
+            app_state['tray_icon'] = tray
+            _set_window_hidden(page, True)
+            mode = 'tray'
+        else:
+            # No tray: minimize and keep running (never crash, never kill the job).
+            try:
+                page.window.minimized = True
+                page.update()
+            except Exception as e:
+                logger.debug(f"Minimize failed: {e}")
+    hook = app_state.get('on_hidden_to_background')
+    if hook is not None:
+        try:
+            hook(mode)
+        except Exception as e:
+            logger.debug(f"on_hidden_to_background hook failed: {e}")
+    return mode
 
 
 def handle_window_event(e: ft.ControlEvent, app_state: dict, page=None,
@@ -528,6 +631,11 @@ def handle_exception(page: ft.Page, exception: Exception) -> None:
 # Main Application Entry Point
 # ============================================================================
 
+# Set by the real entry point only; tests and embedders never get a forced exit.
+_FORCE_EXIT_FN = None
+_APP_STATE: Optional[dict] = None
+
+
 def main(page: ft.Page) -> None:
     """Main application entry point.
     
@@ -562,6 +670,16 @@ def main(page: ft.Page) -> None:
         # Keep the OS awake while a job is active (CONTEXT_CONTRACT §4.3)
         sleep_guard = SleepGuard(app_state)
         sleep_guard.start()
+        app_state['sleep_guard'] = sleep_guard  # cleanup (tray Quit) releases it
+        if _FORCE_EXIT_FN is not None:
+            app_state.setdefault('exit_fn', _FORCE_EXIT_FN)
+        global _APP_STATE
+        _APP_STATE = app_state
+
+        # A second copy of the app asks us (over the capture-hub IPC) to show up.
+        hub = app_state.get('capture_hub')
+        if hub is not None:
+            hub.on_show_request = lambda: show_window(page, app_state)
 
         handler = lambda e: handle_window_event(e, app_state, page, sleep_guard)
         page.on_window_event = handler  # legacy attribute (kept for compatibility)
@@ -570,6 +688,8 @@ def main(page: ft.Page) -> None:
             page.window.on_event = handler
         except Exception as e:
             logger.warning(f"Could not configure window close handling: {e}")
+        else:
+            page.update()  # window attributes only reach the client on update()
 
         # Show welcome screen (first screen in the flow)
         logger.info("Creating WelcomeScreen...")
@@ -593,7 +713,13 @@ if __name__ == "__main__":
     setup_logging()
     
     logger = logging.getLogger(__name__)
-    
+
+    # One running copy only. A second launch asks the first to show its window
+    # and exits; the lock is held (and the OS drops it on any exit or crash).
+    instance_lock = claim_single_instance()
+    if instance_lock is None:
+        sys.exit(0)
+
     try:
         # Ensure application directories exist
         logger.info("Ensuring application directories exist...")
@@ -609,8 +735,16 @@ if __name__ == "__main__":
         
         # Start the Flet application
         logger.info("Starting Flet application...")
+        _FORCE_EXIT_FN = os._exit
         ft.app(target=main)
-        
+
+        # The window is gone. Make sure resources are released, then end the
+        # process directly instead of waiting on Flet's teardown threads.
+        if _APP_STATE is not None:
+            cleanup_app_state(_APP_STATE)
+        logger.info("Exiting")
+        finalize_exit(0, lock=instance_lock)
+
     except KeyboardInterrupt:
         logger.info("Application interrupted by user")
         sys.exit(0)
