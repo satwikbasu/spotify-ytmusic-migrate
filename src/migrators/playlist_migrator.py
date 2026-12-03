@@ -55,6 +55,8 @@ class PlaylistMigrator:
     # Incremental write / sharding configuration (see config/app_config.py)
     FLUSH_SIZE = INCREMENTAL_FLUSH_SIZE
     SHARD_SIZE = YOUTUBE_PLAYLIST_MAX_ITEMS
+    # Searches per track before a miss is recorded (1 try + 2 retries).
+    MAX_SEARCH_ATTEMPTS = 3
 
     # YouTube Music URL template
     PLAYLIST_URL_TEMPLATE = "https://music.youtube.com/playlist?list={}"
@@ -227,12 +229,16 @@ class PlaylistMigrator:
         failure_playlist_id = playlist_id or next(
             (t.get('playlist_id') for t in tracks if t.get('playlist_id')), None
         )
-        if failure_playlist_id and start_index == 0:
-            # A fresh run replaces any failures left by an earlier run
+        # Failure records from an earlier run are NOT cleared: they are the
+        # persisted detail (contract 4.6). A track this run matches is marked
+        # resolved (kept as history); one that fails again is rewritten.
+        def resolve_failure(track: Dict[str, Any]) -> None:
+            if not failure_playlist_id or not track.get('id'):
+                return
             try:
-                self.cache_manager.clear_failed_tracks(failure_playlist_id)
+                self.cache_manager.resolve_failed_track(failure_playlist_id, track['id'])
             except Exception as e:
-                logger.error(f"Could not reset failed-track records: {e}")
+                logger.error(f"Could not update failed-track record: {e}")
         
         def record_failure(track: Dict[str, Any], reason: str, source_index: int) -> None:
             """Add to this run's report and persist the detail immediately."""
@@ -337,6 +343,7 @@ class PlaylistMigrator:
                 logger.debug(f"[{idx}/{total_tracks}] _process_track returned: video_id={video_id}, confidence={confidence}")
                 
                 if video_id:
+                    resolve_failure(spotify_track)
                     pending.append({'track': spotify_track, 'video_id': video_id,
                                     'confidence': confidence, 'index': idx})
                     logger.info(
@@ -505,28 +512,39 @@ class PlaylistMigrator:
         
         logger.debug(f"Cache miss for: {track_name}, searching YouTube Music...")
         
-        # STEP 2: Search YouTube Music
-        youtube_results = []
-        
-        # ISRC lookup is deliberately not attempted. YouTube Music has no isrc:
+        # STEP 2+3: Search YouTube Music and match. YouTube Music search is not
+        # deterministic: the same query sometimes returns a poor result set and
+        # matches on a second try. So a miss is searched again (up to
+        # MAX_SEARCH_ATTEMPTS in all) before it is recorded as a failure. Every
+        # attempt goes through the searcher, which gates it on the RateLimiter.
+        # ISRC lookup is deliberately not attempted: YouTube Music has no isrc:
         # search operator -- the query is treated as literal text and matched
         # nothing for any of the 12 tracks in a real playlist, while doubling the
         # request count. Title and artist search is the only path that works.
-        
-        if not youtube_results:
-            logger.debug(f"Fuzzy searching for: {track_name}")
+        video_id, confidence = None, 0.0
+        youtube_results: List[Dict[str, Any]] = []
+        for attempt in range(1, self.MAX_SEARCH_ATTEMPTS + 1):
+            logger.debug(f"Fuzzy searching for: {track_name} (attempt {attempt})")
             youtube_results = self.youtube_searcher.search_track(track_name, artists)
+            if youtube_results:
+                video_id, confidence = self.track_matcher.match_track(
+                    spotify_track, youtube_results
+                )
+                if video_id:
+                    if attempt > 1:
+                        logger.info(
+                            f"Matched '{track_name}' on search attempt {attempt} "
+                            f"(earlier attempts found nothing at or above the threshold)"
+                        )
+                    break
+            else:
+                logger.warning(f"No YouTube results found for: {track_name} (attempt {attempt})")
         
-        # STEP 3: Match best result
-        if not youtube_results:
-            logger.warning(f"No YouTube results found for: {track_name}")
+        if not video_id:
+            self._log_final_miss(spotify_track, youtube_results)
             return None, 0.0
         
-        video_id, confidence = self.track_matcher.match_track(
-            spotify_track,
-            youtube_results
-        )
-        
+
         # STEP 4: Cache successful match
         if video_id:
             try:
@@ -544,6 +562,40 @@ class PlaylistMigrator:
         
         return video_id, confidence
     
+    def _log_final_miss(
+        self,
+        spotify_track: Dict[str, Any],
+        youtube_results: List[Dict[str, Any]]
+    ) -> None:
+        """Say in app.log why a track missed: the top 3 candidates of the last
+        search with title, artist, duration and the sub-scores."""
+        name = spotify_track.get('name', 'Unknown')
+        artists = ', '.join(spotify_track.get('artists') or [])
+        header = (
+            f"No match for '{name}' by {artists} "
+            f"(duration {(spotify_track.get('duration_ms') or 0) / 1000:.0f}s) "
+            f"after {self.MAX_SEARCH_ATTEMPTS} searches; top candidates"
+        )
+        if not youtube_results:
+            logger.warning(f"{header}: none (search returned no results)")
+            return
+        try:
+            rows = self.track_matcher.explain_candidates(spotify_track, youtube_results, top=3)
+            parts = []
+            for r in rows:
+                diff = r['duration_diff']
+                diff_text = 'n/a' if diff is None else f'{diff:.0f}s'
+                parts.append(
+                    f"[title={r['title']!r} artist={r['artist']!r} "
+                    f"duration={r['duration_seconds']}s score={r['score']:.1f} "
+                    f"title_score={r['title_score']:.0f} artist_score={r['artist_score']:.0f} "
+                    f"duration_diff={diff_text}]"
+                )
+        except Exception as e:  # logging must never break a migration
+            logger.warning(f"{header}: could not score candidates ({e})")
+            return
+        logger.warning(f"{header}: " + ' '.join(parts))
+
     def add_tracks_batch(
         self,
         playlist_id: str,

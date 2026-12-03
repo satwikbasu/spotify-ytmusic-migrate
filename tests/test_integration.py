@@ -514,13 +514,15 @@ def test_migration_with_cache_hits(
     # Mock YouTube search (should only be called for uncached tracks)
     search_call_count = [0]
     
+    searched_names = set()
+    by_name = {t['name']: t for t in sample_spotify_playlists[0]['tracks']}
+
     def mock_search_track(track_name: str, artists: list):
-        """Mock search_track that counts calls."""
+        """Mock search_track keyed by track (a miss is searched again before
+        it is recorded as a failure, so call numbers are not stable)."""
         search_call_count[0] += 1
-        # Return results for uncached tracks
-        track_idx = (search_call_count[0] - 1 + 5) % 10  # Start from track 6
-        track = sample_spotify_playlists[0]['tracks'][track_idx]
-        return create_youtube_search_results(track)
+        searched_names.add(track_name)
+        return create_youtube_search_results(by_name[track_name])
     
     def mock_search_by_isrc(isrc: str):
         """Mock ISRC search - return None so it falls back to track search."""
@@ -538,8 +540,8 @@ def test_migration_with_cache_hits(
     
     # Verify:
     # 1. Should only search for 5 uncached tracks (tracks 6-10)
-    assert search_call_count[0] == 5, \
-        f"Expected 5 searches for uncached tracks, got {search_call_count[0]}"
+    assert searched_names == {t['name'] for t in sample_spotify_playlists[0]['tracks'][5:]}, \
+        f"Only the 5 uncached tracks may be searched, got {searched_names}"
     
     # 2. All 10 tracks should be processed
     assert report['total_tracks'] == 10
@@ -566,20 +568,16 @@ def test_migration_handles_search_failures(
     - Successful tracks are still migrated
     """
     # Mock search to fail for some tracks
-    search_call_count = [0]
-    
+    tracks = sample_spotify_playlists[0]['tracks']
+    by_name = {t['name']: t for t in tracks}
+    failing = {tracks[2]['name'], tracks[5]['name'], tracks[8]['name']}
+
     def mock_search_track_with_failures(track_name: str, artists: list):
-        """Mock search_track that fails for every 3rd track."""
-        search_call_count[0] += 1
-        
-        # Fail every 3rd search
-        if search_call_count[0] % 3 == 0:
+        """Mock search_track that never finds every 3rd track (keyed by track:
+        a miss is searched again before it is recorded as a failure)."""
+        if track_name in failing:
             return []  # No results found
-        
-        # Return results for successful searches
-        track_idx = (search_call_count[0] - 1) % 10
-        track = sample_spotify_playlists[0]['tracks'][track_idx]
-        return create_youtube_search_results(track)
+        return create_youtube_search_results(by_name[track_name])
     
     def mock_search_by_isrc(isrc: str):
         """Mock ISRC search - return None so it falls back to track search."""

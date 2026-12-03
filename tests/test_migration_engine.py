@@ -516,12 +516,13 @@ def test_playlist_migration_partial_failure(
         for i in range(1, 11)
     ]
     
-    # Mock search results: tracks 3 and 7 fail (no results)
+    # Mock search results: tracks 3 and 7 always fail (no results). Keyed by
+    # track, not call number: a miss is searched again before it is recorded.
     call_count = [0]
-    
+
     def mock_search(query, filter, limit):
         call_count[0] += 1
-        if call_count[0] in [3, 7]:
+        if 'track 3' in query.lower() or 'track 7' in query.lower():
             # No results for tracks 3 and 7
             return []
         else:

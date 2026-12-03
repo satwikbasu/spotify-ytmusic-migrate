@@ -248,6 +248,11 @@ class CacheManager:
                 PRIMARY KEY (playlist_id, spotify_id)
             )
         """)
+        # resolved_at: set when a later run matched the track. The row is kept
+        # as history instead of being deleted. Added in place for older files.
+        cursor.execute("PRAGMA table_info(failed_tracks)")
+        if 'resolved_at' not in {row[1] for row in cursor.fetchall()}:
+            cursor.execute("ALTER TABLE failed_tracks ADD COLUMN resolved_at TIMESTAMP")
         cursor.execute("""
             CREATE INDEX IF NOT EXISTS idx_failed_tracks_playlist_id
             ON failed_tracks(playlist_id)
@@ -288,7 +293,8 @@ class CacheManager:
                         artists = excluded.artists,
                         reason = excluded.reason,
                         position = excluded.position,
-                        failed_at = excluded.failed_at
+                        failed_at = excluded.failed_at,
+                        resolved_at = NULL
                 """, (
                     playlist_id, spotify_id, name,
                     json.dumps(track.get('artists') or []),
@@ -298,8 +304,34 @@ class CacheManager:
             logger.error(f"Failed to record failed track: {str(e)}")
             raise
 
-    def get_failed_tracks(self, playlist_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    def resolve_failed_track(self, playlist_id: str, spotify_id: str) -> None:
+        """Mark a recorded failure as resolved (a later run matched the track).
+
+        The row is kept as history; ``get_failed_tracks`` stops listing it.
+        No-op when there is no such row.
+        """
+        if not playlist_id or not spotify_id:
+            return
+        try:
+            with self.connection:
+                self.connection.execute(
+                    "UPDATE failed_tracks SET resolved_at = ? "
+                    "WHERE playlist_id = ? AND spotify_id = ? AND resolved_at IS NULL",
+                    (datetime.now(), playlist_id, spotify_id)
+                )
+        except sqlite3.Error as e:
+            logger.error(f"Failed to resolve failed track: {str(e)}")
+            raise
+
+    def get_failed_tracks(
+        self,
+        playlist_id: Optional[str] = None,
+        include_resolved: bool = False
+    ) -> List[Dict[str, Any]]:
         """Failed tracks for one playlist (or all playlists when None).
+
+        By default only outstanding failures; ``include_resolved=True`` also
+        returns earlier failures a later run fixed (with ``resolved_at`` set).
 
         Returns:
             List of dicts: ``playlist_id``, ``spotify_id``, ``name``,
@@ -309,13 +341,18 @@ class CacheManager:
         try:
             cursor = self.connection.cursor()
             sql = (
-                "SELECT playlist_id, spotify_id, name, artists, reason, position, failed_at "
-                "FROM failed_tracks"
+                "SELECT playlist_id, spotify_id, name, artists, reason, position, "
+                "failed_at, resolved_at FROM failed_tracks"
             )
+            where: List[str] = []
             params: tuple = ()
             if playlist_id:
-                sql += " WHERE playlist_id = ?"
+                where.append("playlist_id = ?")
                 params = (playlist_id,)
+            if not include_resolved:
+                where.append("resolved_at IS NULL")
+            if where:
+                sql += " WHERE " + " AND ".join(where)
             sql += " ORDER BY playlist_id, position ASC, rowid ASC"
             cursor.execute(sql, params)
             result = []
@@ -333,6 +370,7 @@ class CacheManager:
                     'reason': row['reason'],
                     'position': row['position'],
                     'failed_at': row['failed_at'],
+                    'resolved_at': row['resolved_at'],
                 })
             return result
         except sqlite3.Error as e:
@@ -340,7 +378,8 @@ class CacheManager:
             raise
 
     def clear_failed_tracks(self, playlist_id: str) -> None:
-        """Forget recorded failures for a playlist (a fresh run starts clean)."""
+        """Delete every recorded failure for a playlist (explicit reset only;
+        a new migration run does not call this, it keeps the history)."""
         if not playlist_id:
             return
         try:
