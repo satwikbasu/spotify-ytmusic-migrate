@@ -18,9 +18,12 @@ from config import app_config
 
 def test_window_constants():
     """Test window configuration constants."""
-    assert app_config.WINDOW_WIDTH == 800
-    assert app_config.WINDOW_HEIGHT == 600
-    assert app_config.WINDOW_RESIZABLE is False
+    # Design sizes (docs/design): default 1100x760, minimum 860x600, resizable
+    assert app_config.WINDOW_WIDTH == 1100
+    assert app_config.WINDOW_HEIGHT == 760
+    assert app_config.WINDOW_MIN_WIDTH == 860
+    assert app_config.WINDOW_MIN_HEIGHT == 600
+    assert app_config.WINDOW_RESIZABLE is True
     assert app_config.WINDOW_TITLE == "Spotify to YouTube Music Migrator"
 
 
@@ -255,9 +258,9 @@ def test_get_config_summary_window():
     """Test window configuration in summary."""
     summary = app_config.get_config_summary()
     
-    assert summary['window']['width'] == 800
-    assert summary['window']['height'] == 600
-    assert summary['window']['resizable'] is False
+    assert summary['window']['width'] == 1100
+    assert summary['window']['height'] == 760
+    assert summary['window']['resizable'] is True
     assert summary['window']['title'] == "Spotify to YouTube Music Migrator"
 
 

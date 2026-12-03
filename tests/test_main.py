@@ -280,9 +280,25 @@ class TestMainFunction:
                 main(mock_page)
                 
                 assert mock_page.title == "Spotify to YouTube Music Migrator"
-                assert mock_page.window_width == 800
-                assert mock_page.window_height == 600
-                assert mock_page.window_resizable is False
+                # Flet 0.28 ignores the deprecated page.window_width etc. (the audit
+                # measured ~1264x700 while the log claimed 800x600): use page.window.
+                assert mock_page.window.width == 1100
+                assert mock_page.window.height == 760
+                assert mock_page.window.min_width == 860
+                assert mock_page.window.min_height == 600
+                assert mock_page.window.resizable is True
+
+    def test_main_applies_the_design_theme(self):
+        """Both token themes and the bundled fonts are installed at startup."""
+        from main import main
+        from src.ui import theme
+        mock_page = Mock(spec=ft.Page)
+        mock_page.overlay = []
+        with patch('main.initialize_app_state', return_value={}), patch('main.WelcomeScreen'):
+            main(mock_page)
+        assert mock_page.fonts == theme.FONTS
+        assert mock_page.theme.color_scheme.primary == theme.TOKENS["color"]["light"]["primary"]
+        assert mock_page.dark_theme.color_scheme.primary == theme.TOKENS["color"]["dark"]["primary"]
     
     def test_main_initializes_app_state(self):
         """Test that main function initializes app state."""
@@ -367,8 +383,8 @@ class TestIntegration:
                 
                 # Verify page configuration
                 assert mock_page.title is not None
-                assert mock_page.window_width > 0
-                assert mock_page.window_height > 0
+                assert mock_page.window.width > 0
+                assert mock_page.window.height > 0
                 
                 # Verify screen was shown
                 mock_screen.show.assert_called_once()

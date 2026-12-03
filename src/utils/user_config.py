@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 CONFIG_FILE_NAME = "user_config.json"
 SPOTIFY_CLIENT_ID_KEY = "spotify_client_id"
 INCLUDE_LIKED_SONGS_KEY = "include_liked_songs"
+# Settings > Appearance: "light" | "dark" | "system" (default).
+APPEARANCE_KEY = "appearance"
 
 _CLIENT_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 

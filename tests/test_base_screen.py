@@ -698,3 +698,35 @@ class TestBaseScreenConfigIntegration:
         header = added_control.controls[0]
         back_button = header.controls[0]
         assert back_button.icon_color == app_config.PRIMARY_COLOR
+
+
+def test_full_screen_screens_get_no_legacy_header():
+    """Redesigned screens render their own kit header/footer edge to edge; the
+    old back arrow + 'Step n of 5' row must not be added around them."""
+    import flet as ft
+    from unittest.mock import Mock
+    from src.ui.base_screen import BaseScreen
+
+    class NewScreen(BaseScreen):
+        FULL_SCREEN = True
+
+        def build(self):
+            return ft.Text("redesigned", data="new-screen")
+
+    page = Mock(spec=ft.Page)
+    page.controls = []
+    page.overlay = []
+    page.add = lambda *c: page.controls.extend(c)
+    NewScreen(page, {}).show(show_back=True, progress_text="Step 2 of 5")
+
+    def walk(c):
+        yield c
+        for attr in ("content", "controls"):
+            v = getattr(c, attr, None)
+            for child in (v if isinstance(v, list) else [v] if v is not None else []):
+                if isinstance(child, ft.Control):
+                    yield from walk(child)
+    everything = [x for root in page.controls for x in walk(root)]
+    assert any(getattr(x, "data", None) == "new-screen" for x in everything)
+    assert not any(isinstance(x, ft.IconButton) and x.icon == ft.Icons.ARROW_BACK for x in everything)
+    assert not any(isinstance(x, ft.Text) and "Step" in str(x.value) for x in everything)

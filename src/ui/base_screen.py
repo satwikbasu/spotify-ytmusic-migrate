@@ -58,6 +58,10 @@ class BaseScreen(ABC):
     
     # Animation duration in milliseconds
     FADE_IN_DURATION = 300
+
+    # Redesigned screens (src/ui/kit.py) set this: build() returns a complete
+    # header + body + footer screen, so show() adds no legacy back/step row.
+    FULL_SCREEN = False
     
     def __init__(self, page: ft.Page, app_state: Dict[str, Any]):
         """Initialize the base screen.
@@ -144,6 +148,14 @@ class BaseScreen(ABC):
             expand=True  # Allow content to expand and enable scrolling
         )
         
+        if self.FULL_SCREEN:
+            self.page.add(animated_content)
+            self.page.update()
+            animated_content.opacity = 1
+            self.page.update()
+            logger.debug(f"{self.__class__.__name__} displayed (full screen)")
+            return
+
         # Create header row for back button and progress
         header_controls = []
         

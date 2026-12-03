@@ -45,6 +45,8 @@ except ImportError:
 
 # Import application modules
 from config import app_config
+from src.ui import theme
+from src.utils import user_config
 from src.ui.screens.welcome_screen import WelcomeScreen
 from src.utils.cache_manager import CacheManager
 from src.utils import power
@@ -652,13 +654,19 @@ def main(page: ft.Page) -> None:
         
         # Configure page properties
         page.title = app_config.WINDOW_TITLE
-        page.window_width = app_config.WINDOW_WIDTH
-        page.window_height = app_config.WINDOW_HEIGHT
-        page.window_resizable = app_config.WINDOW_RESIZABLE
-        page.theme_mode = ft.ThemeMode.SYSTEM  # Follow OS theme
+        # page.window.* (Flet 0.28); the old page.window_width etc. are ignored,
+        # which is why the window never had the configured size.
+        page.window.width = app_config.WINDOW_WIDTH
+        page.window.height = app_config.WINDOW_HEIGHT
+        page.window.min_width = app_config.WINDOW_MIN_WIDTH
+        page.window.min_height = app_config.WINDOW_MIN_HEIGHT
+        page.window.resizable = app_config.WINDOW_RESIZABLE
+        # Fonts + Light/Dark themes from the design tokens; mode from Settings.
+        theme.apply(page, mode=user_config.get(user_config.APPEARANCE_KEY, "system"))
+        page.bgcolor = ft.Colors.SURFACE
         page.padding = 0
         
-        logger.info(f"Window configured: {page.window_width}x{page.window_height}")
+        logger.info(f"Window configured: {page.window.width}x{page.window.height}")
         
         # Initialize application state
         app_state = initialize_app_state()

@@ -20,14 +20,19 @@ import os
 # Window Configuration
 # ============================================================================
 
-WINDOW_WIDTH = 800
+WINDOW_WIDTH = 1100
 """Main window width in pixels."""
 
-WINDOW_HEIGHT = 600
+WINDOW_HEIGHT = 760
 """Main window height in pixels."""
 
-WINDOW_RESIZABLE = False
+WINDOW_RESIZABLE = True
 """Whether the main window can be resized by the user."""
+
+WINDOW_MIN_WIDTH = 860
+"""Smallest window the design supports (docs/design, 860 x 600)."""
+
+WINDOW_MIN_HEIGHT = 600
 
 WINDOW_TITLE = "Spotify to YouTube Music Migrator"
 """Application window title."""
