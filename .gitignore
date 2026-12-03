@@ -231,3 +231,6 @@ TEST_GAP_ANALYSIS.md
 oauth_test.json
 yt_oauth*.json
 .temp/
+
+# Subagent worktrees (temporary)
+.claude/worktrees/
