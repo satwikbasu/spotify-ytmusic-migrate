@@ -479,7 +479,7 @@ class MigrationManager:
                 top_up = [i for i in (playlist.get('top_up_into') or []) if i]
                 if top_up:
                     if self._playlists_exist(top_up):
-                        resume_state = {'youtube_playlist_ids': top_up}
+                        resume_state = {'youtube_playlist_ids': top_up, 'top_up': True}
                         logger.info(f"Topping up '{playlist_name}' in {len(top_up)} "
                                     f"existing YouTube Music playlist(s)")
                     else:

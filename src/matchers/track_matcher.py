@@ -11,7 +11,8 @@ from rapidfuzz import fuzz
 from src.utils.string_utils import (
     normalize_string,
     sanitize_for_search,
-    extract_featured_artists
+    extract_featured_artists,
+    strip_version_tags
 )
 
 
@@ -332,7 +333,9 @@ class TrackMatcher:
             track_name = track.get('name', '')
             
             # Extract featured artists from track name
-            clean_name, featured = extract_featured_artists(track_name)
+            # Release tags (Remastered 1996, Album Version (Edited)) say nothing
+            # about which song it is; compare titles without them.
+            clean_name, featured = extract_featured_artists(strip_version_tags(track_name))
             
             # Normalize track title
             normalized['title'] = normalize_string(clean_name)
@@ -356,7 +359,7 @@ class TrackMatcher:
             title = track.get('title', '')
             
             # Extract featured artists from title
-            clean_title, featured = extract_featured_artists(title)
+            clean_title, featured = extract_featured_artists(strip_version_tags(title))
             
             # Normalize title
             normalized['title'] = normalize_string(clean_title)

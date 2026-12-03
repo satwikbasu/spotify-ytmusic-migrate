@@ -41,7 +41,7 @@ def test_migrator_tops_up_the_existing_playlist_without_creating_one():
     call = client.add_playlist_items.call_args
     assert call.kwargs['playlistId'] == 'PL_OLD'
     assert call.kwargs['videoIds'] == ['v_Song 1', 'v_Song 2', 'v_Song 3']   # every song checked
-    assert call.kwargs['duplicates'] is True                                 # ones already there skipped
+    assert call.kwargs['duplicates'] is False
     assert report['playlist_ids'] == ['PL_OLD']
     assert report['resumed_from'] == 0
     assert report['matched_tracks'] == 3

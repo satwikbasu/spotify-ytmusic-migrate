@@ -141,6 +141,40 @@ def remove_noise_words(text: str) -> str:
     return result
 
 
+# Tags naming a release of the SAME recording. Spotify appends them ("Lost In
+# The World - Album Version (Edited)", "Brothers In Arms - Remastered 1996");
+# in a search query they pull in other songs and covers, which is how both
+# went unmatched. Tags naming a DIFFERENT recording (live, remix, acoustic,
+# "Taylor's Version") are deliberately not listed: they must still decide the match.
+_VERSION_WORDS = (
+    r"remaster(?:ed)?(?:\s+version)?|\d{4}\s+remaster(?:ed)?|remaster(?:ed)?\s+\d{4}"
+    r"|album\s+version|single\s+version|radio\s+(?:edit|version)|edit(?:ed)?(?:\s+version)?"
+    r"|clean(?:\s+version)?|explicit(?:\s+version)?|mono(?:\s+version)?|stereo(?:\s+version)?"
+    r"|original\s+version|bonus\s+track|deluxe(?:\s+edition)?|from\s+.+"
+)
+# A whole " - ..." suffix or (...)/[...] group made only of those tags.
+_VERSION_TAG = re.compile(
+    r"\s*(?:\s-\s+(?:(?:" + _VERSION_WORDS + r")[\s,;&/-]*)+(?:\((?:" + _VERSION_WORDS
+    + r")\))?\s*$|[\(\[]\s*(?:(?:" + _VERSION_WORDS + r")[\s,;&/-]*)+[\)\]])",
+    re.IGNORECASE)
+
+
+def strip_version_tags(title: str) -> str:
+    """'Lost In The World - Album Version (Edited)' -> 'Lost In The World'.
+
+    Only release tags are removed (see _VERSION_WORDS); 'Song - Live',
+    'Song (Remix)' and "Song (Taylor's Version)" are left as they are.
+    """
+    if not title:
+        return title
+    previous = None
+    cleaned = title
+    while cleaned != previous:  # tags can stack: "X - Album Version (Edited)"
+        previous = cleaned
+        cleaned = _VERSION_TAG.sub("", cleaned).strip()
+    return cleaned or title
+
+
 def sanitize_for_search(track_name: str, artists: List[str]) -> str:
     """Create a sanitized search query from track name and artists.
     
@@ -170,6 +204,8 @@ def sanitize_for_search(track_name: str, artists: List[str]) -> str:
     if not track_name:
         return ""
     
+    track_name = strip_version_tags(track_name)
+
     # Get primary artist (first in list)
     primary_artist = artists[0] if artists else ""
     

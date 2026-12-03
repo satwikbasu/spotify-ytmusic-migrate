@@ -396,7 +396,7 @@ def test_add_tracks_batch_single_batch(mock_sleep, migrator, mock_ytmusic):
     mock_ytmusic.add_playlist_items.assert_called_once_with(
         playlistId='PL123',
         videoIds=['v1', 'v2', 'v3'],
-        duplicates=True  # skip songs already there instead of refusing the batch
+        duplicates=False  # YouTube refuses duplicates; we only send missing songs
     )
 
 
@@ -727,7 +727,7 @@ def test_resume_skips_added_tracks_and_reuses_playlist(mock_sleep, migrator, moc
     searched = [c.args[0] for c in mock_searcher.search_track.call_args_list]
     assert searched == ['Song 4', 'Song 5']
     mock_ytmusic.add_playlist_items.assert_called_once_with(
-        playlistId='PL_EXISTING', videoIds=['v_Song 4', 'v_Song 5'], duplicates=True)
+        playlistId='PL_EXISTING', videoIds=['v_Song 4', 'v_Song 5'], duplicates=False)
     assert report['resumed_from'] == 3
     assert report['matched_tracks'] == 5          # whole job
     assert report['total_tracks'] == 5
@@ -846,7 +846,7 @@ def test_resume_continues_into_second_shard(mock_sleep, migrator, mock_ytmusic, 
     mock_ytmusic.create_playlist.assert_called_once_with(
         title='Huge (2)', description="Migrated from Spotify by spotify-yt-migrate")
     mock_ytmusic.add_playlist_items.assert_called_once_with(
-        playlistId='PL_2', videoIds=[f'v_t{n-1}', f'v_t{n}'], duplicates=True)
+        playlistId='PL_2', videoIds=[f'v_t{n-1}', f'v_t{n}'], duplicates=False)
     assert report['playlist_ids'] == ['PL_1', 'PL_2']
     assert report['matched_tracks'] == n
 

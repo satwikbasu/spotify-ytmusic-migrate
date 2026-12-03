@@ -269,3 +269,19 @@ def test_unpublished_extension_offers_the_install_guide_not_store_pages(screen, 
     opener.assert_not_called()                                    # no store page
     assert screen._yt_ext_waiting is True                         # still auto-detects
     hub.subscribe.assert_called()
+
+
+def test_an_expired_saved_session_is_refreshed_through_the_linked_extension(screen, hub):
+    """Real machine: the saved session had expired, so every launch needed a
+    Connect click although the extension was linked and could refresh it."""
+    hub.ports.return_value = [{"port_id": "p"}]
+    with patch.object(screen, "_start_youtube_connect") as connect:
+        screen._refresh_expired_youtube_session()
+    connect.assert_called_once()
+
+
+def test_without_a_linked_extension_an_expired_session_just_shows_connect(screen, hub):
+    hub.ports.return_value = []
+    with patch.object(screen, "_start_youtube_connect") as connect:
+        screen._refresh_expired_youtube_session()
+    connect.assert_not_called()

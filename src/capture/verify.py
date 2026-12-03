@@ -63,6 +63,12 @@ def verify_identity(client: Any, rate_limiter=None) -> VerifyResult:
             logger.warning("YouTube Music identity check: network error (%s: %s)",
                            type(exc).__name__, text[:200])
             return VerifyResult(False, "network")
+        # get_account_info found no signed-in account header: YouTube Music
+        # answered with its signed-out menu (cookies expired). That is a
+        # sign-out, not an unexplained failure.
+        if isinstance(exc, KeyError) and "activeAccountHeaderRenderer" in text:
+            logger.info("YouTube Music session is signed out (no account header)")
+            return VerifyResult(False, "signed_out")
         # Not an auth, rate or network error. Record what it actually was:
         # "rejected" alone left the first real-machine failures unexplained.
         logger.warning("YouTube Music identity check failed unexpectedly (%s: %s)",

@@ -6,7 +6,6 @@ caching, and batch addition of tracks to YouTube Music playlists.
 
 import time
 import logging
-from collections import Counter
 from typing import List, Dict, Optional, Callable, Any, Generator
 
 from ytmusicapi import YTMusic
@@ -263,6 +262,8 @@ class PlaylistMigrator:
         
         # Matches waiting to be written: list of {'track', 'video_id', 'confidence'}
         pending: List[Dict[str, Any]] = []
+        # Songs already in each destination playlist: {playlist_id: {videoId}}.
+        present: Dict[str, set] = {}
         # Source index up to which every track's outcome is durable on YouTube
         final_index = start_index
         
@@ -311,19 +312,21 @@ class PlaylistMigrator:
                 del pending[:len(chunk)]
                 
                 shard_id = ensure_shard(shard_index)
-                video_ids = [item['video_id'] for item in chunk]
-                added_list = self.add_tracks_batch(shard_id, video_ids)
-                # Two source tracks may match the same video; count per occurrence
-                remaining = Counter(added_list)
+                have = present.setdefault(shard_id, set())
+                # Only songs not already in the playlist, each once (two source
+                # tracks may match one video). A song already there is done.
+                to_send = list(dict.fromkeys(
+                    item['video_id'] for item in chunk if item['video_id'] not in have))
+                if to_send:
+                    have.update(self.add_tracks_batch(shard_id, to_send))
                 
                 for item in chunk:
-                    if remaining[item['video_id']] > 0:
-                        remaining[item['video_id']] -= 1
+                    if item['video_id'] in have:
                         matched_count += 1
                         match_scores.append(item['confidence'])
+                        added_total += 1
                     else:
                         record_failure(item['track'], self.REASON_ADD_REFUSED, item['index'])
-                added_total += len(added_list)
             
             final_index = upto_index
             emit_state(final_index)
@@ -332,6 +335,13 @@ class PlaylistMigrator:
         # previous behaviour and surfaces auth problems before any searching).
         if not shard_ids:
             ensure_shard(0)
+        else:
+            # Playlists from an earlier run (resume or top-up): read what they
+            # hold so no song is sent twice. A top-up also removes extra
+            # copies of a song (repairs playlists a past bug doubled).
+            for sid in shard_ids:
+                present[sid] = self._read_playlist_videos(
+                    sid, remove_extra_copies=bool(resume_state.get('top_up')))
         
         # Process each track past the resume point
         for idx in range(start_index + 1, total_tracks + 1):
@@ -530,7 +540,10 @@ class PlaylistMigrator:
         self._last_miss_errored = False
         for attempt in range(1, self.MAX_SEARCH_ATTEMPTS + 1):
             logger.debug(f"Fuzzy searching for: {track_name} (attempt {attempt})")
-            youtube_results = self.youtube_searcher.search_track(track_name, artists)
+            # Attempt 2 searches the title alone: the artist words can crowd
+            # the song out of the results. The matcher still checks the artist.
+            query_artists = [] if attempt == 2 else artists
+            youtube_results = self.youtube_searcher.search_track(track_name, query_artists)
             # Only the final attempt decides the reason: an error on attempt 1
             # followed by a real empty result on attempt 3 is a genuine miss.
             self._last_miss_errored = getattr(self.youtube_searcher, 'last_search_errored', False) is True
@@ -653,14 +666,15 @@ class PlaylistMigrator:
                     # Check rate limiter (blocks if necessary)
                     self.rate_limiter.check_limit()
                     
-                    # Add batch to playlist. duplicates=True is ytmusicapi's name
-                    # for DEDUPE_OPTION_SKIP: a song already in the playlist (a
-                    # resumed run, or two tracks matching one video) is skipped.
-                    # With the default, YouTube refuses the WHOLE batch.
+                    # duplicates=False (ytmusicapi's default): YouTube refuses an
+                    # add that would duplicate a song. NOT True: that sets
+                    # DEDUPE_OPTION_SKIP, which skips the duplicate CHECK and
+                    # adds every song again (a top-up doubled a whole playlist).
+                    # Callers send only songs not already in the playlist.
                     response = self.ytmusic_client.add_playlist_items(
                         playlistId=playlist_id,
                         videoIds=batch,
-                        duplicates=True
+                        duplicates=False
                     )
                     self.rate_limiter.record_request()
 
@@ -737,6 +751,63 @@ class PlaylistMigrator:
         
         return added
     
+    def _read_playlist_videos(self, playlist_id: str,
+                              remove_extra_copies: bool = False) -> set:
+        """The videoIds already in ``playlist_id``. With ``remove_extra_copies``
+        every song is left once (its first occurrence). If the playlist can't
+        be read, returns an empty set: adds still refuse duplicates."""
+        try:
+            self.rate_limiter.check_limit()
+            data = self.ytmusic_client.get_playlist(playlist_id, limit=None)
+            # ytmusicapi pages internally, 100 items per request
+            items = list((data or {}).get('tracks') or [])
+            for _ in range(max(1, -(-len(items) // 100))):
+                self.rate_limiter.record_request()
+        except YouTubeAuthError:
+            raise
+        except (YTMusicServerError, YTMusicUserError) as e:
+            if is_auth_error(e):
+                raise YouTubeAuthError(
+                    f"YouTube Music rejected the session while reading a playlist: {e}",
+                    cause=e) from e
+            logger.warning(f"Could not read playlist {playlist_id}: {e}")
+            return set()
+        except Exception as e:  # noqa: BLE001 - reading is an optimisation
+            logger.warning(f"Could not read playlist {playlist_id}: {e}")
+            return set()
+
+        seen: set = set()
+        extras: List[Dict[str, Any]] = []
+        for item in items:
+            vid = item.get('videoId')
+            if not vid:
+                continue
+            if vid in seen:
+                if item.get('setVideoId'):
+                    extras.append({'videoId': vid, 'setVideoId': item['setVideoId']})
+            seen.add(vid)
+        logger.info(f"Playlist {playlist_id} already holds {len(seen)} songs"
+                    + (f" ({len(extras)} extra copies)" if extras else ""))
+
+        if remove_extra_copies and extras:
+            try:
+                self.rate_limiter.check_limit()
+                response = self.ytmusic_client.remove_playlist_items(playlist_id, extras)
+                self.rate_limiter.record_request()
+                if self._add_succeeded(response):
+                    logger.info(f"Removed {len(extras)} extra copies from {playlist_id}")
+                else:
+                    logger.warning(f"YouTube Music refused to remove extra copies "
+                                   f"({self._add_status(response)})")
+            except YouTubeAuthError:
+                raise
+            except Exception as e:  # noqa: BLE001 - tidying must not stop the top-up
+                if is_auth_error(e):
+                    raise YouTubeAuthError(f"YouTube Music rejected the session: {e}",
+                                           cause=e) from e
+                logger.warning(f"Could not remove extra copies from {playlist_id}: {e}")
+        return seen
+
     @staticmethod
     def _add_status(response: Any) -> str:
         if isinstance(response, dict):
@@ -757,7 +828,7 @@ class PlaylistMigrator:
             try:
                 self.rate_limiter.check_limit()
                 response = self.ytmusic_client.add_playlist_items(
-                    playlistId=playlist_id, videoIds=[video_id], duplicates=True)
+                    playlistId=playlist_id, videoIds=[video_id], duplicates=False)
                 self.rate_limiter.record_request()
             except YouTubeAuthError:
                 raise

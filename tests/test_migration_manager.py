@@ -879,7 +879,7 @@ def test_top_up_queues_a_job_that_writes_into_the_existing_playlist(manager, moc
     manager.migrate_playlists([{'id': 'sp1', 'name': 'NOV', 'tracks': TRACKS,
                                 'top_up_into': ['PL_OLD']}])
     kwargs = manager.background_worker.add_job.call_args.kwargs
-    assert kwargs['resume_state'] == {'youtube_playlist_ids': ['PL_OLD']}
+    assert kwargs['resume_state'] == {'youtube_playlist_ids': ['PL_OLD'], 'top_up': True}
     mock_ytmusic_client.get_playlist.assert_called_once_with('PL_OLD', limit=1)
 
 
@@ -897,7 +897,7 @@ def test_top_up_never_turns_an_unclear_error_into_a_duplicate(manager, mock_ytmu
     manager.migrate_playlists([{'id': 'sp1', 'name': 'NOV', 'tracks': TRACKS,
                                 'top_up_into': ['PL_OLD']}])
     assert manager.background_worker.add_job.call_args.kwargs['resume_state'] == {
-        'youtube_playlist_ids': ['PL_OLD']}
+        'youtube_playlist_ids': ['PL_OLD'], 'top_up': True}
 
 
 def test_a_normal_move_has_no_destination(manager):

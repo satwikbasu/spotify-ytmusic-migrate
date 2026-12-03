@@ -78,13 +78,16 @@ def test_one_bad_song_no_longer_keeps_the_rest_of_the_batch_out():
     assert [f['spotify_track']['id'] for f in report['failed_tracks']] == ['s2']
 
 
-def test_adds_skip_songs_already_in_the_playlist_instead_of_refusing_the_batch():
-    """duplicates=True is ytmusicapi's DEDUPE_OPTION_SKIP."""
+def test_adds_never_ask_youtube_to_add_duplicates():
+    """ytmusicapi's duplicates=True sets DEDUPE_OPTION_SKIP, which skips the
+    duplicate CHECK and adds every song again: a top-up on a real account
+    doubled a whole playlist. This test used to assert True (it encoded the
+    misreading); duplicates must stay False."""
     client = _client(lambda playlistId, videoIds, **kw: OK)
     m, _ = _migrator(client)
     m.migrate_playlist('P', _tracks(2))
     for call in client.add_playlist_items.call_args_list:
-        assert call.kwargs['duplicates'] is True
+        assert call.kwargs['duplicates'] is False
 
 
 def test_two_tracks_matching_one_video_are_both_counted_once_it_is_in():

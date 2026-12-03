@@ -1088,8 +1088,24 @@ class WelcomeScreen(BaseScreen):
                     except Exception:
                         name = None
                     self._complete_youtube(yt, name)
+                else:
+                    self._refresh_expired_youtube_session()
         except Exception as e:
             logger.warning(f"Could not restore previous session: {e}")
+
+    def _refresh_expired_youtube_session(self) -> None:
+        """The saved YouTube Music session expired (sign-in cookies rotate).
+        If the extension is already linked, fetch a fresh one now, so the user
+        doesn't have to click Connect on every launch. Otherwise the card
+        simply shows Connect, as before."""
+        hub = self.app_state.get('capture_hub')
+        try:
+            linked = bool(hub is not None and hub.ports())
+        except Exception:  # noqa: BLE001
+            linked = False
+        if linked:
+            logger.info("Saved YouTube Music session expired; refreshing it through the extension")
+            self._start_youtube_connect()
 
     def show(self, show_back: bool = False, progress_text: Optional[str] = None) -> None:
         """Show the screen, then silently restore any saved connections."""
