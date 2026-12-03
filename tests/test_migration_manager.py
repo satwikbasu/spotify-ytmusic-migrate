@@ -865,3 +865,41 @@ class TestGetBatchProgress:
         b = manager.get_batch_progress(['j1'])
         assert b['throttle']['throttled'] is True
         assert b['all_done'] is False
+
+
+# ---------------------------------------------------------------- top-up
+
+TRACKS = [{'id': 't1', 'name': 'Song', 'artists': ['A']}]
+
+
+def test_top_up_queues_a_job_that_writes_into_the_existing_playlist(manager, mock_ytmusic_client):
+    """Only songs missing from the earlier run's playlist get added (the
+    migrator starts at track 0 with that destination; adds skip duplicates)."""
+    mock_ytmusic_client.get_playlist = Mock(return_value={'id': 'PL_OLD', 'tracks': []})
+    manager.migrate_playlists([{'id': 'sp1', 'name': 'NOV', 'tracks': TRACKS,
+                                'top_up_into': ['PL_OLD']}])
+    kwargs = manager.background_worker.add_job.call_args.kwargs
+    assert kwargs['resume_state'] == {'youtube_playlist_ids': ['PL_OLD']}
+    mock_ytmusic_client.get_playlist.assert_called_once_with('PL_OLD', limit=1)
+
+
+def test_top_up_of_a_playlist_deleted_on_youtube_music_makes_a_new_one(manager, mock_ytmusic_client):
+    mock_ytmusic_client.get_playlist = Mock(
+        side_effect=Exception("Server returned HTTP 404: Not Found."))
+    manager.migrate_playlists([{'id': 'sp1', 'name': 'NOV', 'tracks': TRACKS,
+                                'top_up_into': ['PL_GONE']}])
+    assert manager.background_worker.add_job.call_args.kwargs['resume_state'] is None
+
+
+def test_top_up_never_turns_an_unclear_error_into_a_duplicate(manager, mock_ytmusic_client):
+    """A network blip while checking must not make a second playlist."""
+    mock_ytmusic_client.get_playlist = Mock(side_effect=ConnectionError("reset"))
+    manager.migrate_playlists([{'id': 'sp1', 'name': 'NOV', 'tracks': TRACKS,
+                                'top_up_into': ['PL_OLD']}])
+    assert manager.background_worker.add_job.call_args.kwargs['resume_state'] == {
+        'youtube_playlist_ids': ['PL_OLD']}
+
+
+def test_a_normal_move_has_no_destination(manager):
+    manager.migrate_playlists([{'id': 'sp1', 'name': 'NOV', 'tracks': TRACKS}])
+    assert manager.background_worker.add_job.call_args.kwargs['resume_state'] is None

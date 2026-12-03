@@ -620,7 +620,7 @@ class PlaylistSelectionScreen(BaseScreen):
         if p.get('id') in self.already_moved:
             out.append(self._badge("Already moved", "successContainer", "onSuccessContainer",
                                    ft.Icons.CHECK_ROUNDED, kind="already-moved",
-                                   tooltip="Moving it again creates a new playlist on YouTube Music."))
+                                   tooltip="Moved before. Starting it again lets you top it up with any missing songs."))
         if n == 0 and not self._is_unreadable(p):
             out.append(self._badge("Empty", "", "onSurfaceVariant", outlined=True, kind="empty"))
         return out
@@ -775,51 +775,63 @@ class PlaylistSelectionScreen(BaseScreen):
         except Exception as ex:  # noqa: BLE001
             logger.debug(f"Could not open dialog: {ex}")
 
+    def _top_up_ids(self, p: Dict[str, Any]) -> List[str]:
+        """The YouTube Music playlist(s) the last completed run made for ``p``."""
+        info = self.already_moved.get(p.get('id')) or {}
+        return [i for i in (info.get('youtube_playlist_ids') or []) if i]
+
     def _confirm_repeats(self, chosen: List[Dict[str, Any]],
                          repeats: List[Dict[str, Any]]) -> ft.AlertDialog:
-        """Some picks were moved before: skip them (default) or make second copies."""
-        rest = [p for p in chosen if p not in repeats]
+        """Some picks were moved before. Top up (default) adds only the songs
+        missing from the playlist already on YouTube Music; a new copy makes a
+        second playlist; skip leaves them out."""
+        repeat_ids = {p.get('id') for p in repeats}
+        rest = [p for p in chosen if p.get('id') not in repeat_ids]
+        one = len(repeats) == 1
 
         def close(_=None):
             dialog.open = False
             self._update()
 
+        def top_up(_=None):
+            close()
+            self._proceed([dict(p, top_up_into=self._top_up_ids(p))
+                           if p.get('id') in repeat_ids and self._top_up_ids(p) else p
+                           for p in chosen])
+
+        def new_copy(_=None):
+            close()
+            self._proceed(chosen)
+
         def skip(_=None):
             close()
             self._proceed(rest)
 
-        def again(_=None):
-            close()
-            self._proceed(chosen)
-
-        if len(repeats) == 1:
-            title = f"You've already moved \u201c{repeats[0].get('name') or 'this playlist'}\u201d"
-            body = ("Moving it again makes a second copy on YouTube Music. "
-                    "The first one stays as it is.")
-        else:
-            title = f"You've already moved {len(repeats)} of these"
-            body = ("Moving them again makes second copies on YouTube Music. "
-                    "The first ones stay as they are.")
-        actions: List[ft.Control] = [kit.text_button(self.page, "Cancel", on_click=close)]
+        name = repeats[0].get('name') or 'this playlist'
+        title = (f"You've already moved \u201c{name}\u201d" if one
+                 else f"You've already moved {len(repeats)} of these")
+        body = ("Top up adds only the songs that are missing from "
+                + ("it" if one else "them") + " on YouTube Music \u2014 nothing gets doubled. "
+                "Or make a second copy" + (", or skip " + ("it" if one else "them")
+                                          + " and move the rest." if rest else "."))
+        actions: List[ft.Control] = [
+            kit.text_button(self.page, "Cancel", on_click=close),
+            kit.text_button(self.page, "New copy" if one else "New copies", on_click=new_copy),
+        ]
         if rest:
-            n = len(rest)
-            body += (f" Skip {'it' if len(repeats) == 1 else 'them'} and we'll move the other "
-                     f"{'playlist' if n == 1 else f'{n} playlists'}.")
-            actions += [kit.outlined_button(self.page, "Move again", on_click=again),
-                        kit.primary_button(self.page, "Skip it" if len(repeats) == 1 else "Skip those",
-                                           on_click=skip, large=False)]
-        else:
-            actions.append(kit.primary_button(self.page, "Move again", on_click=again, large=False))
+            actions.append(kit.outlined_button(self.page, "Skip " + ("it" if one else "those"),
+                                               on_click=skip))
+        actions.append(kit.primary_button(self.page, "Top up", on_click=top_up, large=False))
         dialog = ft.AlertDialog(
             modal=True, bgcolor=self._c("surfaceContainerHigh"),
             shape=ft.RoundedRectangleBorder(radius=RADIUS["xl"]),
             title=ft.Column([
-                ft.Container(ft.Icon(ft.Icons.CONTENT_COPY_ROUNDED, size=24,
+                ft.Container(ft.Icon(ft.Icons.PLAYLIST_ADD_CHECK_ROUNDED, size=24,
                                      color=self._c("onPrimaryContainer")),
                              width=48, height=48, border_radius=RADIUS["full"],
                              bgcolor=self._c("primaryContainer"), alignment=ft.alignment.center),
                 self._t(title, "headlineSmall")], spacing=16, tight=True),
-            content=ft.Container(self._t(body, "bodyLarge", "onSurfaceVariant"), width=412),
+            content=ft.Container(self._t(body, "bodyLarge", "onSurfaceVariant"), width=440),
             actions=actions, actions_alignment=ft.MainAxisAlignment.END, data="repeats")
         self.repeats_dialog = dialog
         self._open_dialog(dialog)

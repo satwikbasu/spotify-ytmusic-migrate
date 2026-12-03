@@ -272,49 +272,78 @@ def test_start_with_nothing_moved_before_goes_straight_on():
     assert s.repeats_dialog is None
 
 
-def test_start_with_a_repeat_asks_and_skip_moves_only_the_rest():
+MOVED = {'completed': True, 'youtube_playlist_ids': ['PL_OLD']}
+
+
+def _click(dialog, label):
+    next(a for a in dialog.actions if a.text == label).on_click(None)
+
+
+def test_start_with_a_repeat_asks_and_top_up_is_the_main_choice():
     """Audit: re-running NOV '26 silently made a second playlist."""
-    s = _ready(moved={'p1': {'completed': True}})
+    s = _ready(moved={'p1': MOVED})
     with patch.object(s, "_start_migration") as start:
         s.on_start_migration_click()
         start.assert_not_called()
         d = s.repeats_dialog
         assert d.data == "repeats"
         assert "Road trip" in d.title.controls[1].value
-        assert _labels(d) == ["Cancel", "Move again", "Skip it"]
-        d.actions[2].on_click(None)                # Skip it
+        assert _labels(d) == ["Cancel", "New copy", "Skip it", "Top up"]
+        _click(d, "Top up")
+    sent = start.call_args.args[0]
+    assert [p['id'] for p in sent] == ['p1', 'p2']
+    assert sent[0]['top_up_into'] == ['PL_OLD']      # into the existing playlist
+    assert 'top_up_into' not in sent[1]               # p2 was never moved: a normal move
+
+
+def test_new_copy_moves_everything_picked_into_new_playlists():
+    s = _ready(moved={'p1': MOVED})
+    with patch.object(s, "_start_migration") as start:
+        s.on_start_migration_click()
+        _click(s.repeats_dialog, "New copy")
+    sent = start.call_args.args[0]
+    assert [p['id'] for p in sent] == ['p1', 'p2']
+    assert not any('top_up_into' in p for p in sent)
+
+
+def test_skip_moves_only_the_rest():
+    s = _ready(moved={'p1': MOVED})
+    with patch.object(s, "_start_migration") as start:
+        s.on_start_migration_click()
+        _click(s.repeats_dialog, "Skip it")
     assert [p['id'] for p in start.call_args.args[0]] == ['p2']
 
 
-def test_move_again_moves_everything_picked():
-    s = _ready(moved={'p1': {'completed': True}})
-    with patch.object(s, "_start_migration") as start:
-        s.on_start_migration_click()
-        s.repeats_dialog.actions[1].on_click(None)  # Move again
-    assert [p['id'] for p in start.call_args.args[0]] == ['p1', 'p2']
-
-
 def test_cancel_starts_nothing():
-    s = _ready(moved={'p1': {'completed': True}})
+    s = _ready(moved={'p1': MOVED})
     with patch.object(s, "_start_migration") as start:
         s.on_start_migration_click()
-        s.repeats_dialog.actions[0].on_click(None)
+        _click(s.repeats_dialog, "Cancel")
     start.assert_not_called()
 
 
 def test_when_every_pick_is_a_repeat_there_is_nothing_to_skip_to():
-    s = _ready(moved={'p1': {}, 'p2': {}})
+    s = _ready(moved={'p1': MOVED, 'p2': MOVED})
     s.on_start_migration_click()
-    assert _labels(s.repeats_dialog) == ["Cancel", "Move again"]
+    assert _labels(s.repeats_dialog) == ["Cancel", "New copies", "Top up"]
     assert s.repeats_dialog.title.controls[1].value == "You've already moved 2 of these"
 
 
+def test_a_repeat_without_a_known_playlist_is_moved_normally_on_top_up():
+    """Older history rows may not say which playlist was made."""
+    s = _ready(moved={'p1': {'completed': True}})
+    with patch.object(s, "_start_migration") as start:
+        s.on_start_migration_click()
+        _click(s.repeats_dialog, "Top up")
+    assert not any('top_up_into' in p for p in start.call_args.args[0])
+
+
 def test_skipping_can_bring_a_big_run_under_the_confirm_threshold():
-    s = _ready(moved={'p1': {}})
+    s = _ready(moved={'p1': MOVED})
     s.playlists[0]['tracks_count'] = mod.BIG_RUN_SONGS + 1     # p1 is the huge one
     with patch.object(s, "_start_migration") as start:
         s.on_start_migration_click()
-        s.repeats_dialog.actions[2].on_click(None)
+        _click(s.repeats_dialog, "Skip it")
     assert s.big_run_dialog is None
     assert [p['id'] for p in start.call_args.args[0]] == ['p2']
 

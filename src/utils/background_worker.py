@@ -325,6 +325,13 @@ class BackgroundWorker:
             logger.error(f"Failed to create migration job: {str(e)}")
             raise
         
+        # A new job that writes into existing playlists (a top-up) records its
+        # destination now: a crash before the first write must resume into the
+        # same playlist, not create a second one.
+        if not is_resume and resume_state and resume_state.get('youtube_playlist_ids'):
+            self._update_job_progress(job_id, None, None,
+                                      youtube_playlist_ids=resume_state['youtube_playlist_ids'])
+
         # Add job to queue
         self.job_queue.put(job)
         

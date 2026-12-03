@@ -17,6 +17,7 @@ collapsible playlist list, and a footer with the background note and
 Stop / Pause / Resume. The settings gear is disabled while a job runs.
 """
 
+import asyncio
 import logging
 import math
 import threading
@@ -336,8 +337,12 @@ class MigrationProgressScreen(BaseScreen):
             if resume_ids:
                 job_ids = resume_ids
             else:
-                job_ids = self.migration_manager.migrate_playlists(
-                    playlists=selected_playlists, progress_callback=self.on_progress_update)
+                # Off the UI thread: queueing fetches every playlist's songs from
+                # Spotify (and checks a top-up's playlist still exists), which
+                # froze the window on a big selection.
+                job_ids = await asyncio.get_running_loop().run_in_executor(
+                    None, lambda: self.migration_manager.migrate_playlists(
+                        playlists=selected_playlists, progress_callback=self.on_progress_update))
 
             self.job_ids = list(job_ids or [])
             self.app_state['migration_job_ids'] = self.job_ids

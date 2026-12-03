@@ -384,6 +384,11 @@ class MigrationManager:
                 - 'name' (str): Playlist name
                 Optional:
                 - 'tracks' (List[Dict]): Pre-fetched tracks (skips fetch)
+                - 'top_up_into' (List[str]): YouTube Music playlist ids from an
+                  earlier run. The songs go into those playlists instead of a
+                  new one; songs already there are skipped (adds use
+                  DEDUPE_OPTION_SKIP), so only missing ones are added. Falls
+                  back to a new playlist when they no longer exist.
             progress_callback (Optional[Callable]): Progress update callback.
                 Called for each track processed: (playlist_name, current, total, track_name)
         
@@ -469,13 +474,26 @@ class MigrationManager:
                                 )
                     return wrapper
                 
+                # Top-up: write into the earlier run's playlists, from track 0.
+                resume_state = None
+                top_up = [i for i in (playlist.get('top_up_into') or []) if i]
+                if top_up:
+                    if self._playlists_exist(top_up):
+                        resume_state = {'youtube_playlist_ids': top_up}
+                        logger.info(f"Topping up '{playlist_name}' in {len(top_up)} "
+                                    f"existing YouTube Music playlist(s)")
+                    else:
+                        logger.warning(f"The YouTube Music playlist for '{playlist_name}' is "
+                                       f"gone; making a new one instead of topping up")
+
                 # Add job to background worker
                 job_id = self.background_worker.add_job(
                     playlist_name=playlist_name,
                     playlist_id=playlist_id,
                     tracks=tracks,
                     migrator_func=self.playlist_migrator.migrate_playlist,
-                    progress_callback=create_progress_wrapper(playlist_name)
+                    progress_callback=create_progress_wrapper(playlist_name),
+                    resume_state=resume_state
                 )
                 
                 job_ids.append(job_id)
@@ -596,6 +614,27 @@ class MigrationManager:
 
     # Job statuses after which a job will never do more work.
     TERMINAL_STATUSES = ('completed', 'failed')
+
+    # Text of the errors YouTube Music gives for a playlist that no longer exists.
+    _GONE_MARKERS = ("404", "not found", "does not exist", "doesn't exist", "unavailable")
+
+    def _playlists_exist(self, youtube_playlist_ids: List[str]) -> bool:
+        """True unless YouTube Music clearly says one of them is gone (deleted
+        by the user since). Any other problem counts as "exists": topping up
+        an existing playlist is safer than silently making a duplicate, and an
+        auth problem will pause the job on its first write anyway."""
+        for pid in youtube_playlist_ids:
+            try:
+                self.rate_limiter.check_limit()
+                self.ytmusic_client.get_playlist(pid, limit=1)
+                self.rate_limiter.record_request()
+            except Exception as e:  # noqa: BLE001 - classified below
+                if any(m in str(e).lower() for m in self._GONE_MARKERS):
+                    logger.info(f"YouTube Music playlist {pid} is gone: {e}")
+                    return False
+                logger.warning(f"Could not check YouTube Music playlist {pid} ({e}); "
+                               f"assuming it still exists")
+        return True
 
     def get_already_migrated(self, playlist_ids: List[str]) -> Dict[str, Dict[str, Any]]:
         """Which of these Spotify playlists were already migrated.

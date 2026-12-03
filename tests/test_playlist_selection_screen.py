@@ -442,7 +442,7 @@ class TestRowsAndBadges:
         rows = {r.data: r for r in screen.playlist_list.controls}
         badge = find(rows['row:w'], "badge:already-moved")[0]
         assert "Already moved" in texts(badge)
-        assert badge.tooltip == "Moving it again creates a new playlist on YouTube Music."
+        assert badge.tooltip == "Moved before. Starting it again lets you top it up with any missing songs."
         assert "badge:already-moved" not in badge_kinds(rows['row:o'])
         screen.on_everything_toggle()
         assert any(r.data == 'row:w' and r.on_click is not None for r in screen.playlist_list.controls)
