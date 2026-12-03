@@ -209,8 +209,80 @@ class TestMainWiring:
         assert page.window.prevent_close is True
         assert callable(page.window.on_event)
         guard_start.assert_called_once()
-        # app_state is left untouched for the screens
-        assert app_state == {}
+        # The guard is reachable from cleanup (tray Quit has no other handle on it).
+        assert isinstance(app_state['sleep_guard'], main.SleepGuard)
+
+    def test_main_pushes_prevent_close_to_the_client(self):
+        """In Flet 0.28 window attributes only reach the client on update()."""
+        import flet as ft
+        page = MagicMock(spec=ft.Page)
+        page.overlay = []
+        page.window = MagicMock()
+        seen = []
+        page.update.side_effect = lambda *a: seen.append(page.window.prevent_close)
+        with patch('main.initialize_app_state', return_value={}), \
+             patch('main.WelcomeScreen'), patch.object(main.SleepGuard, 'start'):
+            main.main(page)
+        assert True in seen
+
+    def test_second_copy_request_shows_the_window(self):
+        import flet as ft
+        page = MagicMock(spec=ft.Page)
+        page.overlay = []
+        page.window = MagicMock()
+        hub = Mock()
+        app_state = {'capture_hub': hub}
+        with patch('main.initialize_app_state', return_value=app_state), \
+             patch('main.WelcomeScreen'), patch.object(main.SleepGuard, 'start'):
+            main.main(page)
+        hub.on_show_request()
+        assert page.window.visible is True
+
+
+class TestHideToBackgroundHooks:
+    def test_second_close_while_hidden_does_not_stack_a_second_tray(self):
+        app_state = {'migration_manager': _manager(current_job={'job_id': 'j'}),
+                     'tray_icon': Mock()}
+        with patch.object(main.TrayIcon, 'start') as start:
+            assert main.hide_to_background(_page(), app_state) == 'tray'
+        start.assert_not_called()
+
+    def test_hook_is_told_how_the_window_was_hidden(self):
+        """The UI redesign attaches the first-close 'Still running' toast here."""
+        seen = []
+        app_state = {'migration_manager': _manager(current_job={'job_id': 'j'}),
+                     'on_hidden_to_background': seen.append}
+        with patch.object(main.TrayIcon, 'start', return_value=True):
+            main.hide_to_background(_page(), app_state)
+        assert seen == ['tray']
+
+    def test_broken_hook_never_breaks_hiding(self):
+        app_state = {'migration_manager': _manager(current_job={'job_id': 'j'}),
+                     'on_hidden_to_background': Mock(side_effect=RuntimeError)}
+        page = _page()
+        with patch.object(main.TrayIcon, 'start', return_value=True):
+            assert main.hide_to_background(page, app_state) == 'tray'
+        assert page.window.visible is False
+
+
+class TestTrayIconImage:
+    def test_ships_a_tray_png_and_uses_it(self):
+        from PIL import Image
+        assert main.TRAY_ICON_PATH.is_file()
+        image = main.TrayIcon._make_image()
+        assert isinstance(image, Image.Image) and image.size[0] >= 16
+
+    def test_falls_back_to_a_drawn_icon_when_png_missing(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(main, 'TRAY_ICON_PATH', tmp_path / 'nope.png')
+        assert main.TrayIcon._make_image().size[0] >= 16
+
+    def test_menu_has_show_and_quit_entries(self):
+        """Built against the real pystray API, but never started."""
+        import pystray
+        tray = main.TrayIcon(on_show=Mock(), on_quit=Mock())
+        menu = tray._build_menu(pystray)
+        assert [item.text for item in menu.items] == ["Show", "Quit (stops migration)"]
+        assert menu.items[0].default is True
 
 
 class TestSleepGuard:

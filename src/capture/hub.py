@@ -101,6 +101,9 @@ class CaptureHub:
         self.account_name = ""
         self.address: Optional[str] = None
         self._stopping = False
+        # Called (on an IPC thread) when a second copy of the app asks this one
+        # to bring its window to the front. Set by main.py.
+        self.on_show_request: Optional[Callable[[], None]] = None
 
     # ---- lifecycle --------------------------------------------------------
 
@@ -180,6 +183,11 @@ class CaptureHub:
         reason = "eof"
         try:
             first = protocol.loads(conn.recv_bytes(MAX_MESSAGE_BYTES))
+            if first.get("type") == "show_window":
+                # A second app copy, not a browser port: answer and hang up.
+                self._on_show_window_request()
+                conn.send_bytes(protocol.dumps({"v": 1, "type": "show_window_ack"}))
+                return
             if first.get("type") != "port_opened":
                 raise protocol.ProtocolError("bad_frame", "expected port_opened")
             port = Port(conn, first.get("argv"))
@@ -212,6 +220,15 @@ class CaptureHub:
                 conn.close()
             except Exception:
                 pass
+
+    def _on_show_window_request(self) -> None:
+        cb = self.on_show_request
+        if cb is None:
+            return
+        try:
+            cb()
+        except Exception:
+            logger.exception("show-window request failed")
 
     # ---- extension messages ----------------------------------------------
 
