@@ -648,7 +648,7 @@ class ResultsScreen(BaseScreen):
 
     def _on_settings_click(self, e=None) -> None:
         from src.ui.screens.settings_screen import SettingsScreen
-        self.navigate_to(SettingsScreen)
+        SettingsScreen.open_from(self)
 
     def on_open_playlist_click(self, playlist_url: str) -> None:
         try:

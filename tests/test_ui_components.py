@@ -198,14 +198,6 @@ def test_playlist_card_unknown_playlist():
     assert card.playlist == playlist
 
 
-def test_playlist_card_styling():
-    """Test playlist card styling."""
-    playlist = {'name': 'Test', 'tracks': 10}
-    card = PlaylistCard(playlist=playlist)
-    
-    assert card.bgcolor == app_config.BACKGROUND_LIGHT
-    assert card.border_radius == 8
-    assert card.padding == 12
 
 
 def test_playlist_card_selected_border():

@@ -707,4 +707,4 @@ class PlaylistSelectionScreen(BaseScreen):
 
     def _open_settings(self, e=None) -> None:
         from src.ui.screens.settings_screen import SettingsScreen
-        self.navigate_to(SettingsScreen, show_back=True)
+        SettingsScreen.open_from(self)

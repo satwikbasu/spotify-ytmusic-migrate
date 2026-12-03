@@ -639,7 +639,7 @@ class WelcomeScreen(BaseScreen):
 
     def _on_settings_click(self, e=None) -> None:
         from src.ui.screens.settings_screen import SettingsScreen
-        self.navigate_to(SettingsScreen, show_back=True)
+        SettingsScreen.open_from(self)
 
     def on_continue_click(self, e) -> None:
         """Navigate to playlist selection once both services are connected."""
