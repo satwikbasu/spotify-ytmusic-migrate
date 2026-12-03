@@ -111,6 +111,15 @@ class TrackMatcher:
             >>> score > 90  # Should be very high match
             True
         """
+        return self._score_parts(spotify_track, youtube_track)['score']
+    
+    def _score_parts(
+        self,
+        spotify_track: Dict[str, Any],
+        youtube_track: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        """Score one candidate and keep the sub-scores (title, artist,
+        duration difference in seconds or None) so a miss can be explained."""
         # Normalize track data
         norm_spotify = self.normalize_track_data(spotify_track, "spotify")
         norm_youtube = self.normalize_track_data(youtube_track, "youtube")
@@ -136,6 +145,7 @@ class TrackMatcher:
             )
         
         # 4. Duration validation and scoring (5% weight + multiplier)
+        duration_diff = None
         duration_multiplier = 1.0
         duration_bonus = 0.0
         
@@ -147,7 +157,8 @@ class TrackMatcher:
             
             # Auto-reject if duration difference too large
             if duration_diff > self.DURATION_REJECT:
-                return 0.0
+                return {'score': 0.0, 'title': title_score, 'artist': artist_score,
+                        'duration_diff': duration_diff}
             
             # Calculate duration bonus and multiplier based on accuracy
             if duration_diff <= self.DURATION_EXCELLENT:
@@ -171,9 +182,39 @@ class TrackMatcher:
             duration_bonus * self.DURATION_WEIGHT
         ) * duration_multiplier
         
-        # Cap at 100 and return
-        return min(combined_score, 100.0)
-    
+        return {'score': min(combined_score, 100.0), 'title': title_score,
+                'artist': artist_score, 'duration_diff': duration_diff}
+
+    def explain_candidates(
+        self,
+        spotify_track: Dict[str, Any],
+        youtube_results: List[Dict[str, Any]],
+        top: int = 3
+    ) -> List[Dict[str, Any]]:
+        """Best ``top`` candidates with their sub-scores, for logging a miss.
+
+        Uses the same scoring as match_track, so what is logged is exactly what
+        was compared. Each row: video_id, title, artist, duration_seconds,
+        score, title_score, artist_score, duration_diff (seconds, None when the
+        candidate has no duration).
+        """
+        rows = []
+        for yt in youtube_results or []:
+            parts = self._score_parts(spotify_track, yt)
+            rows.append({
+                'video_id': yt.get('videoId'),
+                'title': yt.get('title'),
+                'artist': ', '.join(a.get('name', '') for a in (yt.get('artists') or [])
+                                    if isinstance(a, dict)),
+                'duration_seconds': yt.get('duration_seconds'),
+                'score': parts['score'],
+                'title_score': parts['title'],
+                'artist_score': parts['artist'],
+                'duration_diff': parts['duration_diff'],
+            })
+        rows.sort(key=lambda r: r['score'], reverse=True)
+        return rows[:top]
+
     def match_track(
         self,
         spotify_track: Dict[str, Any],

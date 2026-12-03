@@ -86,6 +86,15 @@ class BackgroundWorker:
         'failed_tracks': 'INTEGER DEFAULT 0',
     }
     
+    # Running counters for the progress display. Kept apart from the resume
+    # columns above on purpose: matched_tracks is the DURABLE count (written
+    # to YouTube) that a resume starts from, while the live count also
+    # includes matches still waiting for the next flush.
+    LIVE_COLUMNS = {
+        'live_matched': 'INTEGER DEFAULT 0',
+        'live_failed': 'INTEGER DEFAULT 0',
+    }
+
     # Job parked because the YouTube Music session expired mid-job. Distinct
     # from 'failed' (nothing is wrong with the job) and from a user pause.
     # Resumes via resume_auth_paused_jobs() once a fresh client is injected.
@@ -152,7 +161,7 @@ class BackgroundWorker:
                 """)
                 
                 # Resume columns: add any that an older database lacks
-                for column, decl in self.RESUME_COLUMNS.items():
+                for column, decl in {**self.RESUME_COLUMNS, **self.LIVE_COLUMNS}.items():
                     self._ensure_column(cursor, 'migrations', column, decl)
                 
                 # Create index for status queries
@@ -382,7 +391,10 @@ class BackgroundWorker:
                             failed: int = 0
                         ):
                             # Update database with latest counters
-                            self._update_job_progress(job_id, current, total)
+                            self._update_job_progress(
+                                job_id, current, total,
+                                live_matched=matched, live_failed=failed
+                            )
                             
                             # Forward progress to caller if callback supplied
                             if job['progress_callback']:
@@ -679,7 +691,7 @@ class BackgroundWorker:
                 updates.append("last_track_id = ?")
                 params.append(last_track_id)
             
-            for column in self.RESUME_COLUMNS:
+            for column in (*self.RESUME_COLUMNS, *self.LIVE_COLUMNS):
                 if column in state and state[column] is not None:
                     value = state[column]
                     if column == 'youtube_playlist_ids' and not isinstance(value, str):
@@ -897,18 +909,19 @@ class BackgroundWorker:
                 SELECT status, processed_tracks, total_tracks, playlist_name,
                        playlist_id, created_at, started_at, completed_at, error_message,
                        youtube_playlist_ids, added_tracks, last_added_index,
-                       matched_tracks, failed_tracks
+                       matched_tracks, failed_tracks, live_matched, live_failed
                 FROM migrations
                 WHERE job_id = ?
             """, (job_id,))
-            
+
             row = cursor.fetchone()
-            
+
             if not row:
                 raise ValueError(f"Job {job_id} not found")
-            
+
             resume_state = self._row_resume_state(row)
-            
+            finished = row['status'] in ('completed', 'failed')
+
             return {
                 'status': row['status'],
                 'progress': row['processed_tracks'],
@@ -922,14 +935,74 @@ class BackgroundWorker:
                 'youtube_playlist_ids': resume_state['youtube_playlist_ids'],
                 'added_tracks': resume_state['added_tracks'],
                 'last_added_index': resume_state['last_added_index'],
-                'matched_tracks': resume_state['matched_tracks'],
-                'failed_tracks': resume_state['failed_tracks'],
+                # Progress display: the running count, never below the durable
+                # one. Once the job has finished the durable count is final
+                # (a failed add can leave it below the last live count).
+                'matched_tracks': (
+                    resume_state['matched_tracks'] if finished
+                    else max(resume_state['matched_tracks'], row['live_matched'] or 0)),
+                'failed_tracks': (
+                    resume_state['failed_tracks'] if finished
+                    else max(resume_state['failed_tracks'], row['live_failed'] or 0)),
             }
         
         except sqlite3.Error as e:
             logger.error(f"Failed to get job status: {str(e)}")
             raise
-    
+
+    def get_completed_migrations(self, playlist_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+        """Which Spotify playlists already have a ``completed`` job.
+
+        Backs the "Already moved" badge. Re-migrating stays allowed (it makes a
+        new destination playlist); this only reports history.
+
+        Args:
+            playlist_ids: Spotify playlist ids to look up.
+
+        Returns:
+            One entry per requested id: ``completed`` (bool), ``completed_at``
+            (latest completion time as stored, or None), ``youtube_playlist_ids``
+            (destination ids of that latest job), ``run_count`` (completed jobs)
+            and ``all_youtube_playlist_ids`` (every destination id across
+            completed jobs, oldest first).
+        """
+        ids = [pid for pid in dict.fromkeys(playlist_ids or []) if pid]
+        result: Dict[str, Dict[str, Any]] = {
+            pid: {'completed': False, 'completed_at': None,
+                  'youtube_playlist_ids': [], 'run_count': 0,
+                  'all_youtube_playlist_ids': []}
+            for pid in ids
+        }
+        if not ids:
+            return result
+        try:
+            cursor = self.cache_manager.connection.cursor()
+            for start in range(0, len(ids), 500):  # stay under SQLite's variable cap
+                chunk = ids[start:start + 500]
+                marks = ','.join('?' * len(chunk))
+                cursor.execute(
+                    f"""SELECT playlist_id, completed_at, youtube_playlist_ids
+                        FROM migrations
+                        WHERE status = 'completed' AND playlist_id IN ({marks})
+                        ORDER BY completed_at ASC, rowid ASC""",
+                    chunk
+                )
+                for row in cursor.fetchall():
+                    try:
+                        yt_ids = json.loads(row['youtube_playlist_ids'] or '[]')
+                    except (TypeError, ValueError):
+                        yt_ids = []
+                    entry = result[row['playlist_id']]
+                    entry['completed'] = True
+                    entry['completed_at'] = row['completed_at']  # ascending: last wins
+                    entry['youtube_playlist_ids'] = list(yt_ids)
+                    entry['run_count'] += 1
+                    entry['all_youtube_playlist_ids'].extend(yt_ids)
+        except sqlite3.Error as e:
+            logger.error(f"Failed to read completed migrations: {str(e)}")
+            raise
+        return result
+
     def get_all_jobs(
         self,
         status: Optional[str] = None,

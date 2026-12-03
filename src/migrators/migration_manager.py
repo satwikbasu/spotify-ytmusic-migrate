@@ -594,6 +594,21 @@ class MigrationManager:
     # Job statuses after which a job will never do more work.
     TERMINAL_STATUSES = ('completed', 'failed')
 
+    def get_already_migrated(self, playlist_ids: List[str]) -> Dict[str, Dict[str, Any]]:
+        """Which of these Spotify playlists were already migrated.
+
+        Data for the "Already moved" badge. Migrating again is still allowed
+        (it creates a new destination playlist); nothing here blocks it.
+
+        Returns:
+            ``{spotify_playlist_id: {completed, completed_at,
+            youtube_playlist_ids, run_count, all_youtube_playlist_ids}}`` with
+            one entry per requested id, read from completed rows of the job
+            table. ``completed_at`` and ``youtube_playlist_ids`` describe the
+            latest completed run.
+        """
+        return self.background_worker.get_completed_migrations(playlist_ids)
+
     def get_batch_progress(self, job_ids: List[str]) -> Dict[str, Any]:
         """Aggregate progress for one run's jobs (read-only, from the job rows).
 

@@ -83,7 +83,9 @@ class TestFailedTracksTable:
 class TestMigratorRecordsFailures:
     def test_unmatched_and_error_tracks_persisted(self, db_path):
         cache = CacheManager(db_path)
-        m = _migrator(cache, [('v1', 90.0), (None, 0.0), RuntimeError('kaput')])
+        # a miss is searched 3 times before it is recorded: it consumes 3 results
+        m = _migrator(cache, [('v1', 90.0), (None, 0.0), (None, 0.0), (None, 0.0),
+                              RuntimeError('kaput')])
         report = m.migrate_playlist('P', _tracks(3), playlist_id='p')
         assert len(report['failed_tracks']) == 2
         cache.close()
@@ -106,11 +108,13 @@ class TestMigratorRecordsFailures:
         _migrator(cache, [(None, 0.0)]).migrate_playlist('P', tracks)
         assert len(cache.get_failed_tracks('pp')) == 1
 
-    def test_fresh_run_clears_old_resume_keeps(self, db_path):
+    def test_new_run_keeps_old_failure_records_and_resume_keeps(self, db_path):
         cache = CacheManager(db_path)
         cache.record_failed_track('p', {'id': 'old', 'name': 'Old'}, 'r')
         _migrator(cache, [('v', 90.0)]).migrate_playlist('P', _tracks(1), playlist_id='p')
-        assert cache.get_failed_tracks('p') == []
+        # a new run must not destroy persisted failure detail
+        assert [r['name'] for r in cache.get_failed_tracks('p')] == ['Old']
+        cache.clear_failed_tracks('p')
         cache.record_failed_track('p', {'id': 't1', 'name': 'Song 1'}, 'r')
         m = _migrator(cache, [('v', 90.0)])
         m.migrate_playlist('P', _tracks(2), playlist_id='p',
