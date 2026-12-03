@@ -53,6 +53,23 @@ _NETWORK_WORDS = ("connection", "network", "name resolution", "max retries", "un
                   "timed out", "timeout", "getaddrinfo")
 
 
+# The fetched library is kept in app_state so Back, Settings and Start do not
+# re-fetch it every time S2 is rebuilt. It belongs to one Spotify connection and
+# one Liked Songs preference; Refresh, a new connection or a changed preference
+# fetches fresh.
+LIBRARY_KEY = "spotify_library"
+# Picks survive a trip to Settings (Back to Connect still clears them).
+SELECTION_KEY = "s2_selection"
+
+
+def cached_library(app_state: dict, spotify_client, include_liked: bool) -> Optional[List[Dict[str, Any]]]:
+    entry = app_state.get(LIBRARY_KEY)
+    if (entry and spotify_client is not None and entry.get("client") is spotify_client
+            and entry.get("include_liked") == include_liked):
+        return entry.get("items")
+    return None
+
+
 def _round_half_up(x: float) -> int:
     return int(math.floor(x + 0.5))
 
@@ -166,6 +183,9 @@ class PlaylistSelectionScreen(BaseScreen):
     def build(self) -> ft.Control:
         page = self.page
         self.include_liked_songs = user_config.get_include_liked_songs()
+        saved = self.app_state.pop(SELECTION_KEY, None)
+        if saved is not None:
+            self.everything, self.selected_playlists = saved[0], set(saved[1])
 
         self._status_host = ft.Column(spacing=12, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
         self._everything_host = ft.Container()
@@ -238,13 +258,25 @@ class PlaylistSelectionScreen(BaseScreen):
 
     async def load_playlists(self, use_cache: bool = True) -> None:
         """Fetch the library (off the UI thread) and show it, or an E15/E16/E18 state."""
-        logger.info("Loading playlists from Spotify")
         await asyncio.sleep(0.1)  # let the screen mount first
+        self.include_liked_songs = user_config.get_include_liked_songs()
+        spotify_client = self.app_state.get('spotify_client')
+        cached = cached_library(self.app_state, spotify_client,
+                                self.include_liked_songs) if use_cache else None
+        if cached is not None:
+            # Already fetched this session: show it now. "Already moved" is a local
+            # lookup, refreshed every time because a migration may just have ended.
+            logger.info("Showing the library fetched earlier this session")
+            moved = await asyncio.get_running_loop().run_in_executor(
+                None, self._lookup_already_moved, cached)
+            self.set_playlists(cached, moved)
+            return
+
+        logger.info("Loading playlists from Spotify")
         self.lib_state = LOADING
         self._render()
 
         try:
-            spotify_client = self.app_state.get('spotify_client')
             if not spotify_client:
                 raise ValueError("Spotify client not found in app state")
             if self.fetcher is None:
@@ -258,14 +290,14 @@ class PlaylistSelectionScreen(BaseScreen):
                     self.app_state['rate_limiter'] = rate_limiter
                 self.fetcher = SpotifyFetcher(spotify_client=spotify_client,
                                               rate_limiter=rate_limiter, cache_manager=cache_manager)
-            self.include_liked_songs = user_config.get_include_liked_songs()
-
             def work():
                 items = self.fetcher.get_user_playlists(
                     use_cache=use_cache, include_liked_songs=self.include_liked_songs)
                 return items, self._lookup_already_moved(items)
 
             items, moved = await asyncio.get_running_loop().run_in_executor(None, work)
+            self.app_state[LIBRARY_KEY] = {"client": spotify_client, "items": items,
+                                           "include_liked": self.include_liked_songs}
             self.set_playlists(items, moved)
         except ValueError as e:
             logger.error(f"Configuration error: {e}")
@@ -707,4 +739,5 @@ class PlaylistSelectionScreen(BaseScreen):
 
     def _open_settings(self, e=None) -> None:
         from src.ui.screens.settings_screen import SettingsScreen
+        self.app_state[SELECTION_KEY] = (self.everything, sorted(self.selected_playlists))
         SettingsScreen.open_from(self)

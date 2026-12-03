@@ -361,6 +361,11 @@ class SettingsScreen(BaseScreen):
         self.set_threshold(app_config.DEFAULT_MATCH_THRESHOLD)
         self._rerender()
 
+    def set_include_liked_songs(self, enabled: bool) -> None:
+        """Choose shows Liked Songs as a playlist when on. The library cached for
+        Choose was fetched with the old preference, so it is fetched fresh next time."""
+        user_config.set_include_liked_songs(enabled)
+
     def set_notifications(self, enabled: bool) -> None:
         user_config.set_notifications_enabled(enabled)
 
@@ -806,6 +811,28 @@ class SettingsScreen(BaseScreen):
             kit.text(HELPER_TEXT, self.page, "bodyMedium", "onSurfaceVariant"),
         ], spacing=SPACE["sm"]), data="matching")
 
+    def _switch(self, value: bool, on_change, data: str) -> ft.Switch:
+        return ft.Switch(
+            value=value, on_change=on_change,
+            active_track_color=self._c("primary"), thumb_color=self._c("onPrimary"),
+            inactive_track_color=self._c("surfaceContainerHighest"),
+            inactive_thumb_color=self._c("outline"), track_outline_color=self._c("primary" if value else "outline"),
+            thumb_icon=ft.Icons.CHECK_ROUNDED, data=data)
+
+    def _library(self) -> ft.Control:
+        switch = self._switch(user_config.get_include_liked_songs(),
+                              lambda e: self.set_include_liked_songs(bool(e.control.value)),
+                              "liked_songs_switch")
+        self.liked_songs_switch = switch
+        return kit.card(self.page, ft.Row([
+            ft.Column([
+                kit.text("Include Liked Songs", self.page, "bodyLarge"),
+                kit.text("Songs you’ve liked on Spotify show up as a playlist you can move.",
+                         self.page, "bodyMedium", "onSurfaceVariant"),
+            ], spacing=2, expand=True),
+            switch], alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+            vertical_alignment=ft.CrossAxisAlignment.CENTER), padding=14, data="library")
+
     def _notifications(self) -> ft.Control:
         enabled = user_config.get_notifications_enabled()
         switch = ft.Switch(
@@ -886,6 +913,7 @@ class SettingsScreen(BaseScreen):
     def build(self) -> ft.Control:
         sections = [
             self._section("Accounts", self._accounts()),
+            self._section("Library", self._library()),
             self._section("Matching", self._matching()),
             self._section("Notifications", self._notifications()),
             self._section("Appearance", self._appearance()),

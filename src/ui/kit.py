@@ -235,10 +235,22 @@ def skeleton(page, width: Optional[int] = None, height: int = 16, radius: int = 
                         animate_opacity=theme.motion("skeletonPulse"), data="skeleton")
 
 
+# Placeholder marks in assets/brand/ (vector, so sharp at any size and DPI); swap
+# in the official assets there without touching any screen.
+SERVICE_MARKS = {
+    "spotify": "brand/service-spotify.svg",
+    "youtube": "brand/service-youtube-music.svg",
+    "youtube_music": "brand/service-youtube-music.svg",
+}
+
+
 def service_mark(page, service: str, size: int = 40) -> ft.Container:
-    """Logo slot for Spotify / YouTube Music. Official marks go in assets/brand/;
-    until then a neutral circle (the design's placeholder)."""
-    return ft.Container(width=size, height=size, border_radius=RADIUS["full"],
-                        bgcolor=_c(page, "surfaceContainerHighest"),
-                        border=ft.border.all(1, _c(page, "outlineVariant")),
-                        data=f"mark:{service}")
+    """Logo for Spotify / YouTube Music; unknown services get the neutral circle."""
+    src = SERVICE_MARKS.get(service)
+    if src is None:
+        return ft.Container(width=size, height=size, border_radius=RADIUS["full"],
+                            bgcolor=_c(page, "surfaceContainerHighest"),
+                            border=ft.border.all(1, _c(page, "outlineVariant")),
+                            data=f"mark:{service}")
+    return ft.Container(ft.Image(src=src, width=size, height=size, fit=ft.ImageFit.CONTAIN),
+                        width=size, height=size, data=f"mark:{service}")
