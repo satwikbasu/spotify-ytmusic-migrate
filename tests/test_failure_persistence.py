@@ -204,9 +204,12 @@ class TestResultsScreenRealList:
                                   'failed_count': 1, 'failed_tracks': []}],
         }
         screen = ResultsScreen(page, state)
-        failed = screen.results[0]['failed_tracks']
-        assert failed[0]['name'] == 'Lost Song'
+        # The redesigned screen keeps the persisted rows in screen.failures
+        # (song/artist/playlist/reason) instead of filling result['failed_tracks'].
+        failed = screen.failures
+        assert failed[0]['song'] == 'Lost Song'
         assert failed[0]['artist'] == 'Band'
-        assert failed[0]['failure_reason'] == 'No match found above threshold'
+        assert failed[0]['playlist'] == 'Mix'
+        assert failed[0]['reason'] == 'No match found above threshold'
         assert screen.duration == pytest.approx(2 * 3600)
-        screen.build()  # renders the "View 1 failed" button without error
+        screen.build()  # renders the summary with its View action without error
