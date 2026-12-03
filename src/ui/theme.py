@@ -152,6 +152,26 @@ def color(page, role: str) -> str:
     return TOKENS["color"][current_mode(page)][role]
 
 
+# Role names Flet 0.28 resolves against the ACTIVE theme at render time, so they
+# follow Light/Dark by themselves. Verified by rendering: surfaceContainer*
+# roles do not resolve by name (surfaceContainerLow rendered black;
+# surfaceContainerHighest rendered Flutter's default, not our token), and extras
+# like success have no name at all. Those come from the tokens as hex for the
+# rendered mode, so screens must re-apply them when the theme mode changes.
+NAME_RESOLVABLE = {
+    role for role in TOKENS["color"]["light"]
+    if snake(role) in SCHEME_FIELDS and hasattr(ft.Colors, snake(role).upper())
+}
+
+
+def role_color(page, role: str) -> str:
+    """The colour to use for a token role: its theme NAME where Flet resolves it
+    (auto Light/Dark), otherwise the token hex for the page's rendered mode."""
+    if role in NAME_RESOLVABLE:
+        return getattr(ft.Colors, snake(role).upper())
+    return color(page, role)
+
+
 _MODES = {"light": ft.ThemeMode.LIGHT, "dark": ft.ThemeMode.DARK, "system": ft.ThemeMode.SYSTEM}
 
 

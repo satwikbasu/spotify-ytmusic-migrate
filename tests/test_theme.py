@@ -122,3 +122,24 @@ def test_non_material_styles_are_still_available():
     """'mono' (the Client ID field) is not a TextTheme role but must be usable."""
     mono = theme.text_style("mono")
     assert mono.font_family.startswith("JetBrains Mono")
+
+
+class _Page:
+    theme_mode = ft.ThemeMode.DARK
+
+
+def test_role_colours_follow_the_theme_by_name_where_flet_can():
+    """Measured by rendering in Flet 0.28: 'primary' etc. resolve by NAME against
+    the active theme, so they switch Light/Dark by themselves."""
+    assert theme.role_color(_Page(), "primary") == ft.Colors.PRIMARY
+    assert theme.role_color(_Page(), "outlineVariant") == ft.Colors.OUTLINE_VARIANT
+
+
+@pytest.mark.parametrize("role", ["surfaceContainerLowest", "surfaceContainerLow",
+                                  "surfaceContainer", "surfaceContainerHigh",
+                                  "surfaceContainerHighest", "success", "warningContainer"])
+def test_roles_flet_cannot_resolve_by_name_come_from_the_tokens(role):
+    """Also measured: by name, surfaceContainerLow rendered BLACK, and
+    surfaceContainerHighest rendered Flutter's default instead of our token. Cards
+    and panels use these, so they must be the token hex for the rendered mode."""
+    assert theme.role_color(_Page(), role) == theme.TOKENS["color"]["dark"][role]
