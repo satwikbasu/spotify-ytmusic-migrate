@@ -236,7 +236,8 @@ class ResultsScreen(BaseScreen):
 
     def _format_duration(self, seconds: float) -> str:
         if seconds < 60:
-            return f"{int(seconds)} seconds"
+            n = max(1, int(seconds))
+            return f"{n} second{'s' if n != 1 else ''}"
         if seconds < 3600:
             minutes = int(seconds / 60)
             return f"{minutes} minute{'s' if minutes != 1 else ''}"
@@ -351,7 +352,8 @@ class ResultsScreen(BaseScreen):
         if self.missing_count > 0:
             parts.append(self._summary_row(
                 ft.Icons.SEARCH_OFF_ROUNDED,
-                self._t(f"{self.missing_count:,} songs couldn't be found on YouTube Music", "titleSmall"),
+                self._t(f"{self.missing_count:,} {_plural(self.missing_count, 'song', 'songs')} "
+                        f"couldn't be found on YouTube Music", "titleSmall"),
                 "Usually these simply aren't in YouTube Music's catalogue.",
                 [kit.text_button(self.page, "View", on_click=self.on_view_not_found_click,
                                  icon=ft.Icons.LIST_ROUNDED),
@@ -395,7 +397,7 @@ class ResultsScreen(BaseScreen):
 
         icon = (ft.Icon(ft.Icons.BLOCK_ROUNDED, size=22, color=self._c("onSurfaceVariant")) if stopped
                 else ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED, size=22, color=self._c("success")))
-        meta: List[ft.Control] = [self._t(f"{got:,}/{total:,}", "mono", "onSurfaceVariant", size=12)]
+        meta: List[ft.Control] = [self._t(f"{got:,}/{total:,}", "labelMedium", "onSurfaceVariant")]
         if k:
             meta.append(self._t(f"· split into {k}", "bodySmall", "onSurfaceVariant", size=13))
         if stopped:
@@ -449,8 +451,8 @@ class ResultsScreen(BaseScreen):
         if total == 0:
             return ""
         if shown == total:
-            return f"{total:,} songs"
-        return f"Showing {shown:,} of {total:,} songs"
+            return f"{total:,} {_plural(total, 'song', 'songs')}"
+        return f"Showing {shown:,} of {total:,} {_plural(total, 'song', 'songs')}"
 
     def _playlist_counts(self) -> Dict[str, int]:
         counts: Dict[str, int] = {}
@@ -559,6 +561,7 @@ class ResultsScreen(BaseScreen):
             field = ft.TextField(value=self.nf_query, hint_text="Search songs or artists", border=ft.InputBorder.NONE,
                                  text_style=theme.text_style("bodyLarge"), hint_style=theme.text_style(
                                      "bodyLarge", color=self._c("onSurfaceVariant")),
+                                 color=self._c("onSurface"), cursor_color=self._c("primary"),
                                  content_padding=ft.padding.only(top=0, bottom=0), expand=True, height=40,
                                  on_change=self._on_nf_query, data="search")
             self._nf_clear = ft.IconButton(ft.Icons.CLOSE_ROUNDED, icon_size=20,

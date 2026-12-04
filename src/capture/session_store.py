@@ -24,13 +24,13 @@ class SessionStore:
         self._key_path = key_path or paths.master_key_path()
 
     def _get_key(self) -> bytes:
+        # The app's one master key, from the OS keystore (file fallback only
+        # without one). Reading master.key directly here once made a SECOND,
+        # different key in a plaintext file next to the keystore key, so the
+        # saved session became unreadable on the next launch.
         if self._key is None:
-            from src.utils.encryption import generate_key, load_key, save_key
-            try:
-                self._key = load_key(self._key_path)
-            except FileNotFoundError:
-                self._key = generate_key()
-                save_key(self._key, self._key_path)
+            from src.utils.encryption import ensure_master_key
+            self._key = ensure_master_key(self._key_path)
         return self._key
 
     def exists(self) -> bool:

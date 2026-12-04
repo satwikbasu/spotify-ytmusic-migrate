@@ -454,9 +454,18 @@ def ensure_master_key(key_path: str = DEFAULT_KEY_PATH) -> bytes:
                     os.remove(expanded)
                     logger.info("Removed leftover plaintext master key file")
                 else:
-                    logger.warning(
-                        "A master key file exists at %s but differs from the "
-                        "keystore key; using the keystore key.", expanded)
+                    # Nothing reads data with this key any more (the keystore
+                    # key wins), so it is only a plaintext secret on disk.
+                    try:
+                        os.remove(expanded)
+                    except OSError as err:
+                        logger.warning("Could not remove a stray master key file at %s (%s)",
+                                       expanded, type(err).__name__)
+                    else:
+                        logger.warning(
+                            "Removed a stray master key file at %s that didn't match the "
+                            "keystore key. Anything saved with it (such as a YouTube Music "
+                            "session) is set up again by connecting once more.", expanded)
             logger.debug("Loaded master key from OS keystore")
             return key
 

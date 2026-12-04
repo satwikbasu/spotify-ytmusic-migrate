@@ -66,6 +66,9 @@ class MigrationProgressScreen(BaseScreen):
     COMPLETION_DELAY_SECONDS = 2.0
     # The ETA needs this many songs moved in this session to be meaningful.
     ETA_MIN_TRACKS = 50
+    # A small run gets an estimate sooner (a 25-song playlist never reached 50).
+    ETA_MIN_TRACKS_FLOOR = 5
+    ETA_MIN_SECONDS = 20
     # "Reconnected automatically." stays visible this long.
     RECONNECTED_HOLD_SECONDS = 5.0
     # Auto-collapse the playlist list above this many playlists.
@@ -755,10 +758,15 @@ class MigrationProgressScreen(BaseScreen):
                 "computer — it resumes by itself.")
 
     def calculate_estimated_time(self) -> str:
-        """ETA from the measured rate; before 50 songs it says it is still working it out."""
+        """ETA from the measured rate. It waits for 15% of the run's songs (at
+        least 5, at most 50) and 20 s of measured work; before that it says it
+        is still working it out."""
         baseline = self._baseline_processed or 0
         moved = max(0, self.processed_tracks - baseline)
-        if moved < self.ETA_MIN_TRACKS or self._active_seconds <= 0 or not self.total_tracks:
+        to_do = max(0, (self.total_tracks or 0) - baseline)
+        needed = min(self.ETA_MIN_TRACKS, max(self.ETA_MIN_TRACKS_FLOOR, -(-to_do * 15 // 100)))
+        if (moved < needed or self._active_seconds < self.ETA_MIN_SECONDS
+                or not self.total_tracks):
             return "Working out how long this will take…"
         rate = moved / self._active_seconds                # songs per second
         remaining = max(0, self.total_tracks - self.processed_tracks)
@@ -901,7 +909,7 @@ class MigrationProgressScreen(BaseScreen):
         return ft.Container(
             ft.Row([ft.Container(self._chip(kind), width=148, alignment=ft.alignment.center_left),
                     ft.Column(name_col, spacing=2, expand=True),
-                    ft.Text(count, style=theme.text_style("mono", size=13), color=_c(p, "onSurfaceVariant"))],
+                    ft.Text(count, style=theme.text_style("labelLarge"), color=_c(p, "onSurfaceVariant"))],
                    spacing=SPACE["md"], vertical_alignment=ft.CrossAxisAlignment.CENTER),
             bgcolor=_c(p, "surfaceContainerLow"), padding=ft.padding.symmetric(horizontal=20, vertical=10 if note else 18), data=f"job:{index}")
 

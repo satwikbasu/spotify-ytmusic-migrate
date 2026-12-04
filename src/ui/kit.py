@@ -67,6 +67,12 @@ def header(page, step: Optional[int] = None, on_settings: Optional[Callable] = N
         tooltip="Settings" if settings_enabled else settings_disabled_reason,
         data="settings",
     )
+    if not settings_enabled:
+        # Flutter shows no tooltip on a disabled button, so hovering the dimmed
+        # gear explained nothing (a tester read Windows' own "Close" tooltip
+        # instead). The wrapper carries the reason.
+        gear = ft.Container(content=gear, tooltip=settings_disabled_reason,
+                            data="settings_disabled")
     middle = stepper(page, step) if step is not None else ft.Container()
     return ft.Container(
         content=ft.Row([ft.Container(brand, expand=1), middle,

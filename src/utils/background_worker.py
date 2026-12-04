@@ -537,9 +537,14 @@ class BackgroundWorker:
         with self.job_queue.mutex:
             for job in list(self.job_queue.queue):
                 cancelled.append(job['id'])
+            removed = len(self.job_queue.queue)
             self.job_queue.queue.clear()
-            self.job_queue.unfinished_tasks = 0
-            self.job_queue.all_tasks_done.notify_all()
+            # Only the removed jobs will never call task_done(); the one in
+            # progress still will. Zeroing the counter made that call raise
+            # "task_done() called too many times" on a real Stop.
+            self.job_queue.unfinished_tasks = max(0, self.job_queue.unfinished_tasks - removed)
+            if self.job_queue.unfinished_tasks == 0:
+                self.job_queue.all_tasks_done.notify_all()
         with self.current_job_lock:
             if self.current_job is not None:
                 cancelled.append(self.current_job['id'])

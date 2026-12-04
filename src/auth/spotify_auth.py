@@ -27,6 +27,9 @@ from urllib.parse import urlsplit
 import spotipy
 from spotipy.oauth2 import RequestHandler, SpotifyOauthError, SpotifyPKCE
 import requests.exceptions
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 LOOPBACK_HOST = "127.0.0.1"
@@ -45,6 +48,37 @@ _POLL_SECONDS = 0.25
 # already in use, so a stale instance could receive the redirect. Exclusive use
 # makes a busy port fail loudly instead.
 _EXCLUSIVE_ADDR_USE = getattr(socket, "SO_EXCLUSIVEADDRUSE", None)
+
+
+TOKEN_URL = "https://accounts.spotify.com/api/token"
+
+
+def client_id_exists(client_id: str, redirect_uri: str, timeout: float = 8.0) -> Optional[bool]:
+    """Ask Spotify whether ``client_id`` is a real app, before the browser opens.
+
+    A wrong ID is otherwise only reported on Spotify's own page after sign-in,
+    so the app waited the whole login timeout (a release test hit 3 minutes).
+    Redeeming a dummy code answers ``invalid_client`` for an unknown app and
+    ``invalid_grant`` for a real one; no account, secret or user data is
+    involved. Returns True/False, or None when the answer is unclear (offline,
+    timeout, anything unexpected): then the normal login simply proceeds.
+    """
+    try:
+        import requests
+        resp = requests.post(TOKEN_URL, timeout=timeout, data={
+            "grant_type": "authorization_code", "code": "client-id-check",
+            "redirect_uri": redirect_uri, "client_id": client_id,
+            "code_verifier": "c" * 43,
+        })
+        error = (resp.json() or {}).get("error")
+    except Exception as e:  # noqa: BLE001 - never block a login on the check
+        logger.debug(f"Client ID check skipped: {type(e).__name__}")
+        return None
+    if error == "invalid_client":
+        return False
+    if error in ("invalid_grant", "invalid_request"):
+        return True
+    return None
 
 
 class SpotifyLoginCancelled(Exception):

@@ -268,7 +268,13 @@ class TokenManager:
             return sp_client
             
         except Exception as e:
-            logger.error(f"Spotify authentication failed: {str(e)}")
+            # Cancel and the 3-minute timeout are the user's own outcomes, not
+            # faults: log them at INFO so ERROR lines stay meaningful.
+            from src.auth.spotify_auth import SpotifyLoginCancelled, SpotifyLoginTimeout
+            if isinstance(e, (SpotifyLoginCancelled, SpotifyLoginTimeout)):
+                logger.info(f"Spotify sign-in ended: {str(e)}")
+            else:
+                logger.error(f"Spotify authentication failed: {str(e)}")
             raise RuntimeError(f"Spotify authentication failed: {str(e)}") from e
     
     def authenticate_youtube(self, rate_limiter=None) -> YTMusic:

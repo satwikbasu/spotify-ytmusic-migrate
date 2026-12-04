@@ -285,3 +285,15 @@ def test_without_a_linked_extension_an_expired_session_just_shows_connect(screen
     with patch.object(screen, "_start_youtube_connect") as connect:
         screen._refresh_expired_youtube_session()
     connect.assert_not_called()
+
+
+def test_the_install_guide_closes_itself_when_youtube_music_connects(screen, hub, monkeypatch):
+    from src.capture import constants
+    monkeypatch.setattr(constants, "EXTENSION_PUBLISHED", False)
+    screen.on_youtube_connect_click(None)
+    with patch("src.ui.extension_install.open_extension_folder", return_value=True):
+        screen.youtube_error_row.controls[0].on_click(None)         # Add to Chrome
+    guide = screen.install_guide
+    guide.open = True                     # what Flet's page.open() does on a real page
+    screen._complete_youtube(Mock(), "Sam")
+    assert guide.open is False

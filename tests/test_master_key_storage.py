@@ -188,3 +188,31 @@ def test_a_real_missing_backend_still_points_at_the_keystore(no_backend, key_pat
     with caplog.at_level(logging.WARNING, logger="src.utils.encryption"):
         ensure_master_key(key_path)
     assert "No usable OS keystore found" in " ".join(r.getMessage() for r in caplog.records)
+
+
+# ---------------------------------------------------------------- one key, everywhere
+
+def test_the_youtube_session_uses_the_keystore_key_not_a_file_of_its_own(fake_keyring, tmp_path):
+    """Real machine: after the key moved into Credential Manager, saving the
+    YouTube session still read master.key directly; finding none, it wrote a
+    SECOND, different key there in plaintext. Next launch the keystore key won
+    and the session was unreadable (InvalidToken)."""
+    from src.capture.session_store import SessionStore
+    key_path = str(tmp_path / "master.key")
+    app_key = ensure_master_key(key_path)                    # TokenManager, first
+    store = SessionStore(path=str(tmp_path / "s.enc"), key_path=key_path)
+    store.save({"cookie": "c", "authorization": "SAPISIDHASH x"}, "Sam")
+    assert not os.path.exists(key_path)                      # no plaintext key appeared
+    again = SessionStore(path=str(tmp_path / "s.enc"), key_path=key_path)
+    assert again.load() == ({"cookie": "c", "authorization": "SAPISIDHASH x"}, "Sam")
+    assert ensure_master_key(key_path) == app_key
+
+
+def test_a_stray_key_file_that_differs_from_the_keystore_is_removed(fake_keyring, key_path, caplog):
+    keystore_key = ensure_master_key(key_path)
+    with open(key_path, "wb") as fh:
+        fh.write(generate_key())                             # what the old bug left behind
+    with caplog.at_level(logging.WARNING, logger="src.utils.encryption"):
+        assert ensure_master_key(key_path) == keystore_key
+    assert not os.path.exists(key_path)
+    assert "Removed a stray master key file" in caplog.text

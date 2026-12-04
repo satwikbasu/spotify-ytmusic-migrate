@@ -61,3 +61,11 @@ def fake_keyring():
     keyring.set_keyring(backend)
     yield backend
     keyring.set_keyring(previous)
+
+
+@pytest.fixture(autouse=True)
+def no_spotify_client_id_check(monkeypatch):
+    """The pre-login Client ID check is a network call: off in tests unless a
+    test asks for it (None = 'unclear', so the login proceeds as before)."""
+    import src.auth.spotify_auth as spotify_auth
+    monkeypatch.setattr(spotify_auth, "client_id_exists", lambda *a, **k: None)

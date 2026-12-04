@@ -115,7 +115,7 @@ def test_pause_lets_the_current_playlist_finish_and_starts_no_other(cache, worke
 
 # ------------------------------------------------------------ stop
 
-def test_stop_ends_the_playlist_in_progress_quickly_and_keeps_its_songs(cache, worker):
+def test_stop_ends_the_playlist_in_progress_quickly_and_keeps_its_songs(cache, worker, caplog):
     yt = FakeYTMusic()
     m = _migrator(yt, delay=0.05)
     first = worker.add_job('A', 'pa', _tracks(200, 'a'), m.migrate_playlist)   # ~10 s of work
@@ -130,6 +130,10 @@ def test_stop_ends_the_playlist_in_progress_quickly_and_keeps_its_songs(cache, w
     assert _status(cache, first) == 'cancelled'
     assert _status(cache, second) == 'cancelled'
     assert 'PL2' not in yt.playlists                     # B never started
+    # Real machine: Stop logged "task_done() called too many times" (the
+    # queue's counter was zeroed while a playlist was still in progress).
+    assert "Unexpected error in worker loop" not in caplog.text
+    worker.job_queue.join()                              # counter consistent: returns
     written = yt.songs('PL1')
     assert 5 <= len(written) < 200                       # matched songs were saved
     assert len(written) == len(set(written))

@@ -410,6 +410,23 @@ class TestEta:
         live._active_seconds = 100           # 0.5 songs/s -> 1000 left = 2000 s
         assert live.calculate_estimated_time() == "About 33 minutes left"
 
+    def test_a_small_run_gets_an_estimate_after_a_few_songs(self, live):
+        """Release test: a 25-song playlist showed 'Working out…' until the end."""
+        live._baseline_processed = 0
+        live.total_tracks = 25
+        live._active_seconds = 30
+        live.processed_tracks = 4
+        assert live.calculate_estimated_time() == "Working out how long this will take…"
+        live.processed_tracks = 5                # 15% of 25 rounds up to 4; floor is 5
+        assert live.calculate_estimated_time() != "Working out how long this will take…"
+
+    def test_never_before_twenty_seconds_of_measured_work(self, live):
+        live._baseline_processed = 0
+        live.total_tracks = 25
+        live.processed_tracks = 10
+        live._active_seconds = 10
+        assert live.calculate_estimated_time() == "Working out how long this will take…"
+
     def test_rate_ignores_songs_moved_in_earlier_sessions(self, live):
         live._baseline_processed = 1000      # resumed with 1000 already done
         live.processed_tracks = 1020

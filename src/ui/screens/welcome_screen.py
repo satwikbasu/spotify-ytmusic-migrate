@@ -988,6 +988,12 @@ class WelcomeScreen(BaseScreen):
 
     def _complete_youtube(self, client, name: Optional[str]) -> None:
         self._stop_waiting_for_extension()
+        # The install guide has done its job: close it so the connected card
+        # shows (a release test found it left covering the card).
+        guide = getattr(self, 'install_guide', None)
+        if guide is not None and getattr(guide, 'open', False):
+            guide.open = False
+            self.install_guide = None
         self.youtube_client = client
         self.youtube_authenticated = True
         self.youtube_connecting = False
@@ -1019,6 +1025,13 @@ class WelcomeScreen(BaseScreen):
         try:
             if not self._initialize_token_manager():
                 return
+            # A made-up or mistyped Client ID is only reported on Spotify's own
+            # page after sign-in, so the app used to wait the whole timeout.
+            # Ask first; an unclear answer just lets the login go ahead.
+            from src.auth.spotify_auth import REDIRECT_URI as _REDIRECT, client_id_exists
+            if client_id_exists(self._token_manager_client_id or "", _REDIRECT) is False:
+                raise RuntimeError("Spotify authentication failed: invalid_client "
+                                   "(Spotify doesn't know this Client ID)")
             client = self.token_manager.authenticate_spotify(cancel_event=self._spotify_cancel)
             if self._pending_client_id:
                 # Only now is this Client ID known to work; save it.
@@ -1327,7 +1340,7 @@ class WelcomeScreen(BaseScreen):
             self.client_id_field = ft.TextField(
                 value=value, on_change=self._on_client_id_change, autofocus=True,
                 label="Client ID", label_style=theme.text_style("labelMedium"),
-                text_style=theme.text_style("mono"), filled=True,
+                text_style=theme.text_style("mono"), color=self._c("onSurface"), filled=True,
                 fill_color=self._c("surfaceContainerLowest"), border_radius=theme.RADIUS["md"],
                 border_color=self._c("outline"), cursor_color=self._c("primary"),
                 content_padding=ft.padding.symmetric(horizontal=16, vertical=16),
