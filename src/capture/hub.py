@@ -76,6 +76,7 @@ class Port:
 
 class CaptureHub:
     RECAPTURE_TIMEOUT_S = 10
+    status_poll_s = 2.0  # how often the saved-session file is checked for changes
 
     def __init__(self, run_dir: Optional[str] = None, store: Optional[SessionStore] = None,
                  rate_limiter=None, client_factory: Callable = default_client_factory,
@@ -101,6 +102,11 @@ class CaptureHub:
         self.account_name = ""
         self.address: Optional[str] = None
         self._stopping = False
+        # Last app_status pushed to the extension, and the saved-session file
+        # signature the watcher last looked at.
+        self._last_status: Optional[tuple] = None
+        self._store_sig: Optional[tuple] = None
+        self._watch_thread: Optional[threading.Thread] = None
         # Called (on an IPC thread) when a second copy of the app asks this one
         # to bring its window to the front. Set by main.py.
         self.on_show_request: Optional[Callable[[], None]] = None
@@ -138,6 +144,10 @@ class CaptureHub:
         self._stopping = False
         self._accept_thread = threading.Thread(target=self._accept_loop, name="capture-accept", daemon=True)
         self._accept_thread.start()
+        self._last_status = self.youtube_status()
+        self._store_sig = self._sig()
+        self._watch_thread = threading.Thread(target=self._watch_store, name="capture-status", daemon=True)
+        self._watch_thread.start()
         logger.info("CaptureHub listening")
 
     def stop(self) -> None:
@@ -245,6 +255,8 @@ class CaptureHub:
             ua = msg.get("user_agent")
             port.user_agent = ua if isinstance(ua, str) and ua else None
             port.to_extension(protocol.hello_ack(self.app_version, True, port.id))
+            # The extension may have restarted; tell it what the app already knows.
+            port.to_extension(protocol.app_status(*self.youtube_status()))
             self._emit("hello", **port.info())
         elif t == "cookies":
             self._on_cookies(port, msg)
@@ -310,6 +322,7 @@ class CaptureHub:
             return CaptureResult(False, code=v.code, browser=browser, retry_after_s=v.retry_after_s)
         self.store.save(headers, v.account_name)
         self.client, self.account_name = client, v.account_name
+        self._sig_update()
         self.last_good_browser = browser or self.last_good_browser
         self.last_good_hash = cookie_hash
         if self._manager is not None:
@@ -318,7 +331,59 @@ class CaptureHub:
             except Exception:
                 logger.exception("engine rejected captured client")
         self._emit("identity_confirmed", account_name=v.account_name, browser=browser)
+        self.push_app_status()
         return CaptureResult(True, v.account_name, client, browser=browser)
+
+    # ---- app status (app -> extension) -------------------------------------
+
+    def youtube_status(self) -> tuple:
+        """(connected, account_name) as the saved session says. Never the headers."""
+        try:
+            doc = self.store.load_full()
+        except Exception:
+            doc = None
+        if not doc:
+            return (False, "")
+        return (True, str(doc.get("account_name") or ""))
+
+    def push_app_status(self, force: bool = False) -> None:
+        """Send app_status to every live port when it changed (or ``force``)."""
+        status = self.youtube_status()
+        with self._lock:
+            if status == self._last_status and not force:
+                return
+            self._last_status = status
+            ports = list(self._ports.values())
+        for p in ports:
+            try:
+                p.to_extension(protocol.app_status(*status))
+            except Exception:
+                pass  # a dying port is cleaned up by its own read loop
+
+    def _sig(self) -> tuple:
+        try:
+            st = os.stat(self.store.path)
+            return (st.st_mtime_ns, st.st_size)
+        except (OSError, AttributeError):
+            return (None, None)
+
+    def _sig_update(self) -> None:
+        self._store_sig = self._sig()
+
+    def _watch_store(self) -> None:
+        """The saved session can be cleared or replaced by another SessionStore
+        object (Settings 'Disconnect'); notice that by watching the file."""
+        while not self._stopping:
+            time.sleep(self.status_poll_s)
+            if self._stopping:
+                return
+            sig = self._sig()
+            if sig != self._store_sig:
+                self._store_sig = sig
+                try:
+                    self.push_app_status()
+                except Exception:
+                    logger.exception("app status push failed")
 
     # ---- ports / requests -------------------------------------------------
 

@@ -20,7 +20,40 @@ let attempt = 0;
 
 // Status shown by the popup. state: connecting | connected | app_not_running
 // | host_unreachable | disconnected. account: name once the app confirmed it.
-const status = { state: "disconnected", account: null, signedOut: false, failure: null };
+// appConnected/appAccount: what the app itself reports (app_status), so the
+// popup is right even when this browser never did the capture. hasSignIn: the
+// YouTube sign-in cookie exists right now (checked in get_status, never read).
+const status = {
+  state: "disconnected", account: null, signedOut: false, failure: null,
+  appConnected: false, appAccount: null,
+};
+const SIGN_IN_COOKIES = ["__Secure-3PAPISID", "SAPISID"];
+
+// True when a YouTube sign-in cookie exists. Existence only; the value is
+// never read, stored or logged. On any error we assume signed in (no false alarm).
+async function hasSignInCookie() {
+  try {
+    for (const name of SIGN_IN_COOKIES) {
+      const c = await api.cookies.get({ url: MUSIC_URL, name: name });
+      if (c) return true;
+    }
+    return false;
+  } catch (e) {
+    return true;
+  }
+}
+
+async function currentStatus() {
+  const out = Object.assign({}, status);
+  if (status.state === "connected") {
+    out.signedOut = !(await hasSignInCookie());
+    if (!out.signedOut && !out.account && out.appConnected) {
+      out.account = out.appAccount || "your account";
+    }
+    if (out.signedOut) out.account = null;
+  }
+  return out;
+}
 
 function browserName() {
   const brands = (navigator.userAgentData && navigator.userAgentData.brands || [])
@@ -74,6 +107,8 @@ function onDisconnect() {
   port = null;
   clearInterval(pingTimer);
   status.account = null;
+  status.appConnected = false;
+  status.appAccount = null;
   if (status.state !== "app_not_running") {
     // "host not found" / "forbidden" / "host has exited" => the app can't be reached.
     status.state = err ? "host_unreachable" : "disconnected";
@@ -95,6 +130,11 @@ function onHostMessage(msg) {
       attempt = 0;
       status.state = "connected";
       break;
+    case "app_status":
+      status.appConnected = msg.youtube_connected === true;
+      status.appAccount = status.appConnected ? (msg.account_name || null) : null;
+      if (!status.appConnected) status.account = null;
+      break;
     case "app_unavailable":
       status.state = "app_not_running"; // host exits right after; alarm retries
       break;
@@ -115,6 +155,8 @@ function onHostMessage(msg) {
     case "bye":
       status.state = "app_not_running";
       status.account = null;
+      status.appConnected = false;
+      status.appAccount = null;
       try { port && port.disconnect(); } catch (e) { /* already closed */ }
       port = null;
       clearInterval(pingTimer);
@@ -159,12 +201,13 @@ async function capture(requestId, reason) {
 // Popup <-> background.
 api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg && msg.type === "get_status") {
-    sendResponse(Object.assign({}, status));
+    currentStatus().then(sendResponse);
+    return true;
   } else if (msg && msg.type === "connect") {
     attempt = 0;
     if (!port) connect();
     // Port may have just opened; the host answers hello_ack first, then we capture.
-    setTimeout(() => capture(null, "request").then(() => sendResponse(Object.assign({}, status))), port ? 0 : 400);
+    setTimeout(() => capture(null, "request").then(() => currentStatus()).then(sendResponse), port ? 0 : 400);
     return true;
   }
   return false;

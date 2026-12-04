@@ -15,12 +15,9 @@ const ICONS = {
 
 // One entry per state the background worker reports. `primary`/`secondary`
 // name an action below; null hides the button.
+// Precedence: connecting, app not running / unreachable, signed out of
+// YouTube, app connected, then the rest.
 function describe(s) {
-  if (s.account) return {
-    tone: "success", icon: "check", title: "Connected",
-    body: ["YouTube Music is linked as ", { strong: s.account }, ". You can close this; the app takes it from here."],
-    primary: null, secondary: "reconnect",
-  };
   if (s.state === "connecting") return {
     tone: "info", icon: "spinner", title: "Connecting…",
     body: ["Reading your YouTube Music sign-in."], primary: null, secondary: null,
@@ -39,6 +36,11 @@ function describe(s) {
     tone: "warning", icon: "person", title: "Sign in to YouTube Music",
     body: ["You're not signed in to YouTube Music in this browser. Sign in there, then connect."],
     primary: "open", secondary: "connect_after_signin",
+  };
+  if (s.account) return {
+    tone: "success", icon: "check", title: "Connected",
+    body: ["YouTube Music is linked as ", { strong: s.account }, ". You can close this; the app takes it from here."],
+    primary: null, secondary: "reconnect",
   };
   if (s.failure) return {
     tone: "error", icon: "alert", title: "YouTube Music said no",

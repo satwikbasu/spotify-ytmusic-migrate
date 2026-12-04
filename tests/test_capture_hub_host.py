@@ -58,6 +58,11 @@ class FakeExtension:
         self.from_host.close()
 
 
+@pytest.fixture(autouse=True)
+def fast_status_poll(monkeypatch):
+    monkeypatch.setattr(CaptureHub, "status_poll_s", 0.05)
+
+
 @pytest.fixture
 def env(tmp_path_factory):
     run_dir = str(tmp_path_factory.mktemp("r"))
@@ -76,6 +81,9 @@ def _hello(ext):
     ext.send({"v": 1, "type": "hello", "extension_id": "x", "browser": "chrome", "capabilities": ["cookies"]})
     ack = ext.recv()
     assert ack["type"] == "hello_ack" and ack["app_connected"] is True and ack["port_id"]
+    status = ext.recv()
+    assert status["type"] == "app_status"
+    ack["app_status"] = status
     return ack
 
 
@@ -87,6 +95,8 @@ def test_cookie_round_trip_to_identity_confirmed_and_persisted(env):
     _hello(ext)
     ext.send({"v": 1, "type": "cookies", "request_id": None, "reason": "request",
               "captured_at": 1, "cookies": COOKIES})
+    pushed = ext.recv()
+    assert pushed["type"] == "app_status" and pushed["youtube_connected"] is True
     msg = ext.recv()
     assert msg["type"] == "identity_confirmed" and msg["account_name"] == "Ann"
     headers = factory.call_args.args[0]
@@ -112,6 +122,7 @@ def test_manual_recapture_request_app_to_extension_and_back(env):
     assert req["type"] == "capture_request" and req["purpose"] == "connect"
     ext.send({"v": 1, "type": "cookies", "request_id": req["request_id"], "reason": "request",
               "captured_at": 1, "cookies": COOKIES})
+    assert ext.recv()["type"] == "app_status"
     assert ext.recv()["type"] == "identity_confirmed"
     deadline = time.time() + 5
     while not out and time.time() < deadline:
@@ -214,3 +225,30 @@ def test_hub_logs_do_not_leak_cookies(env, caplog):
     ext.recv()
     ext.close()
     assert "TOPSECRETVALUE" not in caplog.text
+
+
+def test_hello_reports_app_state_and_changes_are_pushed(env):
+    hub, run_dir, store, *_ = env
+    # nothing saved yet: not connected
+    ext = FakeExtension(run_dir)
+    ack = _hello(ext)
+    assert ack["app_status"]["youtube_connected"] is False
+    assert ack["app_status"]["account_name"] == ""
+    ext.close()
+    # a session restored from disk (saved by someone else) is reported on hello
+    store.save({"cookie": "SECRET-COOKIE", "authorization": "SAPISIDHASH x"}, "Ann")
+    ext = FakeExtension(run_dir)
+    st = _hello(ext)["app_status"]
+    assert st == {"v": 1, "type": "app_status", "youtube_connected": True, "account_name": "Ann"}
+    assert "SECRET-COOKIE" not in json.dumps(st)
+    # let the watcher see the save first, then disconnect elsewhere (another
+    # SessionStore object, same file): that change is pushed
+    deadline = time.time() + 5
+    while hub._last_status != (True, "Ann") and time.time() < deadline:
+        time.sleep(0.01)
+    store.clear()
+    msg = ext.recv()
+    if msg["youtube_connected"]:   # the watcher's own "connected" push may land first
+        msg = ext.recv()
+    assert msg["type"] == "app_status" and msg["youtube_connected"] is False
+    ext.close()
