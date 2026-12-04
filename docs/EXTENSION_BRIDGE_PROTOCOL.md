@@ -116,6 +116,7 @@ All messages are JSON objects with a required `type` field and a required `v` (p
 | `capture_request` | `v`, `request_id: str` (uuid4), `purpose: "connect"\|"reauth"\|"verify"` | App wants a fresh read. Extension answers `cookies` or `signed_out` with the same `request_id`. |
 | `identity_confirmed` | `v`, `request_id`, `account_name: str` | App validated the capture with `get_account_info()`. Popup shows "Connected as {name}". |
 | `identity_failed` | `v`, `request_id`, `code: "signed_out"\|"rejected"\|"network"\|"rate_limited"`, `retry_after_s?: int` | Validation failed. Popup copy per code (§6.4). |
+| `app_status` | `v`, `youtube_connected: bool`, `account_name: str` (`""` when not connected) | The App's own YouTube Music state (saved session present and readable, plus the account it was verified as). Sent right after `hello_ack` on every connect, so a restarted MV3 service worker learns it again, and pushed to every live port whenever it changes (connected, reconnected as another account, disconnected, including a Disconnect done in Settings). The extension stores it as its "app connected" flag; it never carries cookies or headers. |
 | `pong` | `v`, `t` | Host-local reply to `ping`. |
 | `error` | `v`, `request_id?`, `code`, `message` | Protocol errors (`bad_frame`, `too_large`, `unknown_type`, `ipc_lost`). |
 | `bye` | `v`, `reason: "app_quit"\|"replaced"` | App is shutting down or a newer App instance took over the endpoint. The extension drops the port and goes to the §4.4 reconnect loop. |
@@ -384,6 +385,8 @@ Store URLs (constants in `config/app_config.py`; placeholders until published �
 
 | State | Copy |
 |---|---|
+| signed out of YouTube in this browser (no `__Secure-3PAPISID`/`SAPISID` cookie; existence check only) | "Sign in to YouTube Music" (wins over everything except the app not running) |
+| port open, `app_status.youtube_connected` | "Connected, linked as {account_name}" |
 | port open, identity confirmed | "Connected to Playlist Migrator as {account_name}." |
 | port open, no identity yet | "Connected to Playlist Migrator. Click Connect YouTube Music in the app." |
 | `app_unavailable` | "The Playlist Migrator app isn't running. Open it and this connects automatically." |

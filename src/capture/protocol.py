@@ -17,7 +17,7 @@ V = PROTOCOL_VERSION
 EXTENSION_TYPES = ("hello", "cookies", "signed_out", "error", "ping")
 HOST_TO_EXTENSION_TYPES = (
     "hello_ack", "app_unavailable", "capture_request", "identity_confirmed",
-    "identity_failed", "pong", "error", "bye",
+    "identity_failed", "pong", "error", "bye", "app_status",
 )
 IDENTITY_FAIL_CODES = ("signed_out", "rejected", "network", "rate_limited")
 
@@ -120,6 +120,12 @@ def identity_confirmed(request_id: Optional[str], account_name: str):
 
 def identity_failed(request_id: Optional[str], code: str, retry_after_s: Optional[int] = None):
     return _m("identity_failed", request_id=request_id, code=code, retry_after_s=retry_after_s)
+
+
+def app_status(youtube_connected: bool, account_name: str = ""):
+    """The app's current YouTube Music state, sent on hello and on every change."""
+    return {"v": V, "type": "app_status", "youtube_connected": bool(youtube_connected),
+            "account_name": account_name or ""}
 
 
 def pong(t):
