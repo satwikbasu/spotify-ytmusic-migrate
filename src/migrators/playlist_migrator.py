@@ -614,8 +614,13 @@ class PlaylistMigrator:
             # Only the final attempt decides the reason: an error on attempt 1
             # followed by a real empty result on attempt 3 is a genuine miss.
             self._last_miss_errored = getattr(self.youtube_searcher, 'last_search_errored', False) is True
-            if attempt < 3 and youtube_results:
-                catalogue_had_results = True
+            if attempt < 3 and youtube_results and not catalogue_had_results:
+                # The song is in the catalogue if some result there carries its
+                # title. Then a fan upload must never stand in for it (Pink
+                # Floyd's 'Learning To Fly' matched a lyrics upload). Results
+                # that merely exist (20 unrelated songs) don't count: some
+                # tracks are on YouTube only as a lyrics video.
+                catalogue_had_results = self._catalogue_has_title(spotify_track, youtube_results)
             if youtube_results:
                 if attempt == 3 and not catalogue_had_results:
                     # The songs catalogue offered nothing at all: a lyrics
@@ -659,6 +664,16 @@ class PlaylistMigrator:
         
         return video_id, confidence
     
+    CATALOGUE_TITLE_MATCH = 85
+
+    def _catalogue_has_title(self, spotify_track: Dict[str, Any],
+                             results: List[Dict[str, Any]]) -> bool:
+        try:
+            rows = self.track_matcher.explain_candidates(spotify_track, results, top=len(results))
+            return any((r.get('title_score') or 0) >= self.CATALOGUE_TITLE_MATCH for r in rows)
+        except Exception:  # noqa: BLE001 - unsure: keep fan uploads out
+            return True
+
     # ---- waiting for the internet ------------------------------------------
 
     def _set_offline(self, offline: bool) -> None:

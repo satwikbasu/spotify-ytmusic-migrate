@@ -139,13 +139,16 @@ def test_the_migrator_allows_fan_uploads_only_when_the_catalogue_had_nothing():
     from unittest.mock import Mock, patch
     from src.migrators.playlist_migrator import PlaylistMigrator
 
-    def run(first_results):
+    # Lead review: "the catalogue had nothing" means no result there carries
+    # the song's title; 20 unrelated results don't count (see the tests below).
+    def run(first_results, title_score=100):
         searcher = Mock()
         searcher.last_search_errored = False
         searcher.last_search_offline = False
         searcher.search_track.side_effect = [first_results, [], [{'videoId': 'x'}]]
         matcher = Mock()
         matcher.match_track.return_value = (None, 0.0)
+        matcher.explain_candidates.return_value = [{'title_score': title_score}]
         cache = Mock(get_cached_match=Mock(return_value=None))
         m = PlaylistMigrator(Mock(), searcher, matcher, cache, Mock())
         with patch('src.migrators.playlist_migrator.time.sleep'):
@@ -153,4 +156,58 @@ def test_the_migrator_allows_fan_uploads_only_when_the_catalogue_had_nothing():
         return matcher.match_track.call_args_list[-1]
 
     assert run([])[1].get('allow_fan_uploads') is True
-    assert 'allow_fan_uploads' not in run([{'videoId': 'y'}])[1]
+    assert 'allow_fan_uploads' not in run([{'videoId': 'y'}])[1]                       # title found
+    assert run([{'videoId': 'y'}], title_score=30)[1].get('allow_fan_uploads') is True  # unrelated
+
+
+# ---------------------------------------------------------------- lead review
+
+def test_a_leading_the_does_not_split_one_artist():
+    from src.matchers.track_matcher import TrackMatcher
+    sp = {'name': 'Blinding Lights', 'artists': ['The Weeknd'], 'duration_ms': 200000}
+    c = {'videoId': 'x', 'resultType': 'song', 'title': 'Blinding Lights',
+         'artists': [{'name': 'Weeknd'}], 'duration_seconds': 200}
+    assert TrackMatcher(75).calculate_similarity(sp, c) >= 75
+
+
+def _migrator_with(results_by_attempt):
+    from unittest.mock import Mock
+    from src.migrators.playlist_migrator import PlaylistMigrator
+    from src.matchers.track_matcher import TrackMatcher
+    calls = iter(results_by_attempt)
+    searcher = Mock()
+    searcher.search_track.side_effect = lambda *a, **k: next(calls)
+    searcher.last_search_errored = False
+    searcher.last_search_offline = False
+    matcher = TrackMatcher(75)
+    m = PlaylistMigrator(Mock(), searcher, matcher, Mock(get_cached_match=Mock(return_value=None)), Mock())
+    return m, matcher
+
+
+def _song(title, artist, secs=355):
+    return {'videoId': 's', 'resultType': 'song', 'title': title,
+            'artists': [{'name': artist}], 'duration_seconds': secs}
+
+
+FAN = {'videoId': 'fan', 'resultType': 'video',
+       'title': 'Popeye (Bangladesh) - Bishonno Shundor Official Lyrics Video',
+       'artists': [{'name': "Sazzadul Islam vlog's"}], 'duration_seconds': 357}
+BISHONNO = {'id': 't', 'name': 'Bishonno Shundor', 'artists': ['Popeye Bangladesh'],
+            'duration_ms': 355000}
+
+
+def test_a_song_only_on_youtube_as_a_lyrics_video_is_still_found():
+    """The catalogue returned 20 unrelated songs: that is not 'the song is in
+    the catalogue', so the lyrics upload may stand in (it found this on a
+    real run before the fan-upload rule)."""
+    unrelated = [_song('Tikto Shotto', 'Popeye Bangladesh', 208)]
+    m, _ = _migrator_with([unrelated, unrelated, [FAN]])
+    video, _ = m._process_track(BISHONNO)
+    assert video == 'fan'
+
+
+def test_a_song_in_the_catalogue_is_never_replaced_by_a_fan_upload():
+    in_catalogue = [_song('Bishonno Shundor', 'Popeye Bangladesh', 600)]   # title there, length off
+    m, _ = _migrator_with([in_catalogue, in_catalogue, [FAN]])
+    video, _ = m._process_track(BISHONNO)
+    assert video is None

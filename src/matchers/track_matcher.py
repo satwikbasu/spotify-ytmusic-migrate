@@ -279,7 +279,9 @@ class TrackMatcher:
         for name in candidate_artists:
             names.append(name)
             names.extend(part.strip() for part in name.split(',') if part.strip())
-        return any(fuzz.ratio(sp, c) >= self.SONG_MIN_ARTIST_RATIO
+        def bare(name: str) -> str:  # "the weeknd" and "weeknd" are one artist
+            return name[4:] if name.startswith("the ") else name
+        return any(fuzz.ratio(bare(sp), bare(c)) >= self.SONG_MIN_ARTIST_RATIO
                    for sp in spotify_artists for c in names)
 
     def _is_official_channel(self, norm_spotify: Dict[str, Any], youtube_track: Dict[str, Any]) -> bool:
