@@ -158,6 +158,22 @@ def tonal_button(page, label: str, on_click=None, disabled: bool = False, icon=N
                                 style=ft.ButtonStyle(**_pill(page, 40, 16, "labelLarge")))
 
 
+def danger_button(page, label: str, on_click=None, data: Optional[str] = None) -> ft.FilledButton:
+    """Filled button for a destructive choice (Stop, Delete everything).
+
+    Dark uses the deep errorContainer with light text: the Dark error token is
+    a pale pink that read washed out with dark red text. Light keeps error red
+    with white text."""
+    dark = theme.current_mode(page) == "dark"
+    bg = _c(page, "errorContainer" if dark else "error")
+    fg = _c(page, "onErrorContainer" if dark else "onError")
+    return ft.FilledButton(
+        text=label, on_click=on_click, height=40, data=data,
+        style=ft.ButtonStyle(shape=ft.StadiumBorder(), bgcolor=bg, color=fg,
+                             padding=ft.padding.symmetric(horizontal=SPACE["xl"]),
+                             text_style=theme.text_style("labelLarge")))
+
+
 def outlined_button(page, label: str, on_click=None, disabled: bool = False, icon=None) -> ft.OutlinedButton:
     return ft.OutlinedButton(text=label, icon=icon, on_click=on_click, disabled=disabled, height=48,
                              style=ft.ButtonStyle(**_pill(page, 48, 20, "labelLarge")))

@@ -115,6 +115,16 @@ class Notifier:
             logger.error(f"Failed to send notification '{title}': {str(e)}")
             # Don't raise - notifications are non-critical
     
+    def notify_running_in_background(self, in_tray: bool = True) -> None:
+        """The window was closed during a migration: say where the app went
+        (an in-app toast can't be seen once the window is hidden)."""
+        where = ("Click the icon in the system tray to open it again."
+                 if in_tray else "It's minimized on the taskbar.")
+        self._send_notification(
+            title="Still moving your music",
+            message=f"Playlist Migrator keeps going in the background. {where}",
+        )
+
     def notify_migration_complete(
         self,
         playlist_name: str,

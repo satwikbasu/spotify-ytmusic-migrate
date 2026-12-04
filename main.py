@@ -183,7 +183,8 @@ def initialize_app_state() -> dict:
 SHUTDOWN_STOP_TIMEOUT_SECONDS = 5.0
 # If the process is still alive this long after the window was destroyed, it is
 # ended anyway (Flet's own teardown has been seen to hang around for ~16 s).
-EXIT_GRACE_SECONDS = 4.0
+# Everything is saved before this; a migration resumes on the next launch.
+EXIT_GRACE_SECONDS = 1.5
 
 
 def cleanup_app_state(app_state: dict) -> None:
@@ -575,6 +576,10 @@ def quit_application(page, app_state: dict) -> None:
     """Really quit: stop the migration, release resources, destroy the window."""
     logger = logging.getLogger(__name__)
     logger.info("Quitting application")
+    # Hide the window at once: the close click otherwise looked like it did
+    # nothing for up to 30 s while the window waited to be torn down.
+    if page is not None:
+        _set_window_hidden(page, True)
     tray = app_state.pop('tray_icon', None)
     if tray is not None:
         tray.stop()
@@ -619,6 +624,22 @@ def hide_to_background(page, app_state: dict) -> str:
                 page.update()
             except Exception as e:
                 logger.debug(f"Minimize failed: {e}")
+    # The in-app toast can't be seen once the window is hidden: say it on the
+    # desktop too, once per session.
+    if not app_state.get('_told_running_in_background'):
+        app_state['_told_running_in_background'] = True
+        notifier = app_state.get('notifier')
+        if notifier is None:
+            try:
+                from src.utils.notifier import Notifier
+                notifier = Notifier(app_name="Playlist Migrator")
+            except Exception:  # noqa: BLE001
+                notifier = None
+        if notifier is not None:
+            try:
+                notifier.notify_running_in_background(in_tray=(mode == 'tray'))
+            except Exception as e:
+                logger.debug(f"Background notification failed: {e}")
     hook = app_state.get('on_hidden_to_background')
     if hook is not None:
         try:

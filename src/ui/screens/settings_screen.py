@@ -130,6 +130,28 @@ def wipe_app_data(directory: Path) -> List[str]:
     return failed
 
 
+def empty_database(db: Path) -> bool:
+    """Delete every row of every table in ``db`` (used when Windows won't let
+    the file itself be deleted). True when it worked."""
+    import sqlite3
+    try:
+        conn = sqlite3.connect(str(db), timeout=5)
+        try:
+            tables = [r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+            with conn:
+                for name in tables:
+                    conn.execute(f'DELETE FROM "{name}"')
+            conn.execute("VACUUM")
+        finally:
+            conn.close()
+        logger.info("cache.db could not be removed; emptied %d tables instead", len(tables))
+        return True
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Could not empty cache.db: %s", type(e).__name__)
+        return False
+
+
 def open_in_file_manager(path: Path) -> None:
     """Show a folder in the OS file manager."""
     path.mkdir(parents=True, exist_ok=True)
@@ -413,12 +435,23 @@ class SettingsScreen(BaseScreen):
     def delete_everything(self) -> None:
         """Credentials, history, cache and settings; nothing outside the app folder."""
         directory = app_data_dir()
+        # Stop the engine first: its worker keeps its own connection to
+        # cache.db open after a run, and Windows refuses to delete an open
+        # file (a release test found the history left behind).
+        manager = self.app_state.get("migration_manager")
+        if manager is not None and hasattr(manager, "stop"):
+            try:
+                manager.stop(timeout=10.0)
+            except Exception as ex:  # noqa: BLE001
+                logger.warning("Could not stop the engine before deleting: %s", type(ex).__name__)
         cache = self.app_state.get("cache_manager")
         if cache is not None:
             try:
                 cache.close()
             except Exception:
                 pass
+        import gc
+        gc.collect()  # drop any connection objects nobody references any more
         tm = self.app_state.get("token_manager")
         if tm is not None:
             try:
@@ -427,7 +460,11 @@ class SettingsScreen(BaseScreen):
                 pass
         # The master key lives in the OS keystore, not in the folder.
         delete_master_key(str(directory / "master.key"))
-        wipe_app_data(directory)
+        left = wipe_app_data(directory)
+        if "cache.db" in left:
+            # Still held open somewhere: empty it instead, so the history and
+            # cache are gone even though the file stays until the next launch.
+            empty_database(directory / "cache.db")
         for key in ("spotify_client", "youtube_client", "token_manager", "migration_manager",
                     "rate_limiter"):
             if key in self.app_state:
@@ -545,10 +582,7 @@ class SettingsScreen(BaseScreen):
                                  text_style=theme.text_style("labelLarge")))
 
     def _danger_filled(self, label: str, on_click) -> ft.FilledButton:
-        return ft.FilledButton(
-            text=label, on_click=on_click, height=40,
-            style=ft.ButtonStyle(shape=ft.StadiumBorder(), bgcolor=self._c("error"),
-                                 color=self._c("onError"), text_style=theme.text_style("labelLarge")))
+        return kit.danger_button(self.page, label, on_click)
 
     # ------------------------------------------------------------ client id dialog
 

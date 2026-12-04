@@ -1006,15 +1006,14 @@ class MigrationProgressScreen(BaseScreen):
 
     def on_cancel_click(self, e=None) -> None:
         """Stop: ask first (never claims progress is lost; it isn't)."""
+        if self.is_cancelled or (self.stop_dialog is not None and self.stop_dialog.open):
+            # A double click opened a second modal dialog that stayed on top of
+            # everything and froze the window (release test blocker).
+            return
         p = self.page
         keep = kit.text_button(p, "Keep going", on_click=self._close_stop_dialog)
         keep.data = "keep-going"
-        stop = ft.FilledButton(
-            text="Stop", on_click=self._handle_cancel_confirmed, height=40,
-            style=ft.ButtonStyle(shape=ft.StadiumBorder(), bgcolor=_c(p, "error"), color=_c(p, "onError"),
-                                 padding=ft.padding.symmetric(horizontal=24),
-                                 text_style=theme.text_style("labelLarge")),
-            data="confirm-stop")
+        stop = kit.danger_button(p, "Stop", self._handle_cancel_confirmed, data="confirm-stop")
         self.stop_dialog = ft.AlertDialog(
             modal=True, bgcolor=_c(p, "surfaceContainerHigh"),
             shape=ft.RoundedRectangleBorder(radius=RADIUS["xl"]),
@@ -1031,8 +1030,16 @@ class MigrationProgressScreen(BaseScreen):
             logger.debug("Could not show the stop dialog", exc_info=True)
 
     def _close_stop_dialog(self, e=None) -> None:
-        if self.stop_dialog is not None:
-            self.stop_dialog.open = False
+        dialog, self.stop_dialog = self.stop_dialog, None
+        if dialog is not None:
+            dialog.open = False
+            # Take it off the page too: a closed dialog left in the overlay
+            # could come back over the next screen.
+            try:
+                if dialog in self.page.overlay:
+                    self.page.overlay.remove(dialog)
+            except Exception:  # noqa: BLE001
+                pass
         self._safe_update()
 
     def _handle_cancel_confirmed(self, e=None) -> None:

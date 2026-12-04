@@ -708,15 +708,17 @@ class TestStop:
 
     def test_keep_going_closes_the_dialog_and_leaves_the_job_alone(self, live):
         live.on_cancel_click(None)
+        dialog = live.stop_dialog
         live._close_stop_dialog()
-        assert live.stop_dialog.open is False
+        assert dialog.open is False and live.stop_dialog is None   # released, can't linger
         live.migration_manager.cancel_all.assert_not_called()
         assert live.is_cancelled is False
 
     def test_confirm_cancels_every_job_stops_the_engine_and_returns_to_choose(self, live):
         live.app_state['migration_manager'] = live.migration_manager
         live.on_cancel_click(None)
-        confirm = live.stop_dialog.actions[1]
+        dialog = live.stop_dialog
+        confirm = dialog.actions[1]
         with patch.object(live, 'navigate_to') as nav:
             confirm.on_click(None)
             from src.ui.screens.playlist_selection_screen import PlaylistSelectionScreen
@@ -726,7 +728,7 @@ class TestStop:
         live.migration_manager.stop.assert_called_once()
         assert live.is_cancelled is True
         assert live.app_state['migration_manager'] is None    # background survival sees no job
-        assert live.stop_dialog.open is False
+        assert dialog.open is False and live.stop_dialog is None
 
     def test_a_cancelled_screen_stops_polling_and_ignores_completion(self, live):
         live._handle_cancel_confirmed()
@@ -933,3 +935,30 @@ class TestBackgroundToast:
         with patch.object(live, 'navigate_to'):
             live.on_migration_complete(batch=_batch(DONE_JOBS))
         assert live.app_state['on_hidden_to_background'] is None
+
+
+class TestStopDoubleClick:
+    """Release test blocker: double-clicking Stop left a second modal dialog
+    that froze the window."""
+
+    def test_a_second_click_opens_no_second_dialog(self, live):
+        live.page.overlay = []
+        live.on_cancel_click()
+        live.on_cancel_click()
+        assert sum(isinstance(c, ft.AlertDialog) for c in live.page.overlay) == 1
+
+    def test_closing_takes_the_dialog_off_the_page(self, live):
+        live.page.overlay = []
+        live.on_cancel_click()
+        live._close_stop_dialog()
+        assert live.page.overlay == []
+        live.on_cancel_click()                      # can be opened again afterwards
+        assert len(live.page.overlay) == 1
+
+    def test_confirming_leaves_no_dialog_behind(self, live):
+        live.page.overlay = []
+        live.on_cancel_click()
+        with patch.object(live, 'navigate_to'):
+            live._handle_cancel_confirmed()
+            live.on_cancel_click()                  # a late click while leaving
+        assert live.page.overlay == []

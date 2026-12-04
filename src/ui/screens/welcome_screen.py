@@ -242,6 +242,7 @@ class WelcomeScreen(BaseScreen):
         self.wizard_connect_button: Optional[ft.Control] = None
         self._client_id_prefilled: bool = False
         self._copied_app_name: bool = False
+        self._resume_checked: bool = False
         # What the wizard last put on the clipboard ("redirect" | "app_name"):
         # only that one shows "Copied" (both used to stay lit).
         self._clipboard: Optional[str] = None
@@ -802,6 +803,17 @@ class WelcomeScreen(BaseScreen):
             return
         self._start_youtube_connect()
 
+    def _resume_interrupted_if_ready(self) -> None:
+        """Once both accounts are connected, pick up work an earlier session
+        left unfinished, without waiting for a click (after a hard kill the
+        'Welcome back' screen only came after pressing Choose). Checked once
+        per screen, so Back from Choose never bounces the user away."""
+        if self._resume_checked or not (self.spotify_authenticated and self.youtube_authenticated):
+            return
+        self._resume_checked = True
+        if self._interrupted_job_ids():
+            self.on_continue_click(None)
+
     def _interrupted_job_ids(self) -> list:
         """Jobs left unfinished by an earlier session (queued, in progress or
         waiting for a reconnect), oldest first. None while a run is live in
@@ -1023,6 +1035,7 @@ class WelcomeScreen(BaseScreen):
         self._set_youtube_error(None)
         self._update_card_state(False, True, name=name)
         logger.info("YouTube Music connected")
+        self._resume_interrupted_if_ready()
 
     # ------------------------------------------------------------------
     # Spotify: authenticate + /me diagnosis
@@ -1121,6 +1134,7 @@ class WelcomeScreen(BaseScreen):
         self.app_state['token_manager'] = self.token_manager
         self._update_card_state(True, True, name=name)
         logger.info("Spotify connected")
+        self._resume_interrupted_if_ready()
         return True
 
     def restore_session(self) -> None:
