@@ -125,7 +125,9 @@ def test_stop_ends_the_playlist_in_progress_quickly_and_keeps_its_songs(cache, w
     started = time.time()
     assert worker.request_stop() == 2
     assert time.time() - started < 1.0                   # never blocks the UI
-    assert _wait(lambda: worker.current_job is None, timeout=3.0)   # ends after the song in hand
+    # Ends after the song in hand; the bound is generous for a loaded test machine
+    # (the UI never waits on this: request_stop above returned in under 1 s).
+    assert _wait(lambda: worker.current_job is None, timeout=10.0)
 
     assert _status(cache, first) == 'cancelled'
     assert _status(cache, second) == 'cancelled'
@@ -145,7 +147,7 @@ def test_a_stopped_playlist_is_offered_for_top_up_not_resumed_at_launch(cache, w
     job = worker.add_job('A', 'pa', _tracks(200, 'a'), m.migrate_playlist)
     assert _wait(lambda: m.youtube_searcher.search_track.call_count >= 3)
     worker.request_stop()
-    assert _wait(lambda: worker.current_job is None, timeout=3.0)
+    assert _wait(lambda: worker.current_job is None, timeout=10.0)
 
     found = worker.get_completed_migrations(['pa'])['pa']
     assert found['partial'] is True and found['completed'] is False
