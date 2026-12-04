@@ -353,8 +353,8 @@ class TestSelectionAndStart:
     def test_summary_singular(self, screen):
         self._manual(screen, [pl('a', 'A', 1)])
         screen.on_playlist_toggle('a')
-        assert screen.selection_summary.value.startswith("1 playlist · 1,")  or \
-            screen.selection_summary.value.startswith("1 playlist · 1 songs")
+        # Was also accepting "1 songs" (the bug a release test reported).
+        assert screen.selection_summary.value.startswith("1 playlist · 1 song · ")
 
     def test_select_all_selects_whole_filtered_view_only(self, screen, sample):
         self._manual(screen, sample)

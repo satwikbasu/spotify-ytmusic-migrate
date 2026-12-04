@@ -729,7 +729,17 @@ class WelcomeScreen(BaseScreen):
         self._safe_update()
 
     def _on_try_again(self, e=None) -> None:
+        previous = self.spotify_error_kind
         self._set_spotify_error(None)
+        # A first-time Client ID is only saved after a login succeeds, so after
+        # a timeout nothing is saved yet and Try again restarted the whole
+        # wizard. Retry the ID just entered instead: a timeout usually means
+        # the consent page wasn't approved in time, not a wrong ID.
+        if not user_config.get_spotify_client_id() and self._last_attempted_client_id \
+                and previous != "invalid_client":
+            self._pending_client_id = self._last_attempted_client_id
+            self._authenticate_spotify()
+            return
         self._start_spotify_connect()
 
     def _on_fix_client_id(self, e=None) -> None:
@@ -1047,8 +1057,14 @@ class WelcomeScreen(BaseScreen):
             if self._complete_spotify(client):
                 kit.toast(self.page, "Spotify connected. Next time this is one click.", "success")
         except Exception as e:
-            logger.error(f"Spotify connect failed: {e}")
-            self._set_spotify_error(classify_spotify_error(e))
+            kind = classify_spotify_error(e)
+            # The user's own outcomes (Cancel, the timeout, a wrong Client ID)
+            # are not faults: INFO keeps ERROR lines meaningful in app.log.
+            if kind in ("cancelled", "timed_out", "invalid_client"):
+                logger.info(f"Spotify sign-in ended ({kind}): {e}")
+            else:
+                logger.error(f"Spotify connect failed: {e}")
+            self._set_spotify_error(kind)
         finally:
             self._pending_client_id = None
             self._set_spotify_connecting(False)

@@ -20,7 +20,7 @@ import socket
 import threading
 import time
 import webbrowser
-from http.server import HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Optional
 from urllib.parse import urlsplit
 
@@ -41,7 +41,11 @@ REDIRECT_URI = f"http://{LOOPBACK_HOST}:{REDIRECT_PORT}/callback"
 # How long to wait for the browser login before giving up (UX_FLOW §2.2, A3).
 # Spotify shows its own error page for a wrong Client ID and never redirects
 # back, so without a limit the app would wait forever.
-LOGIN_TIMEOUT_SECONDS = 180
+# Signing in to Spotify (password, e-mailed code) can take a while.
+LOGIN_TIMEOUT_SECONDS = 300
+# After a login ends by timeout or Cancel, a late click on Spotify's Agree
+# lands on this address; answer it with a page instead of a browser error.
+LATE_PAGE_SECONDS = 600
 _POLL_SECONDS = 0.25
 
 # Windows only. There, SO_REUSEADDR lets a SECOND process bind a port that is
@@ -124,6 +128,66 @@ class _CallbackServer(HTTPServer):
         super().server_bind()
 
 
+LATE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Playlist Migrator</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#FCF8F4;color:#1E1B18;
+font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){body{background:#151311;color:#E9E1DA}}
+main{max-width:420px;padding:32px;text-align:center}h1{font-size:22px;margin:0 0 8px}
+p{margin:0;opacity:.8}</style></head><body><main>
+<h1>This sign-in timed out</h1>
+<p>Go back to Playlist Migrator and click Try again. You can close this tab.</p>
+</main></body></html>"""
+
+
+class _LatePageHandler(BaseHTTPRequestHandler):
+    def do_GET(self):  # noqa: N802 - http.server API
+        body = LATE_PAGE.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):  # keep app.log free of request lines
+        pass
+
+
+_late_lock = threading.Lock()
+_late_server: Optional[HTTPServer] = None
+
+
+def _start_late_page(port: int) -> None:
+    """Answer the login address with LATE_PAGE for LATE_PAGE_SECONDS."""
+    global _late_server
+    with _late_lock:
+        if _late_server is not None:
+            return
+        try:
+            server = HTTPServer((LOOPBACK_HOST, port), _LatePageHandler)
+        except OSError:
+            return  # port taken: nothing to do
+        _late_server = server
+    threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.5},
+                     name="spotify-late-page", daemon=True).start()
+    timer = threading.Timer(LATE_PAGE_SECONDS, _stop_late_page)
+    timer.daemon = True
+    timer.start()
+
+
+def _stop_late_page() -> None:
+    """Free the login address (a new login is about to bind it)."""
+    global _late_server
+    with _late_lock:
+        server, _late_server = _late_server, None
+    if server is not None:
+        try:
+            server.shutdown()
+            server.server_close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 class LoopbackCallback:
     """Listen on 127.0.0.1 for Spotify's OAuth redirect, with timeout and cancel.
 
@@ -134,6 +198,7 @@ class LoopbackCallback:
     """
 
     def __init__(self, port: int):
+        _stop_late_page()  # a previous login's late page holds the port
         self._server = _CallbackServer((LOOPBACK_HOST, port), RequestHandler)
         self._server.timeout = _POLL_SECONDS
         self._server.auth_code = None
@@ -166,8 +231,10 @@ class LoopbackCallback:
     def __enter__(self) -> "LoopbackCallback":
         return self
 
-    def __exit__(self, *exc) -> None:
+    def __exit__(self, exc_type, *exc) -> None:
         self.close()
+        if exc_type is not None and issubclass(exc_type, (SpotifyLoginTimeout, SpotifyLoginCancelled)):
+            _start_late_page(self.port)
 
 
 class SpotifyAuthenticator:

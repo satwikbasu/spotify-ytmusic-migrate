@@ -233,6 +233,19 @@ class ResultsScreen(BaseScreen):
                 f"{self.matched_count:,} of {self.total_tracks:,} songs ({pct}%)")
 
     @property
+    def skipped_text(self) -> str:
+        """Playlists the user chose to skip on Choose (already moved). Without
+        this line a skip looked like the playlist had vanished."""
+        names = [n for n in (self.app_state.get('skipped_playlists') or []) if n]
+        if not names:
+            return ""
+        shown = ", ".join(f"\u201c{n}\u201d" for n in names[:3])
+        more = f" and {len(names) - 3} more" if len(names) > 3 else ""
+        k = len(names)
+        return (f"Skipped {k} {_plural(k, 'playlist', 'playlists')} you'd already moved: "
+                f"{shown}{more}")
+
+    @property
     def took_text(self) -> str:
         text = f"Took {self._format_duration(self.duration)}"
         if self.sessions > 1:
@@ -331,6 +344,10 @@ class ResultsScreen(BaseScreen):
                 ft.Row([ft.Icon(ft.Icons.SCHEDULE_ROUNDED, size=18, color=self._c("onSurfaceVariant")),
                         self._t(self.took_text, "bodyMedium", "onSurfaceVariant")],
                        spacing=6, tight=True),
+                *([ft.Row([ft.Icon(ft.Icons.SKIP_NEXT_ROUNDED, size=18, color=self._c("onSurfaceVariant")),
+                           ft.Container(self._t(self.skipped_text, "bodyMedium", "onSurfaceVariant"),
+                                        expand=True)],
+                          spacing=6, data="skipped")] if self.skipped_text else []),
             ], spacing=6),
             padding=ft.padding.symmetric(horizontal=24, vertical=20), data="headline")]
 
@@ -782,7 +799,7 @@ class ResultsScreen(BaseScreen):
                                  plain_error(result.get('error_message'))])
 
     def _clear_results_state(self) -> None:
-        for key in ('migration_results', 'playlist_results', 'migration_job_ids'):
+        for key in ('migration_results', 'playlist_results', 'migration_job_ids', 'skipped_playlists'):
             self.app_state.pop(key, None)
 
     def on_migrate_more_click(self, e=None) -> None:

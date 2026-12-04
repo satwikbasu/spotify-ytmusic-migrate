@@ -1076,3 +1076,23 @@ def test_unreadable_playlists_are_never_migrated_by_the_all_playlists_path():
         out = fetcher.get_all_playlists_with_tracks()
     assert [p['id'] for p in out] == ['y']
     assert [c.args[0] for c in tracks.call_args_list] == ['y']
+
+
+@pytest.mark.parametrize("title,expected", [
+    ("봄날", "봄날"),                                  # Korean (was erased)
+    ("夕焼け (Yuyake)", "夕焼け (Yuyake)"),    # Japanese (kanji were erased)
+    ("七里香", "七里香"),                      # Chinese
+    ("हैरान", "हैरान"),  # Devanagari
+    ("أغنية", "أغنية"),  # Arabic
+    ("I’ve Been Waiting", "I’ve Been Waiting"),
+    ("Café – Halo", "Café – Halo"),
+    ("Song \U0001F525", "Song"),                                       # emoji still removed
+    ("Love ❤️", "Love"),
+    ("\U0001F1EE\U0001F1F3 Anthem", "Anthem"),
+])
+def test_sanitize_keeps_every_script_and_drops_only_emoji(title, expected):
+    """Real libraries hold titles in many scripts; only emoji are stripped."""
+    from src.fetchers.spotify_fetcher import SpotifyFetcher
+    from unittest.mock import MagicMock
+    fetcher = SpotifyFetcher(MagicMock(), MagicMock(), MagicMock())
+    assert fetcher._sanitize_string(title) == expected

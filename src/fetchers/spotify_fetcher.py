@@ -71,14 +71,19 @@ class SpotifyFetcher:
     MAX_TRACK_DURATION_MS = 3600000  # Maximum 1 hour (60 * 60 * 1000)
     
     # Regex for emoji removal
+    # Emoji only. The old last range (U+24C2..U+1F251) spanned almost all of
+    # Unicode above it, so Chinese, Japanese and Korean titles were erased
+    # ('봄날' became nothing and the track was skipped).
     EMOJI_PATTERN = re.compile(
         "["
-        "\U0001F600-\U0001F64F"  # emoticons
         "\U0001F300-\U0001F5FF"  # symbols & pictographs
+        "\U0001F600-\U0001F64F"  # emoticons
         "\U0001F680-\U0001F6FF"  # transport & map symbols
-        "\U0001F1E0-\U0001F1FF"  # flags (iOS)
-        "\U00002702-\U000027B0"
-        "\U000024C2-\U0001F251"
+        "\U0001F900-\U0001F9FF"  # supplemental symbols & pictographs
+        "\U0001FA70-\U0001FAFF"  # symbols & pictographs extended-A
+        "\U0001F1E6-\U0001F1FF"  # regional indicators (flags)
+        "\U00002700-\U000027BF"  # dingbats
+        "\uFE0F\u200D"           # emoji presentation selector, zero-width joiner
         "]+",
         flags=re.UNICODE
     )

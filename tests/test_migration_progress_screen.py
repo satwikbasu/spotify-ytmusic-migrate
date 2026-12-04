@@ -335,7 +335,10 @@ class TestLiveCounters:
                       key=lambda c: c.data)
         assert len(rows) == 2
         assert "Done" in texts(rows[0]) and "Rock Classics" in texts(rows[0]) and "48/50" in texts(rows[0])
-        assert "Moving" in texts(rows[1]) and "9/30" in texts(rows[1])
+        # A moving playlist shows progress (10 processed), like the headline;
+        # a finished one shows songs moved (48/50). Was 9/30 (matched) here,
+        # which read 23/30 under a headline of 24 of 30 in a release test.
+        assert "Moving" in texts(rows[1]) and "10/30" in texts(rows[1])
 
     def test_waiting_job_has_a_waiting_chip(self, live):
         refresh(live, [_job('A', 'in_progress', 1, 10, 1, 0), _job('B', 'queued', 0, 10, 0, 0)])

@@ -719,7 +719,9 @@ class MigrationManager:
 
         completed = count('completed')
         failed = count('failed')
-        terminal = completed + failed
+        # A stopped job is finished too: without it a batch holding one never
+        # reached all_done.
+        terminal = completed + failed + count('cancelled')
         all_done = len(jobs) > 0 and terminal == len(jobs)
         paused_auth = count(self.PAUSED_AUTH_STATUS)
 

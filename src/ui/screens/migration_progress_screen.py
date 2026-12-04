@@ -905,7 +905,12 @@ class MigrationProgressScreen(BaseScreen):
                                               overflow=ft.TextOverflow.ELLIPSIS)]
         if note:
             name_col.append(kit.text(note, p, "bodySmall", "onSurfaceVariant"))
-        count = f"{_fmt(job.get('matched_tracks') or 0)}/{_fmt(job.get('total_tracks') or 0)}"
+        # A finished playlist shows how many songs it moved (as Done does); one
+        # still going shows how far it got, like the headline above it. Mixing
+        # the two made a row read 23/30 under a headline of 24 of 30.
+        done_so_far = (job.get('matched_tracks') if job.get('status') == 'completed'
+                       else job.get('processed_tracks'))
+        count = f"{_fmt(done_so_far or 0)}/{_fmt(job.get('total_tracks') or 0)}"
         return ft.Container(
             ft.Row([ft.Container(self._chip(kind), width=148, alignment=ft.alignment.center_left),
                     ft.Column(name_col, spacing=2, expand=True),
@@ -1106,6 +1111,9 @@ class MigrationProgressScreen(BaseScreen):
             ids = list(job.get('youtube_playlist_ids') or [])
             per_playlist.append({
                 'name': job.get('playlist_name') or 'Playlist',
+                # Done needs it to list each moved song in the report (the
+                # report held only failures without it).
+                'playlist_id': job.get('playlist_id'),
                 'status': job.get('status'),
                 'total_tracks': int(job.get('total_tracks') or 0),
                 'matched_tracks': int(job.get('matched_tracks') or 0),

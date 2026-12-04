@@ -577,8 +577,9 @@ class PlaylistSelectionScreen(BaseScreen):
         total = sum(p.get('tracks_count') or 0 for p in self._selectable())
         noun = "playlist" if n_lists == 1 else "playlists"
         sub = f"All {n_lists} {noun}, including private ones"
-        sub += (f", plus your Liked Songs ({liked.get('tracks_count', 0):,} songs). " if liked else ". ")
-        sub += f"Total: {total:,} songs."
+        sub += (f", plus your Liked Songs ({_songs(liked.get('tracks_count', 0) or 0)}). "
+                if liked else ". ")
+        sub += f"Total: {_songs(total)}."
         if self.everything:
             switch = ft.Container(
                 ft.Container(ft.Icon(ft.Icons.CHECK_ROUNDED, size=16, color=self._c("primary")),
@@ -733,7 +734,7 @@ class PlaylistSelectionScreen(BaseScreen):
         count, songs = self._totals() if ready else (0, 0)
         can_start = ready and count > 0
         self.selection_summary.value = (
-            f"{count} playlist{'' if count == 1 else 's'} · {songs:,} songs · "
+            f"{count} playlist{'' if count == 1 else 's'} · {_songs(songs)} · "
             f"about {estimate_text(songs)}")
         self.selection_summary.visible = self.summary_note.visible = can_start
         self.start_button.disabled = not can_start
@@ -823,6 +824,7 @@ class PlaylistSelectionScreen(BaseScreen):
     # ------------------------------------------------------------ start
 
     def on_start_migration_click(self, e=None) -> None:
+        self.app_state.pop('skipped_playlists', None)  # only this run's skips show on Done
         chosen = self.chosen_playlists()
         if not chosen:
             self.show_error("Pick at least one playlist", title="Nothing selected")
@@ -878,6 +880,7 @@ class PlaylistSelectionScreen(BaseScreen):
 
         def skip(_=None):
             close()
+            self.app_state['skipped_playlists'] = [p.get('name') for p in repeats]
             self._proceed(rest)
 
         name = repeats[0].get('name') or 'this playlist'
@@ -894,7 +897,7 @@ class PlaylistSelectionScreen(BaseScreen):
             kit.text_button(self.page, "New copy" if one else "New copies", on_click=new_copy),
         ]
         if rest:
-            actions.append(kit.outlined_button(self.page, "Skip " + ("it" if one else "those"),
+            actions.append(kit.text_button(self.page, "Skip " + ("it" if one else "those"),
                                                on_click=skip))
         actions.append(kit.primary_button(self.page, "Top up", on_click=top_up, large=False))
         dialog = ft.AlertDialog(
