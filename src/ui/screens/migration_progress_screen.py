@@ -1028,7 +1028,7 @@ class MigrationProgressScreen(BaseScreen):
 
     def on_cancel_click(self, e=None) -> None:
         """Stop: ask first (never claims progress is lost; it isn't)."""
-        if self.is_cancelled or (self.stop_dialog is not None and self.stop_dialog.open):
+        if self.is_cancelled or self.stop_dialog is not None:
             # A double click opened a second modal dialog that stayed on top of
             # everything and froze the window (release test blocker).
             return
@@ -1045,24 +1045,22 @@ class MigrationProgressScreen(BaseScreen):
             actions=[keep, stop], actions_alignment=ft.MainAxisAlignment.END,
             on_dismiss=lambda e: None)
         try:
-            p.overlay.append(self.stop_dialog)
-            self.stop_dialog.open = True
-            p.update()
+            # page.open/page.close manage the modal barrier. Adding to the
+            # overlay by hand (and later removing it) left a near-opaque
+            # barrier over the next screen that blocked every click.
+            p.open(self.stop_dialog)
         except Exception:
             logger.debug("Could not show the stop dialog", exc_info=True)
 
     def _close_stop_dialog(self, e=None) -> None:
         dialog, self.stop_dialog = self.stop_dialog, None
-        if dialog is not None:
+        if dialog is None:
+            return
+        try:
+            self.page.close(dialog)       # closes it and its barrier, animated
+        except Exception:  # noqa: BLE001 - pages without a client (tests)
             dialog.open = False
-            # Take it off the page too: a closed dialog left in the overlay
-            # could come back over the next screen.
-            try:
-                if dialog in self.page.overlay:
-                    self.page.overlay.remove(dialog)
-            except Exception:  # noqa: BLE001
-                pass
-        self._safe_update()
+            self._safe_update()
 
     def _handle_cancel_confirmed(self, e=None) -> None:
         """Stop for good: cancel every job, stop the engine, back to Choose."""

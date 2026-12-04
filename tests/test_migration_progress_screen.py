@@ -696,9 +696,10 @@ class TestPauseResume:
 class TestStop:
 
     def test_stop_opens_the_confirm_dialog_with_the_design_copy(self, live):
+        live.page.open = Mock()
         live.on_cancel_click(None)
         dialog = live.stop_dialog
-        assert dialog in live.page.overlay and dialog.open is True
+        live.page.open.assert_called_once_with(dialog)   # the page manages it (and its barrier)
         text = texts(dialog)
         assert "Stop moving music?" in text
         assert ("Playlists already finished stay on YouTube Music. Anything half-finished stays "
@@ -940,29 +941,35 @@ class TestBackgroundToast:
 
 class TestStopDoubleClick:
     """Release test blocker: double-clicking Stop left a second modal dialog
-    that froze the window."""
+    that froze the window. The first fix removed the dialog from the overlay
+    by hand, which left its barrier (a near-opaque white sheet) over the next
+    screen on a real machine; the dialog now goes through page.open/close."""
 
     def test_a_second_click_opens_no_second_dialog(self, live):
-        live.page.overlay = []
+        live.page.open = Mock()
         live.on_cancel_click()
         live.on_cancel_click()
-        assert sum(isinstance(c, ft.AlertDialog) for c in live.page.overlay) == 1
+        live.page.open.assert_called_once()
 
-    def test_closing_takes_the_dialog_off_the_page(self, live):
+    def test_the_dialog_is_opened_and_closed_by_the_page(self, live):
+        live.page.open, live.page.close = Mock(), Mock()
         live.page.overlay = []
         live.on_cancel_click()
+        dialog = live.page.open.call_args.args[0]
         live._close_stop_dialog()
-        assert live.page.overlay == []
+        live.page.close.assert_called_once_with(dialog)
+        assert live.page.overlay == []              # never added or removed by hand
         live.on_cancel_click()                      # can be opened again afterwards
-        assert len(live.page.overlay) == 1
+        assert live.page.open.call_count == 2
 
-    def test_confirming_leaves_no_dialog_behind(self, live):
-        live.page.overlay = []
+    def test_confirming_closes_the_dialog_and_ignores_late_clicks(self, live):
+        live.page.open, live.page.close = Mock(), Mock()
         live.on_cancel_click()
         with patch.object(live, 'navigate_to'):
             live._handle_cancel_confirmed()
             live.on_cancel_click()                  # a late click while leaving
-        assert live.page.overlay == []
+        live.page.close.assert_called_once()
+        live.page.open.assert_called_once()
 
 
 class TestPauseOnlyWhenSomethingWaits:
