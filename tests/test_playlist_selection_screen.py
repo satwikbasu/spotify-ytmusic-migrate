@@ -176,7 +176,7 @@ class TestLoadPlaylists:
         self._run(screen, f)
         assert screen.lib_state == mod.NETWORK
         t = texts(ft.Column(screen._status_host.controls))
-        assert "Can't reach the internet right now. We'll keep trying — nothing is lost." in t
+        assert "Can't reach the internet right now. We'll keep trying, and nothing is lost." in t
         assert "Try again" in t
         assert screen.start_button.disabled is True
 
@@ -190,7 +190,7 @@ class TestLoadPlaylists:
         load(screen, [])
         assert screen.lib_state == mod.EMPTY_LIBRARY
         t = texts(ft.Column(screen._status_host.controls))
-        assert ("Your Spotify library looks empty — no playlists or liked songs. "
+        assert ("Your Spotify library looks empty: no playlists or liked songs. "
                 "Add some music on Spotify, then come back.") in t
         assert "Refresh" in t and "Open Spotify" in t
         assert screen.start_button.disabled is True
@@ -560,8 +560,8 @@ class TestEstimate:
         (0, "1 minute"), (1, "1 minute"), (30, "1 minute"), (150, "5 minutes"),
         (1799, "60 minutes"),
         (1800, "1 hour"), (9637, "5 hours"), (43199, "24 hours"),
-        (43200, "1 day — it runs in the background and resumes if interrupted"),
-        (100000, "2 days — it runs in the background and resumes if interrupted"),
+        (43200, "1 day. It runs in the background and resumes if interrupted"),
+        (100000, "2 days. It runs in the background and resumes if interrupted"),
     ])
     def test_formats(self, songs, expected):
         assert estimate_text(songs) == expected
@@ -589,7 +589,7 @@ class TestBigLibraryConfirm:
         assert d is not None
         screen.page.open.assert_called_once_with(d)
         t = texts(ft.Column([d.title, d.content]))
-        assert "This is a big library — roughly 6 hours." in t
+        assert "This is a big library: roughly 6 hours." in t
         assert ("The app keeps working in the background and picks up where it left off if your "
                 "computer restarts. Ready?") in t
         assert [a.text for a in d.actions] == ["Not yet", "Start"]

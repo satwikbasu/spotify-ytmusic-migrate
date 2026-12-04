@@ -150,7 +150,7 @@ class TestPremiumGate:
         assert screen.spotify_authenticated is False
         assert screen.spotify_error_kind == "premium"
         text = screen.spotify_error_text.value
-        assert "Spotify Premium required right now" in text
+        assert "Spotify Premium is required for now" in text
         assert "Free support is coming in a future update" in text
         assert "spotify_client" not in screen.app_state
         tm.clear_spotify_token.assert_called_once()

@@ -467,7 +467,7 @@ def test_notifier_auth_required_message():
         notifier.notify_auth_required("Mix")
     kwargs = plyer.notify.call_args.kwargs
     assert "sign-in expired" in kwargs['title']
-    assert kwargs['message'] == "Mix: YouTube Music sign-in expired — reconnect to resume"
+    assert kwargs['message'] == "Mix: YouTube Music sign-in expired. Reconnect to resume"
 
 
 # ============================================================================

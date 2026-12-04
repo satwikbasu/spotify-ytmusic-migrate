@@ -40,12 +40,12 @@ LOADING, READY, EMPTY_LIBRARY, ALL_EMPTY, NETWORK, ERROR = (
 _MESSAGES = {
     # state: (icon, text, button label)
     EMPTY_LIBRARY: (ft.Icons.LIBRARY_MUSIC_OUTLINED,
-                    "Your Spotify library looks empty — no playlists or liked songs. "
+                    "Your Spotify library looks empty: no playlists or liked songs. "
                     "Add some music on Spotify, then come back.", "Refresh"),
     ALL_EMPTY: (ft.Icons.QUEUE_MUSIC_ROUNDED,
                 "All your playlists are empty, so there's nothing to move yet.", "Refresh"),
     NETWORK: (ft.Icons.WIFI_OFF_ROUNDED,
-              "Can't reach the internet right now. We'll keep trying — nothing is lost.",
+              "Can't reach the internet right now. We'll keep trying, and nothing is lost.",
               "Try again"),
     ERROR: (ft.Icons.ERROR_OUTLINE_ROUNDED,
             "Something went wrong reading your Spotify library. Please try again.", "Try again"),
@@ -109,8 +109,8 @@ def estimate_text(songs: int) -> str:
         h = _round_half_up(seconds / 3600)
         return f"{h} hour{'' if h == 1 else 's'}"
     d = _round_half_up(seconds / 86400)
-    return (f"{d} day{'' if d == 1 else 's'} — "
-            "it runs in the background and resumes if interrupted")
+    return (f"{d} day{'' if d == 1 else 's'}. "
+            "It runs in the background and resumes if interrupted")
 
 
 def split_count(tracks_count: int) -> int:
@@ -886,7 +886,7 @@ class PlaylistSelectionScreen(BaseScreen):
                  else f"You've already moved \u201c{name}\u201d" if one
                  else f"You've already moved {len(repeats)} of these")
         body = ("Top up adds only the songs that are missing from "
-                + ("it" if one else "them") + " on YouTube Music \u2014 nothing gets doubled. "
+                + ("it" if one else "them") + " on YouTube Music, so nothing gets doubled. "
                 "Or make a second copy" + (", or skip " + ("it" if one else "them")
                                           + " and move the rest." if rest else "."))
         actions: List[ft.Control] = [
@@ -931,7 +931,7 @@ class PlaylistSelectionScreen(BaseScreen):
                                      color=self._c("onPrimaryContainer")),
                              width=48, height=48, border_radius=RADIUS["full"],
                              bgcolor=self._c("primaryContainer"), alignment=ft.alignment.center),
-                self._t(f"This is a big library — roughly {estimate_text(songs)}.", "headlineSmall")],
+                self._t(f"This is a big library: roughly {estimate_text(songs)}.", "headlineSmall")],
                 spacing=16, tight=True),
             content=ft.Container(self._t(
                 "The app keeps working in the background and picks up where it left off if your "

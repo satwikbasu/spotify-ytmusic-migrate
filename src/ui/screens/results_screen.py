@@ -35,7 +35,7 @@ YT_MUSIC_PLAYLIST_URL = "https://music.youtube.com/playlist?list={}"
 
 REASON_CATALOGUE = "Not in YouTube Music's catalogue"
 REASON_STOPPED = "Playlist stopped early"
-REASON_NO_RESPONSE = "YouTube Music didn't respond \u2014 worth another try"
+REASON_NO_RESPONSE = "YouTube Music didn't respond. Worth another try"
 REASON_REFUSED = "YouTube Music wouldn't add it"
 REASON_NO_CLOSE = "No close-enough match"
 YT_MUSIC_WATCH_URL = "https://music.youtube.com/watch?v={}"
@@ -338,7 +338,7 @@ class ResultsScreen(BaseScreen):
             parts.append(ft.Container(
                 ft.Row([ft.Icon(ft.Icons.CALL_SPLIT_ROUNDED, size=20, color=self._c("onSurfaceVariant")),
                         ft.Container(self._t(
-                            f"Created {self.playlists_created} YouTube Music playlists — large playlists "
+                            f"Created {self.playlists_created} YouTube Music playlists. Large playlists "
                             f"were split into parts of up to 5,000 songs."), expand=True)],
                        spacing=SPACE["md"], vertical_alignment=ft.CrossAxisAlignment.START),
                 padding=ft.padding.symmetric(horizontal=24, vertical=16),

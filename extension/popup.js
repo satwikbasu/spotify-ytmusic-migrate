@@ -18,7 +18,7 @@ const ICONS = {
 function describe(s) {
   if (s.account) return {
     tone: "success", icon: "check", title: "Connected",
-    body: ["YouTube Music is linked as ", { strong: s.account }, ". You can close this — the app takes it from here."],
+    body: ["YouTube Music is linked as ", { strong: s.account }, ". You can close this; the app takes it from here."],
     primary: null, secondary: "reconnect",
   };
   if (s.state === "connecting") return {
@@ -58,7 +58,7 @@ function describe(s) {
 
 const ACTIONS = {
   connect: { label: "Connect YouTube Music", run: connect },
-  connect_after_signin: { label: "I've signed in — connect", run: connect },
+  connect_after_signin: { label: "I've signed in, connect", run: connect },
   retry: { label: "Try again", run: connect },
   reconnect: { label: "Connect again", run: connect },
   open: { label: "Open YouTube Music", run: () => api.tabs.create({ url: YT_MUSIC }) },

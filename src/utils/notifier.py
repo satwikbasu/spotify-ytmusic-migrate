@@ -195,7 +195,7 @@ class Notifier:
         )
     
     AUTH_REQUIRED_TITLE = "YouTube Music sign-in expired"
-    AUTH_REQUIRED_MESSAGE = "YouTube Music sign-in expired — reconnect to resume"
+    AUTH_REQUIRED_MESSAGE = "YouTube Music sign-in expired. Reconnect to resume"
 
     def notify_auth_required(
         self,

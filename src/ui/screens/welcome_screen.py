@@ -41,7 +41,7 @@ run_in_background = _start_thread
 DASHBOARD_URL = "https://developer.spotify.com/dashboard/create"
 
 PREMIUM_REQUIRED_MESSAGE = (
-    "Spotify Premium required right now \u2014 Free support is coming in a future update."
+    "Spotify Premium is required for now. Free support is coming in a future update."
 )
 
 # Plain-language Spotify connect problems (docs/UX_FLOW.md section 7, E1-E6, E18).
@@ -74,7 +74,7 @@ SPOTIFY_ERRORS = {
     ),
     "timed_out": (
         "Spotify didn't finish the login. If Spotify showed an error page, the "
-        "Client ID is probably wrong \u2014 check it and try again.",
+        "Client ID is probably wrong. Check it and try again.",
         ["fix_client_id", "try_again"],
     ),
     "cancelled": (
@@ -83,12 +83,12 @@ SPOTIFY_ERRORS = {
     ),
     "port_busy": (
         f"Another program on this computer is using the address the Spotify login "
-        f"needs (port {REDIRECT_PORT}). Close other apps and try again \u2014 "
+        f"needs (port {REDIRECT_PORT}). Close other apps and try again; "
         f"restarting the computer also clears it.",
         ["try_again"],
     ),
     "network": (
-        "Can't reach the internet right now. We'll keep trying \u2014 nothing is lost.",
+        "Can't reach the internet right now. We'll keep trying, and nothing is lost.",
         ["try_again"],
     ),
     "generic": (
@@ -98,7 +98,7 @@ SPOTIFY_ERRORS = {
 }
 
 CLIENT_ID_INVALID_HELP = (
-    "That doesn't look like a Client ID \u2014 it should be exactly 32 letters and "
+    "That doesn't look like a Client ID. It should be exactly 32 letters and "
     "numbers. Make sure you copied Client ID, not the app name or the secret."
 )
 
@@ -119,7 +119,7 @@ YOUTUBE_ERRORS = {
     "no_extension": (
         "YouTube Music doesn't offer a login for apps like this one, so we use a small "
         "browser extension to borrow the login you already have. It only reads your "
-        "YouTube Music sign-in \u2014 nothing else \u2014 and sends it straight to this "
+        "YouTube Music sign-in (nothing else) and sends it straight to this "
         "app on your computer.",
         ["add_chrome", "add_edge", "add_firefox", "check_again"],
     ),
@@ -547,7 +547,7 @@ class WelcomeScreen(BaseScreen):
         first_run = kind == "no_extension"
         has_error = kind is not None
 
-        self._yt_title.value = ("YouTube Music — one-time setup (1 minute)" if first_run
+        self._yt_title.value = ("YouTube Music: one-time setup (1 minute)" if first_run
                                 else "YouTube Music")
         self._yt_status_row.visible = not has_error
         self._yt_spinner.visible = connecting
@@ -1273,12 +1273,12 @@ class WelcomeScreen(BaseScreen):
                              style=self._style("outlined", 14)))
         row1 = ft.Container(ft.Row([
             self._badge(1),
-            ft.Row([self._t("App name — anything, e.g.", "bodyMedium"),
+            ft.Row([self._t("App name: anything, e.g.", "bodyMedium"),
                     self._code_chip(SPOTIFY_APP_NAME_HINT)], spacing=6, wrap=True, expand=True),
             name_trailing], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             padding=ft.padding.only(left=16, right=12, top=12, bottom=12))
         row2 = ft.Container(ft.Column([
-            ft.Row([self._badge(2), self._t("Redirect URI — paste this exactly:", "bodyMedium")],
+            ft.Row([self._badge(2), self._t("Redirect URI: paste this exactly", "bodyMedium")],
                    spacing=12),
             ft.Container(ft.Row([
                 ft.Container(ft.Text(REDIRECT_URI, style=theme.text_style("mono"),
@@ -1292,11 +1292,11 @@ class WelcomeScreen(BaseScreen):
                                    style=self._style("outlined", 14)))],
                 spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                 padding=ft.padding.only(left=36)),
-            ft.Container(self._t("Copied to clipboard — just paste it", "bodySmall", "success"),
+            ft.Container(self._t("Copied to clipboard. Just paste it", "bodySmall", "success"),
                          padding=ft.padding.only(left=36), visible=self._clipboard == "redirect"),
         ], spacing=10), padding=ft.padding.only(left=16, right=12, top=12, bottom=14))
         row3 = ft.Container(ft.Row([
-            self._badge(3), self._rich(["Which API/SDKs — tick ", ("Web API", True)], color="onSurface")],
+            self._badge(3), self._rich(["Which API/SDKs: tick ", ("Web API", True)], color="onSurface")],
             spacing=12), padding=ft.padding.symmetric(horizontal=16, vertical=12))
         row4 = ft.Container(ft.Row([
             self._badge(4), self._rich(["Agree to the terms, click ", ("Save", True)], color="onSurface")],
@@ -1322,7 +1322,7 @@ class WelcomeScreen(BaseScreen):
 
         if step == "A0":
             body = [self._t("One-time setup (about 2 minutes)", "headlineSmall"),
-                    self._t("Spotify only lets apps talk to a handful of people each — so "
+                    self._t("Spotify only lets apps talk to a handful of people each, so "
                             "instead of sharing one app with everyone, you'll create your own "
                             "private one. It's free, and nobody else can use it. "
                             "You'll need Spotify Premium.", "bodyLarge", "onSurfaceVariant")]
@@ -1340,7 +1340,7 @@ class WelcomeScreen(BaseScreen):
             actions = [ft.Container(ft.Row([
                 self._button("text", "Open it again", self._on_open_dashboard,
                              icon=ft.Icons.OPEN_IN_NEW_ROUNDED),
-                self._button("primary", "Done — I created it →", lambda e: self._wizard_go("A2")),
+                self._button("primary", "Done, I created it →", lambda e: self._wizard_go("A2")),
             ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN), width=532)]
         elif step == "A2":
             if fresh:
@@ -1352,7 +1352,9 @@ class WelcomeScreen(BaseScreen):
                 value = self.client_id_field.value if self.client_id_field else ""
             self.client_id_field = ft.TextField(
                 value=value, on_change=self._on_client_id_change, autofocus=True,
-                label="Client ID", label_style=theme.text_style("labelMedium"),
+                label="Client ID", label_style=theme.text_style("labelMedium", color=self._c("onSurfaceVariant")),
+                hint_text="Paste the 32-character Client ID",
+                hint_style=theme.text_style("bodyLarge", color=self._c("onSurfaceVariant")),
                 text_style=theme.text_style("mono"), color=self._c("onSurface"), filled=True,
                 fill_color=self._c("surfaceContainerLowest"), border_radius=theme.RADIUS["md"],
                 border_color=self._c("outline"), cursor_color=self._c("primary"),

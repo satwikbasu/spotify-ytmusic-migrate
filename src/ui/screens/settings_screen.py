@@ -54,7 +54,7 @@ DELETE_BODY = ("This removes your saved logins, history and settings from this c
 PRIVACY_LINE = ("Everything runs on this computer. Nothing is sent anywhere except "
                 "Spotify and YouTube Music.")
 HELPER_TEXT = "Stricter means fewer wrong songs but more gaps. 75 is right for almost everyone."
-BAD_CLIENT_ID = ("That doesn't look like a Client ID — it should be exactly 32 letters and "
+BAD_CLIENT_ID = ("That doesn't look like a Client ID. It should be exactly 32 letters and "
                  "numbers. Make sure you copied Client ID, not the app name or the secret.")
 
 
@@ -570,20 +570,26 @@ class SettingsScreen(BaseScreen):
             except Exception:
                 pass
 
+        current_text = (ft.Text(current, style=theme.text_style("mono"), color=self._c("onSurface"),
+                                selectable=True) if current else
+                        ft.Text("None saved yet", style=theme.text_style("bodyMedium"),
+                                color=self._c("onSurfaceVariant")))
         current_row = ft.Row([
-            ft.Container(ft.Text(current, style=theme.text_style("mono"), color=self._c("onSurface"),
-                                 selectable=True),
+            ft.Container(current_text,
                          expand=True, padding=ft.padding.symmetric(horizontal=14, vertical=12),
                          bgcolor=self._c("surfaceContainerHighest"), border_radius=RADIUS["md"]),
             ft.Container(ft.Row([copy_icon, copy_label], spacing=6, tight=True), on_click=copy,
                          padding=ft.padding.symmetric(horizontal=14, vertical=10),
-                         border=ft.border.all(1, self._c("outline")), border_radius=RADIUS["full"]),
+                         border=ft.border.all(1, self._c("outline")), border_radius=RADIUS["full"],
+                         visible=bool(current)),
         ], spacing=SPACE["md"], vertical_alignment=ft.CrossAxisAlignment.CENTER)
 
         self._client_id_note = ft.Text("", style=theme.text_style("labelMedium"),
                                        color=self._c("success"), visible=False)
         self._client_id_field = ft.TextField(
             value="", text_style=theme.text_style("mono"), color=self._c("onSurface"),
+            hint_text="Paste the 32-character Client ID",
+            hint_style=theme.text_style("bodyLarge", color=self._c("onSurfaceVariant")),
             bgcolor=self._c("surfaceContainerLowest"), border_radius=RADIUS["md"],
             border_color=self._c("outline"), focused_border_color=self._c("primary"),
             cursor_color=self._c("primary"), on_change=self._on_client_id_change,

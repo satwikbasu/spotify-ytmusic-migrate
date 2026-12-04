@@ -101,7 +101,7 @@ def open_install_guide(page: ft.Page, browser: str = "chrome",
     ], vertical_alignment=ft.CrossAxisAlignment.CENTER),
         bgcolor=c("surfaceContainerHighest"), border_radius=RADIUS["md"],
         padding=ft.padding.only(left=14, right=4, top=2, bottom=2))
-    notes = [kit.text("We'll notice it as soon as it's added — no need to come back and click anything.",
+    notes = [kit.text("We'll notice it as soon as it's added. No need to come back and click anything.",
                       page, "bodyMedium", "onSurfaceVariant")]
     if not folder_opened:
         notes.insert(0, kit.banner(page, "warning",

@@ -193,7 +193,7 @@ class TestBuild:
         app_state['resume_job_ids'] = ['j1', 'j2']
         s = MigrationProgressScreen(mock_page, app_state)
         s.build()
-        assert s.title_text.value == "Welcome back — picking up where you left off"
+        assert s.title_text.value == "Welcome back. Picking up where you left off"
 
     def test_starting_state_before_any_poll(self, screen):
         """'starting': totals come from the selection, ETA is not guessed yet."""
@@ -218,7 +218,7 @@ class TestBuild:
     def test_background_note_is_always_in_the_footer(self, screen):
         tree = screen.build()
         note = texts(find(tree, 'footer'))
-        assert "You can close this window — the migration keeps running in the background" in note
+        assert "You can close this window. The migration keeps running in the background" in note
         assert "we'll notify you when it's done." in note
 
     def test_footer_offers_stop_and_pause_while_running(self, screen):
@@ -349,7 +349,7 @@ class TestLiveCounters:
         refresh(live, [_job('A', 'completed', 5, 5, 5, 0), _job('B', 'failed', 3, 9, 3, 0, error='HTTP 500 boom')])
         text = texts(live.list_rows)
         assert "Stopped" in text
-        assert "Stopped early — YouTube Music wouldn't finish this playlist. You can retry it from the results page." in text
+        assert "Stopped early: YouTube Music wouldn't finish this playlist. You can retry it from the results page." in text
         assert "HTTP 500" not in text and "boom" not in text   # raw detail stays in app.log
 
     def test_split_playlist_note(self, live):
@@ -389,9 +389,9 @@ class TestEta:
         (600, "About 10 minutes left"),
         (3 * 3600, "About 3 hours left"),
         (12 * 3600, "About 12 hours left"),
-        (13 * 3600, "About 13 hours — this will keep running overnight and resume if interrupted."),
-        (48 * 3600, "About 48 hours — this will keep running overnight and resume if interrupted."),
-        (3 * 86400, "About 3 days. It's safe to leave this running or restart your computer — it resumes by itself."),
+        (13 * 3600, "About 13 hours. It keeps running overnight and resumes if interrupted."),
+        (48 * 3600, "About 48 hours. It keeps running overnight and resumes if interrupted."),
+        (3 * 86400, "About 3 days. It's safe to leave this running or restart your computer; it resumes by itself."),
     ])
     def test_format_thresholds(self, seconds, expected):
         assert MigrationProgressScreen.format_eta(seconds) == expected
@@ -467,7 +467,7 @@ class TestEta:
         assert live.time_text.value == "Paused"
 
         refresh(live, [_job('A', 'completed', 10, 10, 10, 0)], _status())
-        assert live.time_text.value == "All done — opening your results…"
+        assert live.time_text.value == "All done. Opening your results…"
 
     def test_resumed_eta_line_mentions_songs_already_moved(self, mock_page, app_state):
         app_state['resume_job_ids'] = ['job-A']
@@ -478,7 +478,7 @@ class TestEta:
         s.job_ids = ['job-A']
         s._schedule_poll = Mock()
         refresh(s, [_job('A', 'in_progress', 1467, 3000, 1440, 27)])
-        assert s.time_text.value.startswith("Resumed — 1,467 songs were already moved · ")
+        assert s.time_text.value.startswith("Resumed: 1,467 songs were already moved · ")
 
 
 # ----------------------------------------------------------------------------
@@ -494,7 +494,7 @@ class TestBanners:
         assert live.banner_holder.visible is True
         assert banner_kinds(live) == ['banner:error']
         text = texts(live.banner_holder)
-        assert "YouTube Music signed you out — click Reconnect to continue. Nothing is lost." in text
+        assert "YouTube Music signed you out. Click Reconnect to continue. Nothing is lost." in text
         assert live.reconnect_button.text == "Reconnect YouTube Music"
         for word in ("401", "403", "token", "cookie", "SAPISID", "header", "json"):
             assert word.lower() not in text.lower()
@@ -506,7 +506,7 @@ class TestBanners:
         batch['auth_service'] = 'spotify'
         live.migration_manager.get_batch_progress.return_value = batch
         live.refresh_from_manager()
-        assert "Spotify signed you out — click Reconnect to continue. Nothing is lost." in texts(live.banner_holder)
+        assert "Spotify signed you out. Click Reconnect to continue. Nothing is lost." in texts(live.banner_holder)
         assert live.reconnect_button.text == "Reconnect Spotify"
 
     def test_rate_throttle_banner_has_the_time(self, live):
@@ -516,7 +516,7 @@ class TestBanners:
                        _status(throttle=thr), throttle=thr)
         assert done is False
         assert banner_kinds(live) == ['banner:warning']
-        assert (f"Taking a short break until {hhmm(until)} — YouTube Music asked us to slow down. "
+        assert (f"Taking a short break until {hhmm(until)}. YouTube Music asked us to slow down. "
                 "This is normal.") in texts(live.banner_holder)
         bold = [s for c in walk(live.banner_holder) if isinstance(c, ft.Text) for s in c.spans
                 if s.text == hhmm(until)]
@@ -526,7 +526,7 @@ class TestBanners:
         until = time.time() + 3600
         thr = {'throttled': True, 'reason': 'quota', 'until': until, 'message': ''}
         refresh(live, RUNNING, _status(throttle=thr), throttle=thr)
-        assert (f"Daily limit reached — continuing at {hhmm(until)}. You don't need to do anything."
+        assert (f"Daily limit reached. Continuing at {hhmm(until)}. You don't need to do anything."
                 in texts(live.banner_holder))
 
     def test_throttle_text_without_a_time(self):
@@ -698,7 +698,7 @@ class TestStop:
         text = texts(dialog)
         assert "Stop moving music?" in text
         assert ("Playlists already finished stay on YouTube Music. Anything half-finished stays "
-                "half-finished — you can run it again later and the finished songs won't be "
+                "half-finished. You can run it again later and the finished songs won't be "
                 "duplicated.") in text
         assert "lost" not in text.lower()
         assert [a.text for a in dialog.actions] == ["Keep going", "Stop"]
@@ -759,7 +759,7 @@ class TestCompletion:
         assert live.progress_bar.value == 1.0
         assert live.bar_label.value == "80 of 80 songs · 100%"
         assert live.actions_row.controls == []
-        assert live.time_text.value == "All done — opening your results…"
+        assert live.time_text.value == "All done. Opening your results…"
 
     def test_all_done_hands_off_to_results_with_aggregates(self, live):
         refresh(live, DONE_JOBS)

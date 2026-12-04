@@ -77,20 +77,20 @@ class MigrationProgressScreen(BaseScreen):
     SHARD_SIZE = 5000
 
     TITLE = "Moving your music"
-    TITLE_RESUMED = "Welcome back — picking up where you left off"
+    TITLE_RESUMED = "Welcome back. Picking up where you left off"
     STOP_TITLE = "Stop moving music?"
     STOP_BODY = ("Playlists already finished stay on YouTube Music. Anything half-finished "
-                 "stays half-finished — you can run it again later and the finished songs "
+                 "stays half-finished. You can run it again later and the finished songs "
                  "won't be duplicated.")
-    BACKGROUND_NOTE = ("You can close this window — the migration keeps running in the "
+    BACKGROUND_NOTE = ("You can close this window. The migration keeps running in the "
                        "background and we'll notify you when it's done.")
     TOAST_TRAY = "Still running in the background. Find me in the system tray."
     TOAST_MINIMIZED = "Still running in the background."
     CATALOGUE_TIP = "Usually these simply aren't in YouTube Music's catalogue."
 
     AUTH_TEXT = {
-        "youtube": "YouTube Music signed you out — click Reconnect to continue. Nothing is lost.",
-        "spotify": "Spotify signed you out — click Reconnect to continue. Nothing is lost.",
+        "youtube": "YouTube Music signed you out. Click Reconnect to continue. Nothing is lost.",
+        "spotify": "Spotify signed you out. Click Reconnect to continue. Nothing is lost.",
     }
     AUTH_BUTTON = {"youtube": "Reconnect YouTube Music", "spotify": "Reconnect Spotify"}
     # Kept for callers/tests that referenced the old constant.
@@ -365,7 +365,7 @@ class MigrationProgressScreen(BaseScreen):
             self.total_playlists = len(self.job_ids) or self.total_playlists
 
             if not self.job_ids:
-                self._fail_start("Nothing to migrate — the selected playlists have no songs.")
+                self._fail_start("Nothing to migrate: the selected playlists have no songs.")
                 return
 
             self._schedule_poll(delay=0.0)
@@ -528,15 +528,15 @@ class MigrationProgressScreen(BaseScreen):
         when = cls._hhmm(throttle.get('until'))
         if throttle.get('reason') == 'quota':
             if when:
-                return (ft.Icons.BEDTIME_OUTLINED, "Daily limit reached — continuing at ", when,
+                return (ft.Icons.BEDTIME_OUTLINED, "Daily limit reached. Continuing at ", when,
                         ". You don't need to do anything.")
             return (ft.Icons.BEDTIME_OUTLINED,
-                    "Daily limit reached — continuing later. You don't need to do anything.", "", "")
+                    "Daily limit reached. Continuing later; you don't need to do anything.", "", "")
         if when:
             return (ft.Icons.COFFEE_OUTLINED, "Taking a short break until ", when,
-                    " — YouTube Music asked us to slow down. This is normal.")
+                    ". YouTube Music asked us to slow down. This is normal.")
         return (ft.Icons.COFFEE_OUTLINED,
-                "Taking a short break — YouTube Music asked us to slow down. This is normal.", "", "")
+                "Taking a short break. YouTube Music asked us to slow down. This is normal.", "", "")
 
     @classmethod
     def _throttle_message(cls, throttle: Dict[str, Any]) -> str:
@@ -650,7 +650,7 @@ class MigrationProgressScreen(BaseScreen):
                 threading.Thread(target=callback, name="sp-reconnect", daemon=True).start()
             else:
                 self._set_reconnect_status("Spotify can't be reconnected from here yet. "
-                                           "Restart the app and sign in again — nothing is lost.")
+                                           "Restart the app and sign in again. Nothing is lost.")
             return
         hub = self.app_state.get('capture_hub')
         if hub is None:
@@ -752,10 +752,10 @@ class MigrationProgressScreen(BaseScreen):
         if s <= 12 * 3600:
             return f"About {hours} hour{'s' if hours != 1 else ''} left"
         if s <= 48 * 3600:
-            return f"About {hours} hours — this will keep running overnight and resume if interrupted."
+            return f"About {hours} hours. It keeps running overnight and resumes if interrupted."
         days = round(s / 86400)
         return (f"About {days} days. It's safe to leave this running or restart your "
-                "computer — it resumes by itself.")
+                "computer; it resumes by itself.")
 
     def calculate_estimated_time(self) -> str:
         """ETA from the measured rate. It waits for 15% of the run's songs (at
@@ -774,7 +774,7 @@ class MigrationProgressScreen(BaseScreen):
 
     def _eta_line(self) -> str:
         if self.mode == MODE_COMPLETE:
-            return "All done — opening your results…"
+            return "All done. Opening your results…"
         if self.wait_banner_kind == BANNER_AUTH:
             return "Waiting for you to reconnect"
         if self.mode in (MODE_PAUSED,):
@@ -786,7 +786,7 @@ class MigrationProgressScreen(BaseScreen):
         eta = self.calculate_estimated_time()
         baseline = self._baseline_processed or 0
         if self.resumed and baseline > 0:
-            return f"Resumed — {_fmt(baseline)} songs were already moved · {eta}"
+            return f"Resumed: {_fmt(baseline)} songs were already moved · {eta}"
         return eta
 
     # ------------------------------------------------------------------
@@ -886,7 +886,7 @@ class MigrationProgressScreen(BaseScreen):
 
     def _shard_note(self, job: Dict[str, Any], kind: str) -> str:
         if kind == CHIP_STOPPED:
-            return ("Stopped early — YouTube Music wouldn't finish this playlist. "
+            return ("Stopped early: YouTube Music wouldn't finish this playlist. "
                     "You can retry it from the results page.")
         if kind == CHIP_WAITING:
             return ""
