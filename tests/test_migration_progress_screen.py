@@ -654,7 +654,8 @@ class TestPauseResume:
         live.on_pause_click(None)
         live.migration_manager.pause_migrations.assert_called_once()
         assert live.is_paused is True and live.mode == MODE_PAUSING
-        assert "Pausing after this playlist…" in texts(live.actions_row)
+        assert "Pausing…" in texts(live.actions_row)
+        assert find(live.actions_row, "pausing").tooltip == "Pausing after this playlist"
         assert find(live.actions_row, 'pause') is None
 
     def test_paused_once_the_playlist_has_finished(self, live):
@@ -962,3 +963,29 @@ class TestStopDoubleClick:
             live._handle_cancel_confirmed()
             live.on_cancel_click()                  # a late click while leaving
         assert live.page.overlay == []
+
+
+class TestPauseOnlyWhenSomethingWaits:
+    def test_single_playlist_has_no_pause_button(self, live):
+        live.total_playlists = 1
+        refresh(live, [_job('A', 'in_progress', 2, 10, 2, 0)])
+        assert find(live.actions_row, 'pause') is None
+        assert find(live.actions_row, 'stop') is not None
+
+    def test_pause_appears_while_another_playlist_waits(self, live):
+        refresh(live, [_job('A', 'in_progress', 2, 10, 2, 0), _job('B', 'queued', 0, 5, 0, 0)])
+        assert find(live.actions_row, 'pause') is not None
+
+    def test_pause_goes_when_the_last_playlist_starts(self, live):
+        refresh(live, [_job('A', 'completed', 5, 5, 5, 0), _job('B', 'in_progress', 1, 5, 1, 0)])
+        assert find(live.actions_row, 'pause') is None
+
+    def test_footer_slot_has_one_width_for_pause_pausing_resume(self, live):
+        refresh(live, [_job('A', 'in_progress', 2, 10, 2, 0), _job('B', 'queued', 0, 5, 0, 0)])
+        widths = {find(live.actions_row, 'pause').width}
+        live.on_pause_click(None)
+        widths.add(find(live.actions_row, 'pausing').width)
+        refresh(live, [_job('A', 'completed', 5, 5, 5, 0), _job('B', 'queued', 0, 5, 0, 0)],
+                _status(is_paused=True))
+        widths.add(find(live.actions_row, 'resume').width)
+        assert widths == {live.PAUSE_SLOT_WIDTH}

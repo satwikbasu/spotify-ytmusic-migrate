@@ -181,3 +181,15 @@ def apply(page, mode: str = "system") -> None:
     page.theme = build_theme("light")
     page.dark_theme = build_theme("dark")
     page.theme_mode = _MODES[mode]
+
+
+def switch(page, value: bool, on_change, data: str = "") -> ft.Switch:
+    """The app's switch. OFF is a visible knob (onSurfaceVariant) on a raised
+    track with an outline, readable in Light and Dark; ON is primary."""
+    return ft.Switch(
+        value=value, on_change=on_change, data=data,
+        active_track_color=role_color(page, "primary"), thumb_color={ft.ControlState.SELECTED: role_color(page, "onPrimary"),
+                     ft.ControlState.DEFAULT: role_color(page, "onSurfaceVariant")},
+        inactive_track_color=role_color(page, "surfaceContainerHighest"),
+        track_outline_color=role_color(page, "primary" if value else "outline"),
+        thumb_icon={ft.ControlState.SELECTED: ft.Icons.CHECK_ROUNDED})
