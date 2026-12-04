@@ -43,8 +43,9 @@ MODE_STARTING, MODE_RUNNING, MODE_PAUSING, MODE_PAUSED, MODE_COMPLETE = (
     "starting", "running", "pausing", "paused", "complete")
 
 # Banner kinds, in priority order (first match wins).
-BANNER_AUTH, BANNER_THROTTLE, BANNER_PAUSED, BANNER_RECONNECTED = (
-    "auth", "throttle", "paused", "reconnected")
+BANNER_AUTH, BANNER_OFFLINE, BANNER_THROTTLE, BANNER_PAUSED, BANNER_RECONNECTED = (
+    "auth", "offline", "throttle", "paused", "reconnected")
+OFFLINE_TEXT = "Can't reach the internet. Waiting for it to come back; nothing is lost."
 
 
 def _fmt(n: int) -> str:
@@ -479,7 +480,7 @@ class MigrationProgressScreen(BaseScreen):
     def _apply_wait_state(self, batch: Dict[str, Any], status: Dict[str, Any]) -> None:
         """Decide the view mode and which (if any) banner shows.
 
-        Priority: auth > throttle > paused > "reconnected automatically".
+        Priority: auth > offline > throttle > paused > "reconnected automatically".
         """
         auth_required = bool(batch.get('auth_required') or status.get('auth_required'))
         throttle = status.get('throttle') or batch.get('throttle') or {}
@@ -502,6 +503,8 @@ class MigrationProgressScreen(BaseScreen):
         if auth_required:
             service = self._auth_service(batch, status)
             kind, signature = BANNER_AUTH, (BANNER_AUTH, service)
+        elif status.get('offline') or batch.get('offline'):
+            kind, signature = BANNER_OFFLINE, (BANNER_OFFLINE,)
         elif throttle.get('throttled'):
             kind = BANNER_THROTTLE
             signature = (BANNER_THROTTLE, throttle.get('reason'), throttle.get('until'))
@@ -553,6 +556,8 @@ class MigrationProgressScreen(BaseScreen):
         self._banner_signature = signature
         if kind == BANNER_AUTH:
             self._set_banner_content(auth_service=self._auth_service(batch, status))
+        elif kind == BANNER_OFFLINE:
+            self._set_banner_content(offline=True)
         elif kind == BANNER_THROTTLE:
             self._set_banner_content(throttle=throttle)
         elif kind == BANNER_PAUSED:
@@ -588,7 +593,7 @@ class MigrationProgressScreen(BaseScreen):
         return ft.TextSpan(text, style=ft.TextStyle(weight=ft.FontWeight.W_700) if bold else None)
 
     def _set_banner_content(self, auth_service: Optional[str] = None, throttle: Optional[dict] = None,
-                            paused: bool = False, reconnected: bool = False,
+                            paused: bool = False, reconnected: bool = False, offline: bool = False,
                             error: Optional[str] = None) -> None:
         holder = self.banner_holder
         if holder is None:
@@ -608,6 +613,9 @@ class MigrationProgressScreen(BaseScreen):
             controls = [self._banner_shell("error", ft.Icons.LINK_OFF_ROUNDED,
                                            [self._span(self.AUTH_TEXT[auth_service])], self.reconnect_button),
                         self.reconnect_status]
+        elif offline:
+            controls = [self._banner_shell("warning", ft.Icons.WIFI_OFF_ROUNDED,
+                                           [self._span(OFFLINE_TEXT)])]
         elif throttle is not None:
             icon, pre, bold, post = self._throttle_parts(throttle)
             spans = [self._span(pre)] + ([self._span(bold, True)] if bold else []) + \
@@ -735,6 +743,7 @@ class MigrationProgressScreen(BaseScreen):
         if self._baseline_processed is None:
             self._baseline_processed = self.processed_tracks
         moving = (self.mode == MODE_RUNNING and not batch.get('auth_required')
+                  and not (batch.get('offline') or self.last_status.get('offline'))
                   and not (batch.get('throttle') or {}).get('throttled')
                   and not (self.last_status.get('throttle') or {}).get('throttled'))
         if self._last_tick is not None and moving:
@@ -779,6 +788,8 @@ class MigrationProgressScreen(BaseScreen):
             return "Waiting for you to reconnect"
         if self.mode in (MODE_PAUSED,):
             return "Paused"
+        if self.wait_banner_kind == BANNER_OFFLINE:
+            return "Waiting for the internet"
         throttle = (self.last_status.get('throttle') or (self.last_batch or {}).get('throttle') or {})
         if throttle.get('throttled'):
             when = self._hhmm(throttle.get('until'))

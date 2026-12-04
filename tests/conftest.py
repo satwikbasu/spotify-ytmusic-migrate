@@ -20,6 +20,14 @@ def _ui_background_work_runs_inline(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _connectivity_probe_never_uses_the_network(monkeypatch):
+    """The connectivity probe is a real socket connect. Tests never open one:
+    the default answer is "online"; offline tests patch it themselves."""
+    import src.utils.network as network
+    monkeypatch.setattr(network, "internet_reachable", lambda timeout=3.0: True)
+
+
+@pytest.fixture(autouse=True)
 def _never_touch_the_real_legacy_spotify_token(tmp_path, monkeypatch):
     """TokenManager imports-then-deletes ~/.spotify_cache on construction; tests
     must never reach the real one."""

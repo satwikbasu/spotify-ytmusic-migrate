@@ -88,7 +88,14 @@ def test_native_script_and_unbracketed_video_words_are_ignored():
     c = video('Popeye (Bangladesh) - Bishonno Shundor (বিষণ্ণ '
               'সুন্দর) Official Lyrics Video',
               "Sazzadul Islam vlog's", 357)
-    assert TrackMatcher(75).calculate_similarity(BISHONNO, c) >= 75
+    # CHANGED: this is a lyrics upload by a vlog channel, i.e. a fan upload.
+    # Fan uploads are now refused by default (a release run accepted three of
+    # them over official sources) and allowed only when the songs catalogue
+    # had nothing at all, which is the case for this niche song. The migrator
+    # passes allow_fan_uploads=True in exactly that case.
+    m = TrackMatcher(75)
+    assert m.calculate_similarity(BISHONNO, c) == 0.0
+    assert m.calculate_similarity(BISHONNO, c, allow_fan_uploads=True) >= 75
 
 
 def test_every_separator_is_split_and_credits_compare_as_a_set():

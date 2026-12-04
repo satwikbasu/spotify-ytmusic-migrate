@@ -179,6 +179,10 @@ class MigrationManager:
             rate_limiter=self.rate_limiter
         )
         logger.info("Initialized PlaylistMigrator")
+        # Offline visibility: the migrator reports when it is waiting for the
+        # internet; get_migration_status()['offline'] feeds the Move banner.
+        self._offline = False
+        self.playlist_migrator.on_offline_change = self._on_offline_change
         
         # Initialize background worker. It gets the migrator so jobs interrupted
         # by a crash/restart can be re-queued and continued on start().
@@ -282,6 +286,14 @@ class MigrationManager:
                 callback(dict(state))
             except Exception as e:
                 logger.error(f"Throttle callback error: {str(e)}")
+
+    def _on_offline_change(self, offline: bool) -> None:
+        """The migrator started / stopped waiting for the internet (worker thread)."""
+        self._offline = bool(offline)
+
+    def is_offline(self) -> bool:
+        """True while a migration is waiting for the internet to come back."""
+        return bool(getattr(self, '_offline', False))
 
     def set_throttle_callback(
         self,
@@ -602,6 +614,7 @@ class MigrationManager:
             'error_count': error_count,
             'is_running': self.background_worker.is_running.is_set(),
             'throttle': self.get_throttle_state(),
+            'offline': self.is_offline(),
             # Reconnect-needed signal for the UI/CLI ("YouTube Music sign-in
             # expired — reconnect to resume"). Derived from the job table so it
             # is correct across restarts, not just for this process.
@@ -750,6 +763,7 @@ class MigrationManager:
             'all_done': all_done,
             'auth_required': paused_auth > 0,
             'throttle': self.get_throttle_state(),
+            'offline': self.is_offline(),
             'jobs': jobs,
         }
 

@@ -35,7 +35,10 @@ YT_MUSIC_PLAYLIST_URL = "https://music.youtube.com/playlist?list={}"
 
 REASON_CATALOGUE = "Not in YouTube Music's catalogue"
 REASON_STOPPED = "Playlist stopped early"
-REASON_NO_RESPONSE = "YouTube Music didn't respond. Worth another try"
+REASON_NO_RESPONSE = "No response. Try again later"
+CATALOGUE_TIP = "Usually these simply aren't in YouTube Music's catalogue."
+NO_RESPONSE_TIP = ("Some songs couldn't be checked because YouTube Music didn't respond. "
+                   "Top up this playlist later to try them again.")
 REASON_REFUSED = "YouTube Music wouldn't add it"
 REASON_NO_CLOSE = "No close-enough match"
 YT_MUSIC_WATCH_URL = "https://music.youtube.com/watch?v={}"
@@ -209,6 +212,17 @@ class ResultsScreen(BaseScreen):
         return len(self.stopped_results) or int(self.failed_playlists or 0)
 
     @property
+    def missing_tip(self) -> str:
+        """The line under "N songs couldn't be found". The catalogue wording is
+        only true when every failure is a genuine miss; a search that got no
+        answer (internet drop, server error) says so and points to Top up."""
+        from src.migrators.playlist_migrator import PlaylistMigrator as PM
+        if any((row.get('reason') or '') == PM.REASON_SEARCH_ERROR
+               for row in self.failures if not row.get('stopped')):
+            return NO_RESPONSE_TIP
+        return CATALOGUE_TIP
+
+    @property
     def missing_count(self) -> int:
         return int(self.failed_count or 0)
 
@@ -376,7 +390,7 @@ class ResultsScreen(BaseScreen):
                 ft.Icons.SEARCH_OFF_ROUNDED,
                 self._t(f"{self.missing_count:,} {_plural(self.missing_count, 'song', 'songs')} "
                         f"couldn't be found on YouTube Music", "titleSmall"),
-                "Usually these simply aren't in YouTube Music's catalogue.",
+                self.missing_tip,
                 [kit.text_button(self.page, "View", on_click=self.on_view_not_found_click,
                                  icon=ft.Icons.LIST_ROUNDED),
                  kit.text_button(self.page, "Save a report", on_click=self.on_export_report_click,

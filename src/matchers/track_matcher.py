@@ -49,6 +49,13 @@ class TrackMatcher:
     # Song results: a clearly different artist is a cover, even with the same
     # title and length (a release test matched 'Flashing Lights' to another band).
     SONG_MIN_ARTIST = 40
+    # Song results: the candidate's artist must match one of Spotify's artists
+    # (ratio, so an extra word like "Tribute Band" or a near name like "Xplay"
+    # vs "Coldplay" fails). Credits as a set still pass: "Kanye West, Dwele".
+    SONG_MIN_ARTIST_RATIO = 85
+    # A lyrics upload by someone else is accepted only on a strong match, and
+    # only when the songs catalogue had nothing (see match_track).
+    FAN_UPLOAD_MIN = 90
     
     def __init__(self, threshold: int = 75):
         """Initialize the track matcher.
@@ -71,7 +78,8 @@ class TrackMatcher:
     def calculate_similarity(
         self,
         spotify_track: Dict[str, Any],
-        youtube_track: Dict[str, Any]
+        youtube_track: Dict[str, Any],
+        allow_fan_uploads: bool = False
     ) -> float:
         """Calculate similarity score between Spotify and YouTube tracks.
         
@@ -120,12 +128,13 @@ class TrackMatcher:
             >>> score > 90  # Should be very high match
             True
         """
-        return self._score_parts(spotify_track, youtube_track)['score']
+        return self._score_parts(spotify_track, youtube_track, allow_fan_uploads)['score']
     
     def _score_parts(
         self,
         spotify_track: Dict[str, Any],
-        youtube_track: Dict[str, Any]
+        youtube_track: Dict[str, Any],
+        allow_fan_uploads: bool = False
     ) -> Dict[str, Any]:
         """Score one candidate and keep the sub-scores (title, artist,
         duration difference in seconds or None) so a miss can be explained."""
@@ -145,6 +154,11 @@ class TrackMatcher:
         youtube_artists = ' '.join(norm_youtube['artists'])
         artist_score = fuzz.ratio(spotify_artists, youtube_artists)
         
+        # Tribute acts, karaoke and cover versions are never the song.
+        if self._is_impersonator(spotify_track, youtube_track):
+            return {'score': 0.0, 'title': title_score, 'artist': artist_score,
+                    'duration_diff': None}
+
         # 3. Album similarity (5% weight) - only if both have albums
         album_score = 0.0
         if norm_spotify['album'] and norm_youtube['album']:
@@ -189,6 +203,12 @@ class TrackMatcher:
         if self._is_video(youtube_track):
             title_score, artist_score = self._video_scores(
                 norm_spotify, youtube_track, title_score, artist_score)
+            if self._is_fan_upload(norm_spotify, youtube_track) and not (
+                    allow_fan_uploads
+                    and title_score >= self.FAN_UPLOAD_MIN
+                    and artist_score >= self.FAN_UPLOAD_MIN):
+                return {'score': 0.0, 'title': title_score, 'artist': artist_score,
+                        'duration_diff': duration_diff}
             # Videos include covers, reuploads and other songs from the same
             # channel; a strong artist plus exact duration must not carry a
             # weak title (or the reverse). Each has to match on its own.
@@ -199,7 +219,8 @@ class TrackMatcher:
             # Credits compare as a set ('Kanye West' vs 'Kanye West, Bon Iver').
             # Artists listed only in another script can't be judged this way.
             credit = max(artist_score, fuzz.token_set_ratio(spotify_artists, youtube_artists))
-            if credit < self.SONG_MIN_ARTIST:
+            if credit < self.SONG_MIN_ARTIST or not self._artist_listed(
+                    norm_spotify['artists'], norm_youtube['artists']):
                 return {'score': 0.0, 'title': title_score, 'artist': artist_score,
                         'duration_diff': duration_diff}
 
@@ -213,6 +234,71 @@ class TrackMatcher:
         
         return {'score': min(combined_score, 100.0), 'title': title_score,
                 'artist': artist_score, 'duration_diff': duration_diff}
+
+    # A tribute act, karaoke or cover version. Word-boundary match on the
+    # candidate's title and artist names; a term the Spotify title or artist
+    # also contains (a song really called "Tribute") does not count.
+    _IMPERSONATOR = re.compile(
+        r"\b(?:tribute|salute\s+to|in\s+the\s+style\s+of|made\s+famous|originally\s+performed"
+        r"|as\s+performed\s+by|karaoke|covers?|rendition|sound[\s-]?alikes?|re-?recorded\s+by"
+        r"|piano\s+version|lullab(?:y|ies)|8[\s-]?bit|instrumental\s+version)\b",
+        re.IGNORECASE)
+    _HEROES_SALUTE = re.compile(r"(?=.*\bheroes\b)(?=.*\bsalute\b)", re.IGNORECASE | re.DOTALL)
+    # A lyrics upload: only trusted from the artist's own channel.
+    _LYRICS_UPLOAD = re.compile(r"\b(?:lyrics?|lyrical|lyric\s+video)\b", re.IGNORECASE)
+
+    @classmethod
+    def _impersonator_terms(cls, *texts: str) -> set:
+        found = set()
+        for text in texts:
+            text = text or ''
+            found.update(re.sub(r"[\s-]+", " ", m.group(0).lower())
+                         for m in cls._IMPERSONATOR.finditer(text))
+            if cls._HEROES_SALUTE.search(text):
+                found.add('heroes salute')
+        return found
+
+    def _is_impersonator(self, spotify_track: Dict[str, Any], youtube_track: Dict[str, Any]) -> bool:
+        """True when the candidate's title or artist signals a tribute / cover
+        act that the Spotify track itself does not."""
+        candidate_names = [a.get('name', '') for a in youtube_track.get('artists') or []
+                           if isinstance(a, dict)]
+        found = self._impersonator_terms(youtube_track.get('title', ''), *candidate_names)
+        if not found:
+            return False
+        own = self._impersonator_terms(spotify_track.get('name', ''),
+                                       *[str(a) for a in spotify_track.get('artists') or []])
+        return bool(found - own)
+
+    def _artist_listed(self, spotify_artists: List[str], candidate_artists: List[str]) -> bool:
+        """Some candidate artist is (nearly) one of Spotify's artists. Compared
+        name by name with fuzz.ratio, so credits in any order or number pass,
+        but an extra word ("... tribute band") or a lookalike name ("xplay"
+        for "coldplay") does not."""
+        names = []
+        for name in candidate_artists:
+            names.append(name)
+            names.extend(part.strip() for part in name.split(',') if part.strip())
+        return any(fuzz.ratio(sp, c) >= self.SONG_MIN_ARTIST_RATIO
+                   for sp in spotify_artists for c in names)
+
+    def _is_official_channel(self, norm_spotify: Dict[str, Any], youtube_track: Dict[str, Any]) -> bool:
+        """The video's uploader is the artist: the name, "<Artist> - Topic" or "<Artist>VEVO"."""
+        for a in youtube_track.get('artists') or []:
+            name = normalize_string(self._CHANNEL_NOISE.sub('', a.get('name', '') if isinstance(a, dict) else ''))
+            if name and any(fuzz.ratio(sp, name) >= self.SONG_MIN_ARTIST_RATIO
+                            for sp in norm_spotify['artists']):
+                return True
+        return False
+
+    def _is_fan_upload(self, norm_spotify: Dict[str, Any], youtube_track: Dict[str, Any]) -> bool:
+        """A lyrics upload by a channel that is not the artist's."""
+        title = youtube_track.get('title', '') or ''
+        if not self._LYRICS_UPLOAD.search(title):
+            return False
+        if self._LYRICS_UPLOAD.search(norm_spotify.get('raw_title', '') or ''):
+            return False
+        return not self._is_official_channel(norm_spotify, youtube_track)
 
     _VIDEO_NOISE = re.compile(
         r"[\(\[][^\)\]]*\b(?:official|lyrics?|visuali[sz]er|audio|video|hd|hq|4k|mv)\b[^\)\]]*[\)\]]",
@@ -236,7 +322,7 @@ class TrackMatcher:
         re.IGNORECASE)
     # A video that is not the original recording, unless Spotify's title says so too.
     _NOT_ORIGINAL = re.compile(
-        r"\b(?:cover|karaoke|instrumental|reaction|nightcore|slowed|reverb|8d|sped\s*up|tutorial|lesson)\b",
+        r"\b(?:cover|karaoke|instrumental|unofficial|reaction|nightcore|slowed|reverb|8d|sped\s*up|tutorial|lesson)\b",
         re.IGNORECASE)
 
     def _video_segment(self, text: str) -> str:
@@ -319,7 +405,8 @@ class TrackMatcher:
     def match_track(
         self,
         spotify_track: Dict[str, Any],
-        youtube_results: List[Dict[str, Any]]
+        youtube_results: List[Dict[str, Any]],
+        allow_fan_uploads: bool = False
     ) -> Tuple[Optional[str], float]:
         """Find the best matching YouTube track for a Spotify track.
         
@@ -366,22 +453,22 @@ class TrackMatcher:
         if not youtube_results:
             return None, 0.0
         
-        best_match_id = None
-        best_score = 0.0
-        
+        # An official source (a songs-catalogue result, or a video from the
+        # artist's own channel) beats a fan upload that scores a little higher.
+        norm_spotify = self.normalize_track_data(spotify_track, "spotify")
+        best = {True: (None, 0.0), False: (None, 0.0)}
         for youtube_track in youtube_results:
-            # Calculate similarity score
-            score = self.calculate_similarity(spotify_track, youtube_track)
-            
-            # Track best match
-            if score > best_score:
-                best_score = score
-                best_match_id = youtube_track.get('videoId')
-        
+            score = self._score_parts(spotify_track, youtube_track, allow_fan_uploads)['score']
+            official = (not self._is_video(youtube_track)
+                        or self._is_official_channel(norm_spotify, youtube_track))
+            if score > best[official][1]:
+                best[official] = (youtube_track.get('videoId'), score)
+
         # Return match only if it exceeds threshold
-        if best_score >= self.threshold:
-            return best_match_id, best_score
-        
+        for official in (True, False):
+            video_id, score = best[official]
+            if score >= self.threshold:
+                return video_id, score
         return None, 0.0
     
     def normalize_track_data(
