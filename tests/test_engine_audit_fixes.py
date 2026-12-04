@@ -214,7 +214,10 @@ def test_persistent_miss_fails_after_exactly_three_attempts_and_logs_candidates(
         report = migrator.migrate_playlist('P', tracks, playlist_id='sp1')
     assert searcher.calls['Song 1'] == 3
     assert report['matched_tracks'] == 0
-    assert report['failed_tracks'][0]['reason'] == 'No match found above threshold'
+    # Same title and artist but 3+ minutes longer: not added, but offered on
+    # Done as the closest result (was: 'not in the catalogue').
+    assert report['failed_tracks'][0]['reason'] == 'No close-enough match'
+    assert report['failed_tracks'][0]['candidate']['video_id'] == 'b'
     lines = [r.getMessage() for r in caplog.records
              if 'candidate' in r.getMessage().lower() and 'Song 1' in r.getMessage()]
     assert len(lines) == 1, lines

@@ -120,3 +120,24 @@ def test_body_is_a_centred_640px_scrolling_column():
     column = _find(b, lambda c: isinstance(c, ft.Column) and c.scroll == ft.ScrollMode.AUTO)
     assert column is not None
     assert _find(b, lambda c: isinstance(c, ft.Container) and c.width == kit.CONTENT_WIDTH) is not None
+
+
+def test_footer_actions_share_one_48px_row():
+    """Release test: Back sat ~9 px below the primary button's centre."""
+    page = LightPage()
+    f = kit.footer(page, [kit.text_button(page, "Back"), kit.primary_button(page, "Go")])
+    slots = _find(f, lambda c: isinstance(c, ft.Row) and c.vertical_alignment == ft.CrossAxisAlignment.START)
+    assert slots is not None
+    assert all(getattr(s, "height", None) == kit.FOOTER_ACTION_HEIGHT for s in slots.controls)
+
+
+def test_toasts_float_above_the_footer():
+    """Release test: the 'report saved' toast covered the footer buttons."""
+    bar = kit.toast(LightPage(), "Saved")
+    assert bar.margin.bottom >= kit.FOOTER_ACTION_HEIGHT + 2 * theme.SPACE["lg"]
+
+
+def test_a_disabled_gear_still_explains_itself():
+    h = kit.header(LightPage(), step=2, settings_enabled=False)
+    wrapper = _find(h, lambda c: getattr(c, "data", None) == "settings_disabled")
+    assert wrapper.tooltip == "Finish or stop the migration first"

@@ -171,3 +171,49 @@ def test_a_real_miss_is_still_a_miss():
 ])
 def test_done_screen_says_why_in_plain_words(raw, shown):
     assert rs.song_reason(raw) == shown
+
+
+# ------------------------------------------------------------ closest candidate
+
+def test_a_miss_records_the_closest_candidate_and_says_so(tmp_path):
+    """Release test: 'Not in YouTube Music's catalogue' was shown for songs whose
+    close versions the search had found. Done now shows the closest one."""
+    from src.utils.cache_manager import CacheManager
+    from src.matchers.track_matcher import TrackMatcher
+    cache = CacheManager(db_path=str(tmp_path / 'c.db'))
+    try:
+        searcher = Mock()
+        searcher.search_track.return_value = [
+            {'videoId': 'near', 'title': 'Taray Taray Jhilmil Raat', 'resultType': 'song',
+             'artists': [{'name': 'Anindya Upal'}], 'duration_seconds': 280}]
+        searcher.last_search_errored = False
+        m = PlaylistMigrator(_client(lambda **k: OK), searcher, TrackMatcher(75), cache, Mock())
+        m.migrate_playlist('P', [{'id': 's1', 'name': 'Jhilmil Raat',
+                                  'artists': ['Anindya Chatterjee'], 'duration_ms': 284000,
+                                  'playlist_id': 'sp'}])
+        row = cache.get_failed_tracks('sp')[0]
+        assert row['reason'] == PlaylistMigrator.REASON_NO_CLOSE_MATCH
+        assert row['candidate'] == {'video_id': 'near', 'title': 'Taray Taray Jhilmil Raat',
+                                    'artist': 'Anindya Upal'}
+        assert rs.song_reason(row['reason']) == rs.REASON_NO_CLOSE
+    finally:
+        cache.close()
+
+
+def test_with_nothing_alike_it_is_still_not_in_the_catalogue(tmp_path):
+    from src.utils.cache_manager import CacheManager
+    from src.matchers.track_matcher import TrackMatcher
+    cache = CacheManager(db_path=str(tmp_path / 'c.db'))
+    try:
+        searcher = Mock()
+        searcher.search_track.return_value = [
+            {'videoId': 'x', 'title': 'Completely Different', 'resultType': 'song',
+             'artists': [{'name': 'Someone'}], 'duration_seconds': 100}]
+        searcher.last_search_errored = False
+        m = PlaylistMigrator(_client(lambda **k: OK), searcher, TrackMatcher(75), cache, Mock())
+        m.migrate_playlist('P', [{'id': 's1', 'name': 'Jhilmil Raat', 'artists': ['A'],
+                                  'duration_ms': 284000, 'playlist_id': 'sp'}])
+        row = cache.get_failed_tracks('sp')[0]
+        assert row['reason'] == PlaylistMigrator.REASON_NO_MATCH and row['candidate'] is None
+    finally:
+        cache.close()

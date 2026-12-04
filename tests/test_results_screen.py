@@ -687,3 +687,33 @@ class TestBuild:
         code = src.read_text()
         assert not re.search(r"['\"]#[0-9A-Fa-f]{3,8}['\"]", code)
         assert "ft.Colors." not in code
+
+
+class TestCsvMatchedSongs:
+    """Release test: after a clean 25/25 run the report held only its header."""
+
+    def test_every_moved_song_is_listed_with_its_video(self, page, cache):
+        tracks = [{'id': f't{i}', 'name': f'Song {i}', 'artists': ['Mira'], 'duration_ms': 1}
+                  for i in range(1, 4)]
+        cache.cache_tracks(tracks, 'pl0')
+        for i in (1, 2, 3):
+            cache.cache_match(spotify_id=f't{i}', youtube_id=f'v{i}', confidence=0.9)
+        s = ResultsScreen(page, state(cache, [result('Rock', 3, 3, pid='pl0')]))
+        import tempfile, os
+        out = os.path.join(tempfile.mkdtemp(), 'r.csv')
+        s._export_csv_report(out)
+        rows = [r for r in read_csv(out)[1:] if r[6] == 'Success']
+        assert [(r[1], r[4], r[5]) for r in rows] == [
+            ('Song 1', 'v1', '90.0'), ('Song 2', 'v2', '90.0'), ('Song 3', 'v3', '90.0')]
+
+    def test_a_failed_song_is_not_also_listed_as_moved(self, page, cache):
+        cache.cache_tracks([{'id': 's1', 'name': 'Night Drive', 'artists': ['Mira'],
+                             'duration_ms': 1}], 'pl0')
+        cache.cache_match(spotify_id='s1', youtube_id='old', confidence=0.8)  # an earlier run
+        fail(cache, 'pl0', 's1', 'Night Drive', 'Mira')
+        s = ResultsScreen(page, state(cache, [result('Rock', 1, 0, pid='pl0')]))
+        import tempfile, os
+        out = os.path.join(tempfile.mkdtemp(), 'r.csv')
+        s._export_csv_report(out)
+        statuses = [r[6] for r in read_csv(out)[1:] if r[1] == 'Night Drive']
+        assert statuses == ['Failed']

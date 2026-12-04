@@ -514,6 +514,10 @@ class TestRowsAndBadges:
         assert isinstance(img, ft.Image) and img.src == 'http://example.com/t.jpg'
         assert img.error_content is not None
         assert find(rows['row:playlist1'], "cover:placeholder")
+        # Release test: covers were blank squares while loading. The image now
+        # sits on the placeholder, so the note shows until it arrives.
+        stack = find(rows['row:playlist3'], "cover:image-stack")[0]
+        assert [c.data for c in stack.controls] == ["cover:placeholder", "cover:image"]
 
     def test_song_count_singular(self, screen):
         load(screen, [pl('a', 'A', 1)])

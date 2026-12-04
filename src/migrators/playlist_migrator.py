@@ -58,6 +58,10 @@ class PlaylistMigrator:
     MAX_SEARCH_ATTEMPTS = 3
     # Failure reasons (kept in failed_tracks; S4 turns them into plain words).
     REASON_NO_MATCH = 'No match found above threshold'
+    # A close-ish result existed (shown on Done), but not close enough to add.
+    REASON_NO_CLOSE_MATCH = 'No close-enough match'
+    # A candidate's title must be at least this similar to be offered as 'closest'.
+    CANDIDATE_MIN_TITLE = 40
     REASON_SEARCH_ERROR = 'Search failed: YouTube Music did not respond'
     REASON_ADD_REFUSED = 'Failed to add to YouTube Music playlist'
 
@@ -244,15 +248,21 @@ class PlaylistMigrator:
             except Exception as e:
                 logger.error(f"Could not update failed-track record: {e}")
         
-        def record_failure(track: Dict[str, Any], reason: str, source_index: int) -> None:
+        def record_failure(track: Dict[str, Any], reason: str, source_index: int,
+                           candidate: Optional[Dict[str, Any]] = None) -> None:
             """Add to this run's report and persist the detail immediately."""
-            failed_tracks.append({'spotify_track': track, 'reason': reason})
+            failed_tracks.append({'spotify_track': track, 'reason': reason,
+                                  'candidate': candidate})
             if not failure_playlist_id:
                 return
             try:
-                self.cache_manager.record_failed_track(
-                    failure_playlist_id, track, reason, source_index
-                )
+                if candidate:
+                    self.cache_manager.record_failed_track(
+                        failure_playlist_id, track, reason, source_index, candidate=candidate)
+                else:
+                    self.cache_manager.record_failed_track(
+                        failure_playlist_id, track, reason, source_index
+                    )
             except Exception as e:  # never fail the migration over bookkeeping
                 logger.error(f"Could not persist failed track '{track.get('name')}': {e}")
         
@@ -370,9 +380,11 @@ class PlaylistMigrator:
                 else:
                     # A search that kept erroring is not "not on YouTube Music".
                     errored = getattr(self, '_last_miss_errored', False)
-                    record_failure(spotify_track,
-                                   self.REASON_SEARCH_ERROR if errored else self.REASON_NO_MATCH,
-                                   idx)
+                    closest = None if errored else getattr(self, '_last_miss_candidate', None)
+                    reason = (self.REASON_SEARCH_ERROR if errored
+                              else self.REASON_NO_CLOSE_MATCH if closest
+                              else self.REASON_NO_MATCH)
+                    record_failure(spotify_track, reason, idx, candidate=closest)
                     logger.warning(f"[{idx}/{total_tracks}] No match: {track_name}")
 
             except YouTubeAuthError:
@@ -576,7 +588,7 @@ class PlaylistMigrator:
                 logger.warning(f"No YouTube results found for: {track_name} (attempt {attempt})")
         
         if not video_id:
-            self._log_final_miss(spotify_track, youtube_results)
+            self._last_miss_candidate = self._log_final_miss(spotify_track, youtube_results)
             return None, 0.0
         
 
@@ -601,9 +613,11 @@ class PlaylistMigrator:
         self,
         spotify_track: Dict[str, Any],
         youtube_results: List[Dict[str, Any]]
-    ) -> None:
+    ) -> Optional[Dict[str, Any]]:
         """Say in app.log why a track missed: the top 3 candidates of the last
-        search with title, artist, duration and the sub-scores."""
+        search with title, artist, duration and the sub-scores. Returns the
+        closest candidate (``video_id``, ``title``, ``artist``) when its title
+        is at least CANDIDATE_MIN_TITLE similar, else None."""
         name = spotify_track.get('name', 'Unknown')
         artists = ', '.join(spotify_track.get('artists') or [])
         header = (
@@ -611,9 +625,11 @@ class PlaylistMigrator:
             f"(duration {(spotify_track.get('duration_ms') or 0) / 1000:.0f}s) "
             f"after {self.MAX_SEARCH_ATTEMPTS} searches; top candidates"
         )
+        self._last_miss_candidate = None
         if not youtube_results:
             logger.warning(f"{header}: none (search returned no results)")
-            return
+            return None
+        rows: List[Dict[str, Any]] = []
         try:
             rows = self.track_matcher.explain_candidates(spotify_track, youtube_results, top=3)
             parts = []
@@ -628,8 +644,23 @@ class PlaylistMigrator:
                 )
         except Exception as e:  # logging must never break a migration
             logger.warning(f"{header}: could not score candidates ({e})")
-            return
+            return None
         logger.warning(f"{header}: " + ' '.join(parts))
+        # Every candidate scored below the threshold; offer the one whose
+        # title is most alike, so Done can show it instead of claiming the
+        # song isn't on YouTube Music at all.
+        try:
+            every = self.track_matcher.explain_candidates(
+                spotify_track, youtube_results, top=len(youtube_results))
+        except Exception:  # noqa: BLE001
+            every = rows
+        plausible = [r for r in every if r.get('video_id')
+                     and (r.get('title_score') or 0) >= self.CANDIDATE_MIN_TITLE]
+        if not plausible:
+            return None
+        best = max(plausible, key=lambda r: r['title_score'])
+        return {'video_id': best['video_id'], 'title': best.get('title') or '',
+                'artist': best.get('artist') or ''}
 
     def add_tracks_batch(
         self,

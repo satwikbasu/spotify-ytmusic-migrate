@@ -46,6 +46,9 @@ class TrackMatcher:
     # Video results (searched last) must match title and artist each on their own.
     VIDEO_MIN_TITLE = 85
     VIDEO_MIN_ARTIST = 70
+    # Song results: a clearly different artist is a cover, even with the same
+    # title and length (a release test matched 'Flashing Lights' to another band).
+    SONG_MIN_ARTIST = 40
     
     def __init__(self, threshold: int = 75):
         """Initialize the track matcher.
@@ -192,6 +195,13 @@ class TrackMatcher:
             if title_score < self.VIDEO_MIN_TITLE or artist_score < self.VIDEO_MIN_ARTIST:
                 return {'score': 0.0, 'title': title_score, 'artist': artist_score,
                         'duration_diff': duration_diff}
+        elif youtube_artists and re.search(r"[a-z]", youtube_artists):
+            # Credits compare as a set ('Kanye West' vs 'Kanye West, Bon Iver').
+            # Artists listed only in another script can't be judged this way.
+            credit = max(artist_score, fuzz.token_set_ratio(spotify_artists, youtube_artists))
+            if credit < self.SONG_MIN_ARTIST:
+                return {'score': 0.0, 'title': title_score, 'artist': artist_score,
+                        'duration_diff': duration_diff}
 
         # 5. Combine weighted scores
         combined_score = (
@@ -208,7 +218,10 @@ class TrackMatcher:
         r"[\(\[][^\)\]]*\b(?:official|lyrics?|visuali[sz]er|audio|video|hd|hq|4k|mv)\b[^\)\]]*[\)\]]",
         re.IGNORECASE)
     # "Artist - Song", "Song | Artist", "Artist – Song", "Artist — Song"
-    _VIDEO_SEPARATOR = re.compile(r"\s+[-\u2013\u2014|]\s+")
+    # Pipes and the Indic danda split however they are spaced ("Season 7| Chaap
+    # Tilak| Abida Parveen" missed a real match); dashes need spaces around
+    # them, since they also appear inside names.
+    _VIDEO_SEPARATOR = re.compile(r"\s*[|\u0964]\s*|\s+[-\u2013\u2014]\s+")
     _CHANNEL_NOISE = re.compile(r"\s*(?:-\s*topic|vevo|official|music|tv|records)\s*$", re.IGNORECASE)
 
     @staticmethod

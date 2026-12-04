@@ -115,3 +115,57 @@ def test_a_spotify_cover_can_still_match_a_cover_video():
     sp = {'name': 'Hallelujah (Cover)', 'artists': ['Some Singer'], 'duration_ms': 240000}
     c = video('Some Singer - Hallelujah (Cover)', 'Some Singer', 240)
     assert TrackMatcher(75).calculate_similarity(sp, c) >= 75
+
+
+# ------------------------------------------------------------ release test, round 2
+
+CHAAP = {'name': 'Chaap Tilak', 'artists': ['Abida Parveen', 'Rahat Fateh Ali Khan'],
+         'duration_ms': 532000}
+
+
+def test_pipes_split_without_spaces():
+    """Missed in the release test: 'Season 7| Chaap Tilak| …' scored title 28."""
+    c = video('Coke Studio Season 7| Chaap Tilak| Abida Parveen & Rahat Fateh Ali Khan',
+              'Coke Studio Pakistan', 543)
+    assert TrackMatcher(75).calculate_similarity(CHAAP, c) >= 75
+
+
+@pytest.mark.parametrize("candidate", [
+    video('Hadiqa Kiani | Chaap Tilak | WAJD | The Celebration Chapter | Official Music Video',
+          'Muslim Proud', 407),
+    video('Chaap Tilak Sab Chhini Re | Maithili Thakur Live at Jashn-e-Rekhta | Sufi Qawwali',
+          'Jashn-e-Rekhta', 521),
+])
+def test_other_singers_versions_stay_rejected(candidate):
+    assert TrackMatcher(75).calculate_similarity(CHAAP, candidate) < 75
+
+
+def test_the_indic_danda_is_a_separator():
+    sp = {'name': 'Jhilmil Raat', 'artists': ['Anindya Chatterjee'], 'duration_ms': 284000}
+    c = video('তারায় । Jhilmil Raat | Anindya Chatterjee', 'BMD', 280)
+    assert TrackMatcher(75).calculate_similarity(sp, c) >= 75
+
+
+# ------------------------------------------------------------ song results: artist floor
+
+def song(title, artist, seconds):
+    return {'videoId': 's', 'resultType': 'song', 'title': title,
+            'artists': [{'name': artist}], 'duration_seconds': seconds}
+
+
+FLASHING = {'name': 'Flashing Lights', 'artists': ['Kanye West', 'Dwele'], 'duration_ms': 237000}
+
+
+def test_same_title_and_length_by_another_artist_is_a_cover():
+    """Release test: 'Flashing Lights' was accepted at 75.8% from another band."""
+    assert TrackMatcher(75).calculate_similarity(FLASHING, song('Flashing Lights', 'L.A Band', 237)) < 75
+
+
+def test_partial_credits_still_match():
+    assert TrackMatcher(75).calculate_similarity(FLASHING, song('Flashing Lights', 'Kanye West', 237)) >= 75
+
+
+def test_artists_listed_in_another_script_are_not_judged_by_latin_letters():
+    sp = {'name': 'Benche Thakar Gaan', 'artists': ['Anupam Roy'], 'duration_ms': 250000}
+    c = song('Benche Thakar Gaan', 'অনুপম রায়', 250)
+    assert TrackMatcher(75).calculate_similarity(sp, c) >= 75

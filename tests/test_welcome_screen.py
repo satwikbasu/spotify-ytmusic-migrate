@@ -557,3 +557,19 @@ class TestWelcomeScreenErrorHandling:
 
         assert welcome_screen.spotify_error_kind == 'generic'
         assert "Something went wrong" in welcome_screen.spotify_error_text.value
+
+
+class TestWizardClipboardMarkers:
+    """Release test: both 'Copied' markers stayed lit though the clipboard
+    holds only the last thing copied."""
+
+    def test_only_the_last_copied_item_shows_copied(self, welcome_screen):
+        welcome_screen.build()
+        welcome_screen._open_wizard("A0")
+        welcome_screen._wizard_go("A1")                  # copies the redirect address
+        assert welcome_screen._clipboard == "redirect"
+        welcome_screen._on_copy_app_name()
+        assert welcome_screen._clipboard == "app_name"
+        welcome_screen._on_copy_redirect(object())
+        assert welcome_screen._clipboard == "redirect"
+        assert welcome_screen._copied_app_name is False

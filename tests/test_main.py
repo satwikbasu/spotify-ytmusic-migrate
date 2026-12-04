@@ -399,3 +399,25 @@ def test_assets_dir_is_absolute_and_holds_the_fonts():
     for rel in theme.FONTS.values():
         assert (main.ASSETS_DIR / rel).is_file()
     assert "assets_dir=str(ASSETS_DIR)" in Path(main.__file__).read_text(encoding="utf-8")
+
+
+class TestWindowFitsTheScreen:
+    """Release test: on a 1366x768 laptop (work area ~1366x720) the 760 px
+    window ran under the taskbar and cut the footer off."""
+
+    def test_a_small_laptop_gets_a_shorter_window(self):
+        from main import fit_window_to_screen
+        assert fit_window_to_screen(1100, 760, work_area=(1366, 720)) == (1100, 680)
+
+    def test_a_big_screen_keeps_the_default(self):
+        from main import fit_window_to_screen
+        assert fit_window_to_screen(1100, 760, work_area=(1920, 1040)) == (1100, 760)
+
+    def test_never_below_the_minimum(self):
+        from main import fit_window_to_screen
+        assert fit_window_to_screen(1100, 760, work_area=(800, 560)) == (860, 600)
+
+    def test_unknown_screen_keeps_the_default(self):
+        from main import fit_window_to_screen
+        with patch('main.screen_work_area', return_value=None):
+            assert fit_window_to_screen(1100, 760) == (1100, 760)

@@ -100,8 +100,22 @@ def body(page, controls: List[ft.Control], spacing: int = SPACE["xl"]) -> ft.Con
     )
 
 
+FOOTER_ACTION_HEIGHT = 48
+
+
+def _footer_slot(action: ft.Control) -> ft.Control:
+    """Every footer action gets the primary button's 48 px row, aligned to the
+    top: a text button (40 px) then centres on the primary button even when
+    the primary carries a helper line beneath it (Back sat ~9 px low)."""
+    if isinstance(action, ft.Column):
+        return action
+    return ft.Container(content=action, height=FOOTER_ACTION_HEIGHT, alignment=ft.alignment.center)
+
+
 def footer(page, actions: List[ft.Control], left: Optional[ft.Control] = None) -> ft.Container:
-    row = ft.Row([left or ft.Container(), ft.Row(actions, spacing=SPACE["md"], tight=True)],
+    row = ft.Row([left or ft.Container(),
+                  ft.Row([_footer_slot(a) for a in actions], spacing=SPACE["md"], tight=True,
+                         vertical_alignment=ft.CrossAxisAlignment.START)],
                  alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                  vertical_alignment=ft.CrossAxisAlignment.CENTER)
     return ft.Container(
@@ -226,6 +240,10 @@ def toast(page, message: str, kind: str = "info") -> ft.SnackBar:
                                 color=_c(page, "onInverseSurface"))], spacing=SPACE["md"]),
         bgcolor=_c(page, "inverseSurface"), duration=theme.TOKENS["motion"]["toastHold"]["ms"],
         behavior=ft.SnackBarBehavior.FLOATING, shape=ft.RoundedRectangleBorder(radius=RADIUS["sm"]),
+        # Float above the footer (48 px buttons + padding + border); it used to
+        # cover the footer's buttons.
+        margin=ft.margin.only(left=SPACE["xl"], right=SPACE["xl"],
+                              bottom=FOOTER_ACTION_HEIGHT + 2 * SPACE["lg"] + 12),
     )
     try:
         page.open(bar)

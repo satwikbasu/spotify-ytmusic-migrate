@@ -37,6 +37,8 @@ REASON_CATALOGUE = "Not in YouTube Music's catalogue"
 REASON_STOPPED = "Playlist stopped early"
 REASON_NO_RESPONSE = "YouTube Music didn't respond \u2014 worth another try"
 REASON_REFUSED = "YouTube Music wouldn't add it"
+REASON_NO_CLOSE = "No close-enough match"
+YT_MUSIC_WATCH_URL = "https://music.youtube.com/watch?v={}"
 
 
 def song_reason(raw: Optional[str]) -> str:
@@ -48,6 +50,8 @@ def song_reason(raw: Optional[str]) -> str:
         return REASON_NO_RESPONSE
     if raw == PM.REASON_ADD_REFUSED:
         return REASON_REFUSED
+    if raw == PM.REASON_NO_CLOSE_MATCH:
+        return REASON_NO_CLOSE
     return REASON_CATALOGUE
 DEFAULT_STOP_ERROR = "YouTube Music wouldn't create this playlist"
 
@@ -178,6 +182,7 @@ class ResultsScreen(BaseScreen):
                 'stopped': name in stopped,
                 'reason': item.get('reason') or '',
                 'spotify_id': item.get('spotify_id') or '',
+                'candidate': item.get('candidate'),
             })
         if not rows:
             for r in self.results:
@@ -474,6 +479,22 @@ class ResultsScreen(BaseScreen):
             reason = ft.Text(song_reason(row.get('reason')), style=theme.text_style("bodySmall", size=13),
                              color=self._c("onSurfaceVariant"), max_lines=1,
                              overflow=ft.TextOverflow.ELLIPSIS)
+            candidate = row.get('candidate') or {}
+            if candidate.get('video_id'):
+                # The closest result the search saw: one click to judge it.
+                label = candidate.get('title') or 'the closest result'
+                if candidate.get('artist'):
+                    label += f" \u00b7 {candidate['artist']}"
+                link = ft.Container(
+                    ft.Row([ft.Icon(ft.Icons.OPEN_IN_NEW_ROUNDED, size=13, color=self._c("primary")),
+                            ft.Text(f"Closest: {label}", style=theme.text_style("labelMedium"),
+                                    color=self._c("primary"), max_lines=1,
+                                    overflow=ft.TextOverflow.ELLIPSIS, expand=True)],
+                           spacing=4, tight=True),
+                    on_click=lambda e, vid=candidate['video_id']: self._open_url(
+                        YT_MUSIC_WATCH_URL.format(vid)),
+                    tooltip=f"Open \u201c{label}\u201d on YouTube Music", data="nf-candidate")
+                reason = ft.Column([reason, link], spacing=2, tight=True)
         return ft.Container(
             ft.Row([
                 ft.Container(ft.Text(row['song'], style=theme.text_style(
@@ -483,7 +504,8 @@ class ResultsScreen(BaseScreen):
                 ft.Container(cell(row['playlist'], "onSurfaceVariant"), expand=14),
                 ft.Container(reason, expand=16, alignment=ft.alignment.center_left),
             ], spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            height=44, padding=ft.padding.symmetric(horizontal=16),
+            height=58 if (row.get('candidate') or {}).get('video_id') else 44,
+            padding=ft.padding.symmetric(horizontal=16),
             border=ft.border.only(bottom=ft.BorderSide(1, self._c("outlineVariant"))), data="nf-row")
 
     def _nf_body_rows(self) -> List[ft.Control]:
@@ -535,7 +557,11 @@ class ResultsScreen(BaseScreen):
                    spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             height=40, width=260, padding=ft.padding.symmetric(horizontal=14),
             border=ft.border.all(1, self._c("outline")), border_radius=RADIUS["full"], data="pl-filter")
-        return ft.PopupMenuButton(content=pill, items=items, tooltip="Filter by playlist", data="pl-menu")
+        # UNDER: the menu opens directly below its pill (it opened offset to
+        # the side, over the button), with the theme surface.
+        return ft.PopupMenuButton(content=pill, items=items, tooltip="Filter by playlist", data="pl-menu",
+                                  menu_position=ft.PopupMenuPosition.UNDER,
+                                  bgcolor=self._c("surfaceContainerHigh"))
 
     def _nf_width(self) -> int:
         """960 px column, narrowed to fit windows smaller than that (860 min)."""
@@ -673,6 +699,12 @@ class ResultsScreen(BaseScreen):
         except Exception as e:
             self.show_error(f"Failed to open playlist: {str(e)}")
 
+    def _open_url(self, url: str) -> None:
+        try:
+            webbrowser.open(url)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"Could not open {url}: {e}")
+
     def on_open_youtube_music_click(self) -> None:
         try:
             webbrowser.open(YT_MUSIC_LIBRARY_URL)
@@ -695,6 +727,37 @@ class ResultsScreen(BaseScreen):
         except Exception as ex:
             kit.toast(self.page, f"Couldn't save the report: {ex}", "error")
 
+    def _matched_rows_from_cache(self, result: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """One row per song of ``result`` that reached YouTube Music, from the
+        database (the playlist's songs and their matches). The run results carry
+        no per-song detail, so the report used to hold only its header after a
+        clean run."""
+        pid = result.get('playlist_id')
+        manager = self._manager()
+        cache = self.app_state.get('cache_manager') or getattr(manager, 'cache_manager', None)
+        if not pid or cache is None:
+            return []
+        failed = {r.get('spotify_id') for r in self.failures
+                  if r.get('playlist') == result.get('name')}
+        rows: List[Dict[str, Any]] = []
+        try:
+            for track in cache.get_cached_tracks(pid) or []:
+                sid = track.get('id')
+                if not sid or sid in failed:
+                    continue
+                match = cache.get_cached_match(sid, max_age_days=3650)
+                if not match:
+                    continue
+                rows.append({'name': track.get('name', ''),
+                             'artist': ', '.join(track.get('artists') or []),
+                             'spotify_id': sid,
+                             'youtube_video_id': match.get('youtube_video_id', ''),
+                             'confidence': round(float(match.get('confidence') or 0) * 100, 1)})
+        except Exception as e:  # noqa: BLE001 - the report still lists failures
+            logger.warning(f"Could not list matched songs for the report: {e}")
+            return []
+        return rows
+
     def _export_csv_report(self, file_path: str) -> None:
         """Write the report: matched songs when known, every outstanding failed
         song with its reason, and one line per playlist that stopped early."""
@@ -703,7 +766,9 @@ class ResultsScreen(BaseScreen):
             writer.writerow(['Playlist Name', 'Track Name', 'Artist', 'Spotify ID',
                              'YouTube Video ID', 'Confidence', 'Status', 'Reason'])
             for result in self.results:
-                for track in result.get('matched_tracks_details', []) or []:
+                rows = (self._matched_rows_from_cache(result)
+                        or result.get('matched_tracks_details', []) or [])
+                for track in rows:
                     writer.writerow([result.get('name', 'Unknown'), track.get('name', ''),
                                      track.get('artist', ''), track.get('spotify_id', ''),
                                      track.get('youtube_video_id', ''), track.get('confidence', 100.0),

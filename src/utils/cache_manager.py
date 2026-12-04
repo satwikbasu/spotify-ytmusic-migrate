@@ -16,6 +16,14 @@ from datetime import datetime, timedelta
 logger = logging.getLogger(__name__)
 
 
+def _json_or_none(text: Optional[str]) -> Optional[Dict[str, Any]]:
+    try:
+        value = json.loads(text) if text else None
+    except (TypeError, ValueError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
 class CacheManager:
     """SQLite-based cache manager for playlist and track data.
     
@@ -308,8 +316,13 @@ class CacheManager:
         # resolved_at: set when a later run matched the track. The row is kept
         # as history instead of being deleted. Added in place for older files.
         cursor.execute("PRAGMA table_info(failed_tracks)")
-        if 'resolved_at' not in {row[1] for row in cursor.fetchall()}:
+        columns = {row[1] for row in cursor.fetchall()}
+        if 'resolved_at' not in columns:
             cursor.execute("ALTER TABLE failed_tracks ADD COLUMN resolved_at TIMESTAMP")
+        # candidate: the closest YouTube result a miss saw (JSON), shown on
+        # Done so the user can judge it. Added in place for older files.
+        if 'candidate' not in columns:
+            cursor.execute("ALTER TABLE failed_tracks ADD COLUMN candidate TEXT")
         cursor.execute("""
             CREATE INDEX IF NOT EXISTS idx_failed_tracks_playlist_id
             ON failed_tracks(playlist_id)
@@ -320,7 +333,8 @@ class CacheManager:
         playlist_id: str,
         track: Dict[str, Any],
         reason: str,
-        position: int = 0
+        position: int = 0,
+        candidate: Optional[Dict[str, Any]] = None
     ) -> None:
         """Persist one failed track (upsert, so a re-run of the same track
         after a resume replaces its row instead of duplicating it).
@@ -330,6 +344,8 @@ class CacheManager:
             track: Spotify track dict (``id``, ``name``, ``artists``).
             reason: Human-readable failure reason.
             position: 1-based index in the source playlist (0 if unknown).
+            candidate: The closest YouTube result seen (``video_id``, ``title``,
+                ``artist``), or None.
 
         Raises:
             ValueError: If playlist_id is empty.
@@ -343,19 +359,22 @@ class CacheManager:
             with self.connection:
                 self.connection.execute("""
                     INSERT INTO failed_tracks
-                        (playlist_id, spotify_id, name, artists, reason, position, failed_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                        (playlist_id, spotify_id, name, artists, reason, position, failed_at,
+                         candidate)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(playlist_id, spotify_id) DO UPDATE SET
                         name = excluded.name,
                         artists = excluded.artists,
                         reason = excluded.reason,
                         position = excluded.position,
                         failed_at = excluded.failed_at,
+                        candidate = excluded.candidate,
                         resolved_at = NULL
                 """, (
                     playlist_id, spotify_id, name,
                     json.dumps(track.get('artists') or []),
-                    reason or 'Unknown error', int(position or 0), datetime.now()
+                    reason or 'Unknown error', int(position or 0), datetime.now(),
+                    json.dumps(candidate) if candidate else None
                 ))
         except sqlite3.Error as e:
             logger.error(f"Failed to record failed track: {str(e)}")
@@ -399,7 +418,7 @@ class CacheManager:
             cursor = self.connection.cursor()
             sql = (
                 "SELECT playlist_id, spotify_id, name, artists, reason, position, "
-                "failed_at, resolved_at FROM failed_tracks"
+                "failed_at, resolved_at, candidate FROM failed_tracks"
             )
             where: List[str] = []
             params: tuple = ()
@@ -428,6 +447,7 @@ class CacheManager:
                     'position': row['position'],
                     'failed_at': row['failed_at'],
                     'resolved_at': row['resolved_at'],
+                    'candidate': _json_or_none(row['candidate']),
                 })
             return result
         except sqlite3.Error as e:

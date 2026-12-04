@@ -242,6 +242,9 @@ class WelcomeScreen(BaseScreen):
         self.wizard_connect_button: Optional[ft.Control] = None
         self._client_id_prefilled: bool = False
         self._copied_app_name: bool = False
+        # What the wizard last put on the clipboard ("redirect" | "app_name"):
+        # only that one shows "Copied" (both used to stay lit).
+        self._clipboard: Optional[str] = None
 
         # YouTube Music connect state (extension bridge)
         self.youtube_name: Optional[str] = None
@@ -738,6 +741,11 @@ class WelcomeScreen(BaseScreen):
             self.page.set_clipboard(REDIRECT_URI)
         except Exception as ex:  # clipboard is a convenience only
             logger.debug(f"Clipboard unavailable: {ex}")
+        changed = self._clipboard != "redirect"
+        self._clipboard = "redirect"
+        self._copied_app_name = False
+        if changed and e is not None and getattr(self, 'wizard_step', None) == "A1":
+            self._wizard_go("A1", fresh=False)
 
     def _on_open_dashboard(self, e=None) -> None:
         self._open_url(DASHBOARD_URL)
@@ -1253,6 +1261,7 @@ class WelcomeScreen(BaseScreen):
         except Exception as ex:
             logger.debug(f"Clipboard unavailable: {ex}")
         self._copied_app_name = True
+        self._clipboard = "app_name"
         self._wizard_go("A1", fresh=False)
 
     def _a1_checklist(self) -> ft.Container:
@@ -1276,11 +1285,15 @@ class WelcomeScreen(BaseScreen):
                                      color=self._c("onSurface"), selectable=True),
                              bgcolor=self._c("surfaceContainerHigh"), border_radius=theme.RADIUS["sm"],
                              padding=ft.padding.symmetric(horizontal=12, vertical=8), expand=True),
-                ft.GestureDetector(self._copied_pill(), on_tap=self._on_copy_redirect)],
+                (ft.GestureDetector(self._copied_pill(), on_tap=self._on_copy_redirect)
+                 if self._clipboard == "redirect" else
+                 ft.OutlinedButton(text="Copy", icon=ft.Icons.CONTENT_COPY_ROUNDED, height=36,
+                                   on_click=self._on_copy_redirect,
+                                   style=self._style("outlined", 14)))],
                 spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
                 padding=ft.padding.only(left=36)),
             ft.Container(self._t("Copied to clipboard — just paste it", "bodySmall", "success"),
-                         padding=ft.padding.only(left=36)),
+                         padding=ft.padding.only(left=36), visible=self._clipboard == "redirect"),
         ], spacing=10), padding=ft.padding.only(left=16, right=12, top=12, bottom=14))
         row3 = ft.Container(ft.Row([
             self._badge(3), self._rich(["Which API/SDKs — tick ", ("Web API", True)], color="onSurface")],

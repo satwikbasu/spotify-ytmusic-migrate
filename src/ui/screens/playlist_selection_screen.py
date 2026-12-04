@@ -650,8 +650,12 @@ class PlaylistSelectionScreen(BaseScreen):
             data="cover:placeholder")
         url = p.get('image_url')
         if url:
-            return ft.Image(src=url, width=40, height=40, border_radius=8, fit=ft.ImageFit.COVER,
-                            error_content=placeholder, data="cover:image")
+            # The image sits on the placeholder: while it loads (or if the CDN is
+            # slow) the row shows the note, never a blank square.
+            image = ft.Image(src=url, width=40, height=40, border_radius=8, fit=ft.ImageFit.COVER,
+                             error_content=ft.Container(), data="cover:image",
+                             gapless_playback=True)
+            return ft.Stack([placeholder, image], width=40, height=40, data="cover:image-stack")
         return placeholder
 
     def _badge(self, label: str, bg: str, fg: str, icon=None, tooltip: Optional[str] = None,

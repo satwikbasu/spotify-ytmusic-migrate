@@ -261,6 +261,41 @@ def finalize_exit(code: int = 0, lock=None, exit_fn=os._exit) -> None:
     exit_fn(code)
 
 
+def screen_work_area() -> Optional[tuple]:
+    """Usable desktop size (screen minus taskbar) in the logical pixels Flet
+    uses, or None where it can't be read (non-Windows, errors)."""
+    if not sys.platform.startswith("win"):
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+        rect = wintypes.RECT()
+        if not ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0):
+            return None                                   # SPI_GETWORKAREA failed
+        try:
+            scale = ctypes.windll.user32.GetDpiForSystem() / 96.0
+        except Exception:  # older Windows: assume 100%
+            scale = 1.0
+        return ((rect.right - rect.left) / scale, (rect.bottom - rect.top) / scale)
+    except Exception:
+        return None
+
+
+# Title bar and borders Windows adds around the window's content size.
+WINDOW_FRAME_ALLOWANCE = 40
+
+
+def fit_window_to_screen(width: float, height: float, work_area=None) -> tuple:
+    """The default window size, shrunk to fit the screen (a 1366x768 laptop
+    cut the footer off), never below the minimum size."""
+    area = work_area if work_area is not None else screen_work_area()
+    if not area:
+        return width, height
+    w = min(width, area[0] - WINDOW_FRAME_ALLOWANCE)
+    h = min(height, area[1] - WINDOW_FRAME_ALLOWANCE)
+    return (max(app_config.WINDOW_MIN_WIDTH, w), max(app_config.WINDOW_MIN_HEIGHT, h))
+
+
 def claim_single_instance(run_dir: Optional[str] = None, ask=ask_running_instance_to_show):
     """Become the one running copy, or hand over to the one already running.
 
@@ -712,8 +747,9 @@ def main(page: ft.Page) -> None:
         page.title = app_config.WINDOW_TITLE
         # page.window.* (Flet 0.28); the old page.window_width etc. are ignored,
         # which is why the window never had the configured size.
-        page.window.width = app_config.WINDOW_WIDTH
-        page.window.height = app_config.WINDOW_HEIGHT
+        width, height = fit_window_to_screen(app_config.WINDOW_WIDTH, app_config.WINDOW_HEIGHT)
+        page.window.width = width
+        page.window.height = height
         page.window.min_width = app_config.WINDOW_MIN_WIDTH
         page.window.min_height = app_config.WINDOW_MIN_HEIGHT
         page.window.resizable = app_config.WINDOW_RESIZABLE
