@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Playlist Migrator - YouTube Music connector",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Lets the Playlist Migrator app on this computer use your signed-in YouTube Music session. Nothing leaves your computer.",
   "permissions": [
     "cookies",
@@ -13,10 +13,21 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Playlist Migrator"
+    "default_title": "Playlist Migrator",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
   },
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtgc0kbonEWF/CFsmt5kzjG5hRqEHrxLFmaMGls52FyljW7G77FMXZLeg/0IU7lCWl0BI6W9uJtxXwpZnghJssclIR3tSUQgfGSA+GVoGFozao1+eqFaCht3qfWod9jXGhz6svASsl97Fz2mTJ/8Zyo5Fi94tmMvGiL6BA4PQJv7NHOLxdB5JTyvXa3WiVxFMFE1uhpzAx2AuaJw4QyNtTj5zyQJ9G62ftAkNqpZ5INWtHckFXRQaaGLMvvqC3eSGX4FveG8/YfEjx7Sr3CeUGMzbMnS+S/3BriqFGBztzoe7U+JnScS0A1KL6/c6Rl5o0aiEhgtkghvepnuXSVuvtwIDAQAB",
   "background": {
     "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
   }
 }

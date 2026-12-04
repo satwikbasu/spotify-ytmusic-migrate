@@ -1,0 +1,85 @@
+/* Playlist Migrator connector popup. Colours and type follow the app's design
+   tokens (src/ui/design_tokens.json); light/dark follow the browser. */
+@font-face { font-family: "Figtree"; font-weight: 400; src: url("fonts/Figtree-Regular.ttf"); }
+@font-face { font-family: "Figtree"; font-weight: 600; src: url("fonts/Figtree-SemiBold.ttf"); }
+
+:root {
+  color-scheme: light;
+  --primary: #5A47B8; --on-primary: #FFFFFF;
+  --primary-container: #E7E0FF; --on-primary-container: #1E1060;
+  --surface: #FCF8F4; --surface-low: #F7F2EC; --surface-high: #ECE6DF;
+  --on-surface: #1E1B18; --on-surface-variant: #4D4640; --outline-variant: #D2C8BE;
+  --success-container: #C6EFE2; --on-success-container: #00201A;
+  --warning-container: #FFDFA6; --on-warning-container: #271900;
+  --error-container: #F9DEDC; --on-error-container: #410E0B;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --primary: #C9BEFF; --on-primary: #2E1D86;
+    --primary-container: #44339E; --on-primary-container: #E7E0FF;
+    --surface: #151311; --surface-low: #1D1B18; --surface-high: #2C2926;
+    --on-surface: #E9E1DA; --on-surface-variant: #CFC5BB; --outline-variant: #4D4640;
+    --success-container: #005143; --on-success-container: #C6EFE2;
+    --warning-container: #5D4200; --on-warning-container: #FFDFA6;
+    --error-container: #8C1D18; --on-error-container: #F9DEDC;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  width: 340px; margin: 0; background: var(--surface); color: var(--on-surface);
+  font: 400 14px/20px "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
+  letter-spacing: 0.15px;
+}
+header {
+  display: flex; align-items: center; gap: 12px;
+  padding: 16px 20px; border-bottom: 1px solid var(--outline-variant);
+}
+header img { width: 32px; height: 32px; border-radius: 8px; flex: none; }
+.brand-name { font-weight: 600; font-size: 16px; line-height: 24px; }
+.brand-sub { color: var(--on-surface-variant); font-size: 12px; line-height: 16px; }
+
+main { padding: 16px 20px 4px; }
+.card {
+  display: flex; gap: 12px; align-items: flex-start;
+  padding: 16px; border-radius: 16px;
+  background: var(--surface-low); border: 1px solid var(--outline-variant);
+}
+.badge {
+  width: 36px; height: 36px; border-radius: 50%; flex: none;
+  display: grid; place-items: center;
+}
+.badge svg { width: 20px; height: 20px; }
+.tone-success .badge { background: var(--success-container); color: var(--on-success-container); }
+.tone-info .badge    { background: var(--primary-container); color: var(--on-primary-container); }
+.tone-warning .badge { background: var(--warning-container); color: var(--on-warning-container); }
+.tone-error .badge   { background: var(--error-container);   color: var(--on-error-container); }
+.title { font-weight: 600; font-size: 16px; line-height: 24px; margin: 0 0 2px; }
+.body { margin: 0; color: var(--on-surface-variant); }
+.body strong { color: var(--on-surface); font-weight: 600; }
+
+.actions { display: flex; flex-direction: column; gap: 8px; padding: 16px 20px 4px; }
+button {
+  font: 600 14px/20px "Figtree", system-ui, sans-serif; letter-spacing: 0.1px;
+  height: 40px; border-radius: 20px; padding: 0 20px; cursor: pointer; width: 100%;
+  transition: filter 120ms ease, background-color 120ms ease;
+}
+button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+button:disabled { opacity: 0.38; cursor: default; }
+.primary { background: var(--primary); color: var(--on-primary); border: none; }
+.primary:hover:not(:disabled) { filter: brightness(1.08); }
+.quiet { background: transparent; color: var(--primary); border: 1px solid var(--outline-variant); }
+.quiet:hover:not(:disabled) { background: var(--surface-high); }
+[hidden] { display: none !important; }
+
+.spinner { animation: spin 0.9s linear infinite; transform-origin: 50% 50%; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+footer {
+  display: flex; gap: 8px; align-items: flex-start;
+  margin: 16px 20px 16px; padding-top: 12px; border-top: 1px solid var(--outline-variant);
+  color: var(--on-surface-variant); font-size: 12px; line-height: 16px;
+}
+footer svg { width: 16px; height: 16px; flex: none; margin-top: 1px; }

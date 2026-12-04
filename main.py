@@ -772,11 +772,37 @@ def main(page: ft.Page) -> None:
 # Application Entry Point
 # ============================================================================
 
+def run_reset(assume_yes: bool = False, ask=input) -> int:
+    """``python main.py --reset [--yes]``: back to a first launch (see
+    src/utils/reset.py). Refuses while the app is running."""
+    lock = InstanceLock()
+    if not lock.acquire():
+        print("Playlist Migrator is running. Quit it first (tray icon > Quit), then run --reset again.")
+        return 1
+    try:
+        print("This signs out of Spotify and YouTube Music in the app and deletes its\n"
+              "history, cache and settings. Your playlists on Spotify and YouTube Music\n"
+              "are not touched. Browser cookies and the extension are left as they are.")
+        if not assume_yes and ask("Type RESET to continue: ").strip() != "RESET":
+            print("Nothing changed.")
+            return 1
+        from src.utils.reset import reset_to_first_run
+        for line in reset_to_first_run():
+            print(" - " + line)
+        print("Done. The next launch is a first launch.")
+        return 0
+    finally:
+        lock.release()
+
+
 if __name__ == "__main__":
     # Set up logging before anything else
     setup_logging()
     
     logger = logging.getLogger(__name__)
+
+    if "--reset" in sys.argv[1:]:
+        sys.exit(run_reset("--yes" in sys.argv[1:]))
 
     # One running copy only. A second launch asks the first to show its window
     # and exits; the lock is held (and the OS drops it on any exit or crash).

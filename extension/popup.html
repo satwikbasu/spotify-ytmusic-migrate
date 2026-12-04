@@ -3,18 +3,33 @@
 <head>
   <meta charset="utf-8">
   <title>Playlist Migrator</title>
-  <style>
-    body { font: 14px system-ui, sans-serif; width: 300px; margin: 0; padding: 16px; }
-    h1 { font-size: 15px; margin: 0 0 8px; }
-    #status { margin: 0 0 12px; line-height: 1.4; }
-    button { width: 100%; padding: 8px; font-size: 14px; cursor: pointer; }
-    button[hidden] { display: none; }
-  </style>
+  <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <h1>Playlist Migrator</h1>
-  <p id="status">Checking...</p>
-  <button id="connect" type="button">Connect YouTube Music</button>
+  <header>
+    <img src="icons/icon-48.png" alt="">
+    <div>
+      <div class="brand-name">Playlist Migrator</div>
+      <div class="brand-sub">YouTube Music connector</div>
+    </div>
+  </header>
+  <main>
+    <section id="card" class="card tone-info" aria-live="polite">
+      <div class="badge" id="badge" aria-hidden="true"></div>
+      <div>
+        <p class="title" id="title">Checking…</p>
+        <p class="body" id="body"></p>
+      </div>
+    </section>
+  </main>
+  <div class="actions">
+    <button id="primary" class="primary" type="button" hidden></button>
+    <button id="secondary" class="quiet" type="button" hidden></button>
+  </div>
+  <footer>
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg>
+    <span>Only your YouTube Music sign-in is read, and it goes straight to the app on this computer. Nothing is sent anywhere else.</span>
+  </footer>
   <script src="popup.js"></script>
 </body>
 </html>
