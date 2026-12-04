@@ -388,15 +388,27 @@ def _file_key_fallback(key_path: str) -> bytes:
     global _fallback_warned
     if not _fallback_warned:
         _fallback_warned = True
-        logger.warning(
-            "No usable OS keystore found; the master encryption key is stored "
-            "in a file (%s) restricted to your user account. Anyone who can "
-            "read that file as you can decrypt saved credentials. Install or "
-            "unlock a keystore (Windows Credential Manager, macOS Keychain, "
-            "or a Secret Service such as GNOME Keyring) to remove this "
-            "limitation.",
-            key_path,
-        )
+        if keyring is None:
+            # The usual cause on Windows/macOS: the OS keystore exists, but the
+            # Python package that talks to it isn't installed in this
+            # environment (an older venv). Say so, instead of pointing at the
+            # keystore itself.
+            logger.warning(
+                "The 'keyring' package is not installed, so the master "
+                "encryption key is kept in a file (%s) instead of the OS "
+                "keystore. Run: pip install -r requirements.txt",
+                key_path,
+            )
+        else:
+            logger.warning(
+                "No usable OS keystore found; the master encryption key is stored "
+                "in a file (%s) restricted to your user account. Anyone who can "
+                "read that file as you can decrypt saved credentials. Install or "
+                "unlock a keystore (Windows Credential Manager, macOS Keychain, "
+                "or a Secret Service such as GNOME Keyring) to remove this "
+                "limitation.",
+                key_path,
+            )
     try:
         key = load_key(key_path)
     except FileNotFoundError:

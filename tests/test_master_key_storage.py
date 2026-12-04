@@ -169,3 +169,22 @@ def test_failed_migration_keeps_plaintext_file(fake_keyring, key_path, monkeypat
 def test_routine_messages_are_logged_not_printed(key_path, capsys):
     ensure_master_key(key_path)
     assert capsys.readouterr().out == ""
+
+
+def test_a_missing_keyring_package_is_named_as_the_cause(key_path, caplog, monkeypatch):
+    """Real Windows machine: the venv predated the keyring requirement, and the
+    warning told the user to install Windows Credential Manager (which every
+    Windows has). It must name the missing package and the fix instead."""
+    monkeypatch.setattr(encryption, "keyring", None)
+    with caplog.at_level(logging.WARNING, logger="src.utils.encryption"):
+        ensure_master_key(key_path)
+    text = " ".join(r.getMessage() for r in caplog.records)
+    assert "'keyring' package is not installed" in text
+    assert "pip install -r requirements.txt" in text
+    assert "Credential Manager" not in text
+
+
+def test_a_real_missing_backend_still_points_at_the_keystore(no_backend, key_path, caplog):
+    with caplog.at_level(logging.WARNING, logger="src.utils.encryption"):
+        ensure_master_key(key_path)
+    assert "No usable OS keystore found" in " ".join(r.getMessage() for r in caplog.records)
