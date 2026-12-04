@@ -161,6 +161,16 @@ def test_track_matcher_duration_rejection(real_track_matcher):
 # Test 4: YouTube Search with Real Data
 # ============================================================================
 
+def _artist_in(query):
+    """The artist a mocked search result should carry: the 'Artist N' in the
+    query. (The old fixture said plain 'Artist', which only matched 'Artist 10'
+    because the matcher accepted a partial artist name; a candidate's artist must
+    now be the Spotify artist, as it is for any real catalogue result.)"""
+    import re
+    m = re.search(r'artist \d+', query, re.IGNORECASE)
+    return m.group(0).title() if m else 'Artist'
+
+
 @patch('src.searchers.youtube_searcher.time.sleep')
 def test_youtube_search(mock_sleep, mock_ytmusic, real_rate_limiter):
     """Test YouTube Music search with query sanitization and rate limiting.
@@ -530,7 +540,7 @@ def test_playlist_migration_partial_failure(
             return [{
                 'videoId': f'video_{call_count[0]}',
                 'title': query,
-                'artists': [{'name': 'Artist'}],
+                'artists': [{'name': _artist_in(query)}],
                 'duration_seconds': 200
             }]
     
@@ -613,7 +623,7 @@ def test_cache_usage(
         return [{
             'videoId': f'new_video_{len(mock_ytmusic.search.mock_calls)}',
             'title': query,
-            'artists': [{'name': 'Artist'}],
+            'artists': [{'name': _artist_in(query)}],
             'duration_seconds': 200
         }]
     

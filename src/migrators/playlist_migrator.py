@@ -11,6 +11,7 @@ from typing import List, Dict, Optional, Callable, Any, Generator
 from ytmusicapi import YTMusic
 from ytmusicapi.exceptions import YTMusicServerError, YTMusicUserError
 
+from src.utils import network
 from src.utils.errors import MigrationStopped, YouTubeAuthError, is_auth_error
 from src.searchers.youtube_searcher import YouTubeSearcher
 from src.matchers.track_matcher import TrackMatcher
@@ -65,6 +66,13 @@ class PlaylistMigrator:
     REASON_SEARCH_ERROR = 'Search failed: YouTube Music did not respond'
     REASON_ADD_REFUSED = 'Failed to add to YouTube Music playlist'
 
+    # Waiting for the internet to come back (a dropped connection is never a
+    # "not found"): first wait, growth, cap per wait, and the give-up time.
+    OFFLINE_FIRST_DELAY = 5.0
+    OFFLINE_MAX_DELAY = 60.0
+    OFFLINE_GIVE_UP_SECONDS = 30 * 60.0
+    OFFLINE_POLL_SLICE = 0.5   # how often a wait checks for Stop
+
     # YouTube Music URL template
     PLAYLIST_URL_TEMPLATE = "https://music.youtube.com/playlist?list={}"
     
@@ -104,6 +112,12 @@ class PlaylistMigrator:
         self.track_matcher = track_matcher
         self.cache_manager = cache_manager
         self.rate_limiter = rate_limiter
+
+        # Offline state: True while waiting for the internet to come back. The
+        # manager attaches on_offline_change to show the Move-screen banner.
+        self.offline = False
+        self.on_offline_change: Optional[Callable[[bool], None]] = None
+        self._should_stop: Optional[Callable[[], bool]] = None
 
         logger.info("PlaylistMigrator initialized")
 
@@ -240,6 +254,8 @@ class PlaylistMigrator:
         # Failure records from an earlier run are NOT cleared: they are the
         # persisted detail (contract 4.6). A track this run matches is marked
         # resolved (kept as history); one that fails again is rewritten.
+        self._should_stop = should_stop
+
         def resolve_failure(track: Dict[str, Any]) -> None:
             if not failure_playlist_id or not track.get('id'):
                 return
@@ -386,6 +402,13 @@ class PlaylistMigrator:
                               else self.REASON_NO_MATCH)
                     record_failure(spotify_track, reason, idx, candidate=closest)
                     logger.warning(f"[{idx}/{total_tracks}] No match: {track_name}")
+
+            except MigrationStopped:
+                # Stop pressed while waiting for the internet: write what is
+                # matched, keep the resume point, and end this playlist.
+                flush(idx - 1)
+                logger.info(f"Stopped '{playlist_name}' at track {idx - 1}/{total_tracks}")
+                raise
 
             except YouTubeAuthError:
                 # Session expired mid-job. Do NOT record this (or any later)
@@ -557,6 +580,7 @@ class PlaylistMigrator:
         video_id, confidence = None, 0.0
         youtube_results: List[Dict[str, Any]] = []
         self._last_miss_errored = False
+        catalogue_had_results = False
         for attempt in range(1, self.MAX_SEARCH_ATTEMPTS + 1):
             logger.debug(f"Fuzzy searching for: {track_name} (attempt {attempt})")
             # Attempt 2 searches the title alone: the artist words can crowd
@@ -565,18 +589,44 @@ class PlaylistMigrator:
             # songs catalogue (two niche tracks were the first video result).
             # The matcher still checks artist and duration on every result.
             query_artists = [] if attempt == 2 else artists
-            if attempt == 3:
-                youtube_results = self.youtube_searcher.search_track(
-                    track_name, query_artists, filter_type='videos')
-            else:
-                youtube_results = self.youtube_searcher.search_track(track_name, query_artists)
+            filter_type = 'videos' if attempt == 3 else 'songs'
+            gave_up_offline = False
+            while True:
+                if filter_type == 'videos':
+                    youtube_results = self.youtube_searcher.search_track(
+                        track_name, query_artists, filter_type='videos')
+                else:
+                    youtube_results = self.youtube_searcher.search_track(track_name, query_artists)
+                if getattr(self.youtube_searcher, 'last_search_offline', False) is not True:
+                    break
+                # The internet is down: wait for it, then search the SAME
+                # song again. This attempt does not count.
+                if not self._wait_for_network():
+                    gave_up_offline = True
+                    break
+            if gave_up_offline:
+                # Waited the whole cap: record it as "YouTube did not respond"
+                # (Top up tries it again) and carry on with the next song.
+                logger.warning(f"Gave up waiting for the internet on '{track_name}'")
+                self._last_miss_errored = True
+                self._last_miss_candidate = None
+                return None, 0.0
             # Only the final attempt decides the reason: an error on attempt 1
             # followed by a real empty result on attempt 3 is a genuine miss.
             self._last_miss_errored = getattr(self.youtube_searcher, 'last_search_errored', False) is True
+            if attempt < 3 and youtube_results:
+                catalogue_had_results = True
             if youtube_results:
-                video_id, confidence = self.track_matcher.match_track(
-                    spotify_track, youtube_results
-                )
+                if attempt == 3 and not catalogue_had_results:
+                    # The songs catalogue offered nothing at all: a lyrics
+                    # upload by someone else may be accepted, if it matches
+                    # title and artist strongly. Otherwise official sources only.
+                    video_id, confidence = self.track_matcher.match_track(
+                        spotify_track, youtube_results, allow_fan_uploads=True)
+                else:
+                    video_id, confidence = self.track_matcher.match_track(
+                        spotify_track, youtube_results
+                    )
                 if video_id:
                     if attempt > 1:
                         logger.info(
@@ -609,6 +659,52 @@ class PlaylistMigrator:
         
         return video_id, confidence
     
+    # ---- waiting for the internet ------------------------------------------
+
+    def _set_offline(self, offline: bool) -> None:
+        if self.offline == offline:
+            return
+        self.offline = offline
+        callback = self.on_offline_change
+        if callback is not None:
+            try:
+                callback(offline)
+            except Exception as e:  # noqa: BLE001 - UI callback must not break a run
+                logger.warning(f"Offline callback error: {e}")
+
+    def _offline_sleep(self, seconds: float) -> None:
+        """Sleep in short slices so Stop is noticed within half a second."""
+        slices = max(1, int(-(-seconds // self.OFFLINE_POLL_SLICE)))
+        for _ in range(slices):
+            if self._should_stop is not None and self._should_stop():
+                raise MigrationStopped("Stopped while waiting for the internet")
+            time.sleep(self.OFFLINE_POLL_SLICE)
+
+    def _wait_for_network(self) -> bool:
+        """Block until the internet is back. Returns True when it is, False
+        after OFFLINE_GIVE_UP_SECONDS. Backoff 5 s rising to 60 s; the wait
+        checks Stop. The connectivity check is a plain socket connect (not an
+        API request), so it does not use the RateLimiter.
+
+        Raises MigrationStopped if the user presses Stop while waiting.
+        """
+        logger.warning("Internet is unreachable; waiting for it to come back")
+        self._set_offline(True)
+        waited, delay = 0.0, self.OFFLINE_FIRST_DELAY
+        try:
+            while True:
+                self._offline_sleep(delay)
+                waited += delay
+                if network.internet_reachable():
+                    logger.info(f"Internet is back after about {waited:.0f}s")
+                    return True
+                if waited >= self.OFFLINE_GIVE_UP_SECONDS:
+                    logger.warning(f"Internet still down after {waited:.0f}s; giving up on this song")
+                    return False
+                delay = min(delay * 2, self.OFFLINE_MAX_DELAY)
+        finally:
+            self._set_offline(False)
+
     def _log_final_miss(
         self,
         spotify_track: Dict[str, Any],
@@ -706,7 +802,11 @@ class PlaylistMigrator:
             
             # Retry logic for this batch
             max_retries = 3
-            for attempt in range(max_retries):
+            attempt = -1
+            while True:
+                attempt += 1
+                if attempt >= max_retries:
+                    break
                 try:
                     # Check rate limiter (blocks if necessary)
                     self.rate_limiter.check_limit()
@@ -782,6 +882,22 @@ class PlaylistMigrator:
                             logger.error(f"Skipping batch {batch_idx} after errors")
                 
                 except Exception as e:
+                    if network.is_network_error(e):
+                        # An outage must never count songs as refused: wait for
+                        # the internet, then send this same batch again.
+                        logger.warning(
+                            f"Network error on batch {batch_idx}: {type(e).__name__}")
+                        if not network.internet_reachable():
+                            if self._wait_for_network():
+                                attempt -= 1   # the outage does not use up a retry
+                                continue
+                            logger.warning(f"Skipping batch {batch_idx}: internet stayed down")
+                            break
+                        if attempt < max_retries - 1:
+                            time.sleep(2 ** attempt)
+                            continue
+                        logger.warning(f"Skipping batch {batch_idx} after network errors")
+                        break
                     # Unexpected errors
                     logger.error(
                         f"Unexpected error on batch {batch_idx}: {e}",

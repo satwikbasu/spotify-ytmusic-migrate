@@ -11,6 +11,7 @@ from typing import List, Optional, Dict, Any
 from ytmusicapi import YTMusic
 from ytmusicapi.exceptions import YTMusicError, YTMusicServerError, YTMusicUserError
 
+from src.utils import network
 from src.utils.errors import YouTubeAuthError, is_auth_error
 from src.utils.rate_limiter import RateLimiter
 from src.utils.string_utils import sanitize_for_search
@@ -67,6 +68,9 @@ class YouTubeSearcher:
         self.ytmusic_client = ytmusic_client
         self.rate_limiter = rate_limiter
         self.last_search_errored = False
+        # True when the last search failed because the internet is down (not
+        # because YouTube said anything). The migrator waits, then retries.
+        self.last_search_offline = False
 
         # Identity-check bookkeeping (see IDENTITY_CHECK_INTERVAL)
         self._searches_since_identity_check = 0
@@ -219,6 +223,7 @@ class YouTubeSearcher:
             'abc123...'
         """
         self.last_search_errored = False
+        self.last_search_offline = False
         if not track_name:
             logger.warning("Empty track name provided to search_track()")
             return []
@@ -318,6 +323,7 @@ class YouTubeSearcher:
         # True when this call gave up on errors (not "YouTube has no results"),
         # so the migrator does not record a temporary failure as "not found".
         self.last_search_errored = False
+        self.last_search_offline = False
         for attempt in range(self.MAX_RETRIES):
             try:
                 # Check rate limiter before making request (blocks if necessary)
@@ -395,34 +401,40 @@ class YouTubeSearcher:
                     self.last_search_errored = True
                     return []
             
-            except ConnectionError as e:
-                # Network connectivity issues
-                logger.error(f"Connection error on attempt {attempt + 1}: {e}")
-                if attempt < self.MAX_RETRIES - 1:
-                    delay = self.RETRY_DELAYS[attempt]
-                    logger.info(f"Retrying in {delay}s due to connection error...")
-                    time.sleep(delay)
-                    continue
-                else:
-                    logger.error(f"Max retries exceeded for connection error: {query}")
-                    self.last_search_errored = True
-                    return []
-            
             except Exception as e:
-                # Unexpected errors
-                logger.error(
-                    f"Unexpected error during {search_type} search (attempt {attempt + 1}): {e}",
-                    exc_info=True
-                )
-                if attempt < self.MAX_RETRIES - 1:
-                    delay = self.RETRY_DELAYS[attempt]
-                    logger.info(f"Retrying in {delay}s due to unexpected error...")
-                    time.sleep(delay)
-                    continue
-                else:
+                if not network.is_network_error(e):
+                    # Unexpected, non-network error: keep the traceback.
+                    logger.error(
+                        f"Unexpected error during {search_type} search (attempt {attempt + 1}): {e}",
+                        exc_info=True
+                    )
+                    if attempt < self.MAX_RETRIES - 1:
+                        delay = self.RETRY_DELAYS[attempt]
+                        logger.info(f"Retrying in {delay}s due to unexpected error...")
+                        time.sleep(delay)
+                        continue
                     logger.error(f"Max retries exceeded for unexpected error: {query}")
                     self.last_search_errored = True
                     return []
+
+                # Network trouble. One WARNING line, no traceback.
+                logger.warning(
+                    f"Network error on {search_type} search (attempt {attempt + 1}): "
+                    f"{type(e).__name__}"
+                )
+                if not network.internet_reachable():
+                    # The internet is down, not the song. Stop here: the
+                    # migrator waits for it to come back and searches again.
+                    self.last_search_errored = True
+                    self.last_search_offline = True
+                    return []
+                if attempt < self.MAX_RETRIES - 1:
+                    delay = self.RETRY_DELAYS[attempt]
+                    time.sleep(delay)
+                    continue
+                logger.warning(f"Giving up on {search_type} search after network errors: {query}")
+                self.last_search_errored = True
+                return []
         
         # Should not reach here, but return empty list as fallback
         logger.error(f"Search failed after all retries: {query}")
