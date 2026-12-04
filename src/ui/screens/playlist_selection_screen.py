@@ -54,6 +54,8 @@ _NETWORK_WORDS = ("connection", "network", "name resolution", "max retries", "un
                   "timed out", "timeout", "getaddrinfo")
 
 
+COVER_CACHE_KEY = '_cover_controls'
+
 # The fetched library is kept in app_state so Back, Settings and Start do not
 # re-fetch it every time S2 is rebuilt. It belongs to one Spotify connection and
 # one Liked Songs preference; Refresh, a new connection or a changed preference
@@ -580,19 +582,8 @@ class PlaylistSelectionScreen(BaseScreen):
         sub += (f", plus your Liked Songs ({_songs(liked.get('tracks_count', 0) or 0)}). "
                 if liked else ". ")
         sub += f"Total: {_songs(total)}."
-        if self.everything:
-            switch = ft.Container(
-                ft.Container(ft.Icon(ft.Icons.CHECK_ROUNDED, size=16, color=self._c("primary")),
-                             width=24, height=24, border_radius=RADIUS["full"],
-                             bgcolor=self._c("onPrimary"), alignment=ft.alignment.center),
-                width=52, height=32, border_radius=16, bgcolor=self._c("primary"),
-                alignment=ft.alignment.center_right, padding=ft.padding.symmetric(horizontal=4))
-        else:
-            switch = ft.Container(
-                ft.Container(width=16, height=16, border_radius=RADIUS["full"], bgcolor=self._c("outline")),
-                width=52, height=32, border_radius=16, bgcolor=self._c("surfaceContainerHighest"),
-                border=ft.border.all(2, self._c("outline")), alignment=ft.alignment.center_left,
-                padding=ft.padding.symmetric(horizontal=6))
+        switch = theme.switch(self.page, self.everything, self.on_everything_toggle,
+                            "everything_switch")
         return ft.Container(
             ft.Row([ft.Column([self._t("Everything", "titleMedium"),
                                self._t(sub, "bodyMedium", "onSurfaceVariant")], spacing=2, expand=True),
@@ -627,17 +618,15 @@ class PlaylistSelectionScreen(BaseScreen):
 
     # -- rows
 
-    def _checkbox(self, checked: bool, disabled: bool) -> ft.Control:
-        if checked:
-            box = ft.Container(ft.Icon(ft.Icons.CHECK_ROUNDED, size=16, color=self._c("onPrimary")),
-                               width=18, height=18, border_radius=3, bgcolor=self._c("primary"),
-                               alignment=ft.alignment.center)
-        else:
-            box = ft.Container(width=18, height=18, border_radius=3,
-                               border=ft.border.all(2, self._c("outlineVariant" if disabled
-                                                               else "onSurfaceVariant")))
-        return ft.Container(box, width=24, height=24, alignment=ft.alignment.center,
-                            data="checked" if checked else "unchecked")
+    def _checkbox(self, checked: bool, disabled: bool, pid: Optional[str] = None) -> ft.Control:
+        """A real ft.Checkbox so Tab reaches it and Space toggles it."""
+        locked = disabled or self.everything
+        return ft.Checkbox(
+            value=checked, disabled=locked, width=24, height=24,
+            active_color=self._c("primary"), check_color=self._c("onPrimary"),
+            border_side=ft.BorderSide(2, self._c("outlineVariant" if locked else "onSurfaceVariant")),
+            on_change=None if locked else (lambda e, i=pid: self.on_playlist_toggle(i)),
+            data="checked" if checked else "unchecked")
 
     def _cover(self, p: Dict[str, Any]) -> ft.Control:
         if self._is_liked(p):
@@ -651,12 +640,20 @@ class PlaylistSelectionScreen(BaseScreen):
             data="cover:placeholder")
         url = p.get('image_url')
         if url:
+            # Reused per (playlist, url) across screen rebuilds (a Settings round
+            # trip) so the cover is not torn down and re-fetched.
+            cache = self.app_state.setdefault(COVER_CACHE_KEY, {})
+            key = (p.get('id'), url)
+            if key in cache:
+                return cache[key]
             # The image sits on the placeholder: while it loads (or if the CDN is
             # slow) the row shows the note, never a blank square.
             image = ft.Image(src=url, width=40, height=40, border_radius=8, fit=ft.ImageFit.COVER,
                              error_content=ft.Container(), data="cover:image",
                              gapless_playback=True)
-            return ft.Stack([placeholder, image], width=40, height=40, data="cover:image-stack")
+            stack = ft.Stack([placeholder, image], width=40, height=40, data="cover:image-stack")
+            cache[key] = stack
+            return stack
         return placeholder
 
     def _badge(self, label: str, bg: str, fg: str, icon=None, tooltip: Optional[str] = None,
@@ -722,7 +719,7 @@ class PlaylistSelectionScreen(BaseScreen):
             spacing=0, expand=True, tight=True)
         on_click = None if (self.everything or not selectable) else (lambda e, i=pid: self.on_playlist_toggle(i))
         return ft.Container(
-            ft.Row([self._checkbox(checked, not selectable), self._cover(p), info],
+            ft.Row([self._checkbox(checked, not selectable, pid), self._cover(p), info],
                    spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             height=ROW_HEIGHT, padding=ft.padding.symmetric(horizontal=16, vertical=8),
             bgcolor=self._c("surfaceContainerLow"), on_click=on_click, data=f"row:{pid}")

@@ -933,10 +933,19 @@ class MigrationProgressScreen(BaseScreen):
 
     # ---- footer actions ----------------------------------------------------------
 
+    PAUSE_SLOT_WIDTH = 132      # Pause / Pausing / Resume share it so the footer never reflows
+
+    def _can_pause(self) -> bool:
+        """Pause works between playlists, so it needs one more waiting."""
+        if self.last_batch is not None:
+            return int(self.last_batch.get('queued_jobs') or 0) > 0
+        return self.total_playlists > 1
+
     def _outlined_pause(self) -> ft.OutlinedButton:
         p = self.page
         return ft.OutlinedButton(
             text="Pause", icon=ft.Icons.PAUSE_ROUNDED, on_click=self.on_pause_click, height=40,
+            width=self.PAUSE_SLOT_WIDTH, tooltip="Pause after the current playlist",
             style=ft.ButtonStyle(shape=ft.StadiumBorder(), padding=ft.padding.only(left=16, right=20),
                                  text_style=theme.text_style("labelLarge"),
                                  side=ft.BorderSide(1, _c(p, "outline"))),
@@ -956,16 +965,18 @@ class MigrationProgressScreen(BaseScreen):
             resume = kit.primary_button(p, "Resume", on_click=self.on_resume_click,
                                         icon=ft.Icons.PLAY_ARROW_ROUNDED, large=False)
             resume.data = "resume"
+            resume.width = self.PAUSE_SLOT_WIDTH
             controls.append(resume)
         elif self.mode == MODE_PAUSING:
             fg = _c(p, "onSurfaceVariant")
             controls.append(ft.Container(
                 ft.Row([ft.ProgressRing(width=16, height=16, stroke_width=2, color=fg),
-                        ft.Text("Pausing after this playlist…", style=theme.text_style("labelLarge"),
-                                color=fg)], spacing=SPACE["sm"], tight=True),
-                height=40, padding=ft.padding.symmetric(horizontal=16), border_radius=RADIUS["full"],
+                        ft.Text("Pausing…", style=theme.text_style("labelLarge"), color=fg)],
+                       spacing=SPACE["sm"], tight=True, alignment=ft.MainAxisAlignment.CENTER),
+                height=40, width=self.PAUSE_SLOT_WIDTH, alignment=ft.alignment.center,
+                tooltip="Pausing after this playlist", border_radius=RADIUS["full"],
                 border=ft.border.all(1, _c(p, "outlineVariant")), data="pausing"))
-        else:
+        elif self._can_pause():
             controls.append(self._outlined_pause())
         self.actions_row.controls = controls
 

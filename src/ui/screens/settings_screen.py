@@ -187,8 +187,27 @@ class SettingsScreen(BaseScreen):
         self.navigate_to(self._origin())
 
     def _rerender(self) -> None:
-        """Rebuild this screen in place (theme or connection state changed)."""
+        """Rebuild this screen in place (theme or connection state changed),
+        keeping the scroll position."""
+        offset = getattr(self, "_scroll_offset", 0.0) or 0.0
         self.show()
+        self._restore_scroll(offset)
+
+    def _on_body_scroll(self, e) -> None:
+        try:
+            self._scroll_offset = float(getattr(e, "pixels", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            pass
+
+    def _restore_scroll(self, offset: float) -> None:
+        col = getattr(self, "_scroll_column", None)
+        if col is None or offset <= 0:
+            return
+        self._scroll_offset = offset
+        try:
+            col.scroll_to(offset=offset, duration=0)
+        except Exception as ex:
+            logger.debug("Could not restore the scroll position: %s", type(ex).__name__)
 
     # ------------------------------------------------------------ accounts: state
 
@@ -829,12 +848,7 @@ class SettingsScreen(BaseScreen):
         ], spacing=SPACE["sm"]), data="matching")
 
     def _switch(self, value: bool, on_change, data: str) -> ft.Switch:
-        return ft.Switch(
-            value=value, on_change=on_change,
-            active_track_color=self._c("primary"), thumb_color=self._c("onPrimary"),
-            inactive_track_color=self._c("surfaceContainerHighest"),
-            inactive_thumb_color=self._c("outline"), track_outline_color=self._c("primary" if value else "outline"),
-            thumb_icon=ft.Icons.CHECK_ROUNDED, data=data)
+        return theme.switch(self.page, value, on_change, data)
 
     def _library(self) -> ft.Control:
         switch = self._switch(user_config.get_include_liked_songs(),
@@ -852,12 +866,8 @@ class SettingsScreen(BaseScreen):
 
     def _notifications(self) -> ft.Control:
         enabled = user_config.get_notifications_enabled()
-        switch = ft.Switch(
-            value=enabled, on_change=lambda e: self.set_notifications(bool(e.control.value)),
-            active_track_color=self._c("primary"), thumb_color=self._c("onPrimary"),
-            inactive_track_color=self._c("surfaceContainerHighest"),
-            inactive_thumb_color=self._c("outline"), track_outline_color=self._c("primary" if enabled else "outline"),
-            thumb_icon=ft.Icons.CHECK_ROUNDED, data="notifications_switch")
+        switch = theme.switch(self.page, enabled, lambda e: self.set_notifications(bool(e.control.value)),
+                              "notifications_switch")
         self.notifications_switch = switch
         return kit.card(self.page, ft.Row([
             kit.text("Tell me when a migration finishes or needs me", self.page, "bodyLarge"),
@@ -937,4 +947,8 @@ class SettingsScreen(BaseScreen):
             self._section("Storage", self._storage()),
             self._section("About", self._about()),
         ]
-        return ft.Column([self._header(), kit.body(self.page, sections)], spacing=0, expand=True)
+        body = kit.body(self.page, sections)
+        self._scroll_column = body.content          # the AUTO-scroll column kit.body makes
+        self._scroll_column.on_scroll = self._on_body_scroll
+        self._scroll_column.scroll_interval = 50
+        return ft.Column([self._header(), body], spacing=0, expand=True)

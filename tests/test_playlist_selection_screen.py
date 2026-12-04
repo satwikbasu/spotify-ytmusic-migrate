@@ -692,3 +692,53 @@ class TestEdgeCases:
         src = Path(mod.__file__).read_text(encoding="utf-8")
         assert not re.search(r"#[0-9A-Fa-f]{6}\b", src)
         assert "app_config.TEXT_COLOR" not in src and "ft.Colors.WHITE" not in src
+
+
+# ---------------------------------------------------------------- keyboard access
+
+class TestKeyboardControls:
+    """Tab/Space must reach the Everything switch and every selectable row."""
+
+    def test_everything_is_a_real_switch_wired_to_the_toggle(self, screen, sample):
+        load(screen, sample)
+        sw = find(screen._everything_host, "everything_switch")
+        assert len(sw) == 1 and isinstance(sw[0], ft.Switch)
+        assert sw[0].value is True and sw[0].on_change == screen.on_everything_toggle
+        sw[0].on_change(None)
+        assert screen.everything is False
+        assert find(screen._everything_host, "everything_switch")[0].value is False
+
+    def test_each_selectable_row_has_a_checkbox_that_toggles(self, screen, sample):
+        load(screen, sample)
+        screen.on_everything_toggle()
+        for row in screen.playlist_list.controls:
+            boxes = [c for c in walk(row) if isinstance(c, ft.Checkbox)]
+            assert len(boxes) == 1 and not boxes[0].disabled
+        first = next(c for c in walk(screen.playlist_list.controls[0]) if isinstance(c, ft.Checkbox))
+        first.on_change(SimpleNamespace(control=first))
+        assert 'playlist1' in screen.selected_playlists
+        again = next(c for c in walk(screen.playlist_list.controls[0]) if isinstance(c, ft.Checkbox))
+        assert again.value is True
+
+    def test_disabled_rows_and_locked_list_have_inert_checkboxes(self, screen):
+        load(screen, [pl('e', 'Empty', 0), pl('a', 'A', 5)])
+        screen.on_everything_toggle()
+        empty = next(c for c in walk(screen.playlist_list.controls[0]) if isinstance(c, ft.Checkbox))
+        assert empty.disabled and empty.on_change is None
+        screen.on_everything_toggle()           # Everything ON again locks the whole list
+        for row in screen.playlist_list.controls:
+            box = next(c for c in walk(row) if isinstance(c, ft.Checkbox))
+            assert box.disabled
+
+    def test_cover_controls_are_reused_across_screen_rebuilds(self, page, tmp_path, monkeypatch):
+        from config import app_config
+        monkeypatch.setattr(app_config, "APP_DATA_DIR", tmp_path)
+        state = {'spotify_client': Mock(), 'youtube_client': Mock()}
+        items = [pl('x', 'X', 5, image_url='http://example.com/x.jpg')]
+        covers = []
+        for _ in range(2):
+            s = PlaylistSelectionScreen(page, state)
+            s.build()
+            load(s, items)
+            covers.append(find(s.playlist_list.controls[0], "cover:image-stack")[0])
+        assert covers[0] is covers[1]

@@ -502,3 +502,29 @@ class TestStorage:
 
     def test_folder_size_ignores_missing(self, tmp_path):
         assert folder_size(tmp_path / "nope") == 0
+
+
+class TestScrollKept:
+    def test_rerender_restores_the_scroll_offset(self, home, screen):
+        screen.show()
+        col = screen._scroll_column
+        assert col.scroll == ft.ScrollMode.AUTO and col.on_scroll is not None
+        col.on_scroll(Mock(pixels=420.0))
+        with patch.object(ft.Column, "scroll_to") as scroll_to:
+            screen._rerender()
+        assert screen._scroll_column is not col          # rebuilt
+        scroll_to.assert_called_with(offset=420.0, duration=0)
+
+    def test_no_scroll_call_when_at_the_top(self, home, screen):
+        screen.show()
+        with patch.object(ft.Column, "scroll_to") as scroll_to:
+            screen._rerender()
+        scroll_to.assert_not_called()
+
+
+class TestSwitchColours:
+    def test_off_knob_uses_visible_tokens(self, home, screen):
+        sw = theme.switch(screen.page, False, None, "x")
+        assert sw.thumb_color[ft.ControlState.DEFAULT] == theme.role_color(screen.page, "onSurfaceVariant")
+        assert sw.inactive_track_color == theme.role_color(screen.page, "surfaceContainerHighest")
+        assert sw.track_outline_color == theme.role_color(screen.page, "outline")
