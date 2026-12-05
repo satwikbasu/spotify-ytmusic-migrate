@@ -56,8 +56,10 @@ _WIN_KEYS = {
     "vivaldi": r"Software\Vivaldi\NativeMessagingHosts",
     "firefox": r"Software\Mozilla\NativeMessagingHosts",
 }
-# Windows: always write these (an unused HKCU key is harmless).
-WINDOWS_ALWAYS = ("chrome", "edge", "firefox")
+# Windows: always write these (an unused HKCU key is harmless). Chrome, Edge
+# and Brave are the browsers the app supports; Firefox is kept registered
+# silently for when its add-on ships.
+WINDOWS_ALWAYS = ("chrome", "edge", "brave", "firefox")
 
 _BINARIES = {
     "chrome": ["google-chrome", "google-chrome-stable"],
@@ -115,18 +117,23 @@ class Location:
     target: str  # file path of the manifest copy, or HKCU subkey (full key path)
 
 
-def locations_for(os_: str, browser: str, home: str) -> List[Location]:
-    """Where a browser looks for the manifest (copy on posix, HKCU key on Windows)."""
+def locations_for(os_: str, browser: str, home: str, host_name: str = HOST_NAME) -> List[Location]:
+    """Where a browser looks for the manifest (copy on posix, HKCU key on Windows).
+
+    ``host_name`` defaults to this app's host; pass an old name to find what an
+    earlier build registered (see :func:`unregister_host`).
+    """
     if browser not in BROWSERS:
         raise ValueError(f"unknown browser {browser!r}")
+    manifest_file = f"{host_name}.json"
     if os_ == "windows":
-        return [Location("registry", _WIN_KEYS[browser] + "\\" + HOST_NAME)]
+        return [Location("registry", _WIN_KEYS[browser] + "\\" + host_name)]
     if browser == "firefox":
         base = (os.path.join(home, "Library", "Application Support", "Mozilla", "NativeMessagingHosts")
                 if os_ == "macos" else os.path.join(home, ".mozilla", "native-messaging-hosts"))
-        return [Location("file", os.path.join(base, MANIFEST_FILE))]
+        return [Location("file", os.path.join(base, manifest_file))]
     table = _MAC_DIRS if os_ == "macos" else _LINUX_DIRS
-    return [Location("file", os.path.join(home, *d.split("/"), "NativeMessagingHosts", MANIFEST_FILE))
+    return [Location("file", os.path.join(home, *d.split("/"), "NativeMessagingHosts", manifest_file))
             for d in table[browser]]
 
 
@@ -317,6 +324,42 @@ def register_all(home: Optional[str] = None, os_: Optional[str] = None,
             logger.exception("registration failed for %s", d.browser)
             rb.supported, rb.note = False, "registration failed"
     return results
+
+
+def unregister_host(host_name: str, home: Optional[str] = None, os_: Optional[str] = None,
+                    winreg=None) -> List[str]:
+    """Remove every registration of ``host_name`` (any browser this module
+    knows) plus its manifest copies in the app's own native_hosts folder.
+    Used to clean up the host an earlier build registered under another name.
+    Idempotent; never raises. Returns what was removed."""
+    home = home or os.path.expanduser("~")
+    os_ = os_ or os_name()
+    removed: List[str] = []
+    if os_ == "windows" and winreg is None:
+        try:
+            winreg = WinRegistry()
+        except Exception:  # noqa: BLE001
+            return removed
+    for browser in BROWSERS:
+        for loc in locations_for(os_, browser, home, host_name):
+            try:
+                if loc.kind == "registry":
+                    if winreg.get(loc.target) is not None:
+                        winreg.delete(loc.target)
+                        removed.append(loc.target)
+                elif os.path.lexists(loc.target):
+                    os.remove(loc.target)
+                    removed.append(loc.target)
+            except Exception as e:  # noqa: BLE001
+                logger.warning("could not remove old host registration %s: %s", loc.target, e)
+        store = os.path.join(paths.native_hosts_dir(home), browser, f"{host_name}.json")
+        try:
+            if os.path.lexists(store):
+                os.remove(store)
+                removed.append(store)
+        except OSError as e:
+            logger.warning("could not remove %s: %s", store, e)
+    return removed
 
 
 def unregister_all(home: Optional[str] = None, os_: Optional[str] = None, winreg=None) -> None:

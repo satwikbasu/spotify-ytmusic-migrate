@@ -11,6 +11,8 @@ import logging
 from typing import List, Dict, Any, Optional
 from datetime import datetime, timedelta
 
+from config import app_config
+
 
 # Configure logging
 logger = logging.getLogger(__name__)
@@ -74,14 +76,14 @@ class CacheManager:
         connection (sqlite3.Connection): Database connection.
     """
     
-    DEFAULT_DB_PATH = "~/.playlist_migrator/cache.db"
+    DEFAULT_DB_PATH = app_config.CACHE_DB_PATH
     
     def __init__(self, db_path: str = DEFAULT_DB_PATH):
         """Initialize the cache manager and create tables.
         
         Args:
             db_path (str): Path to SQLite database file. Supports ~ for home directory.
-                Defaults to ~/.playlist_migrator/cache.db.
+                Defaults to ~/.ferry/cache.db.
                 
         Raises:
             sqlite3.Error: If database connection or table creation fails.

@@ -2,7 +2,7 @@
 
 Holds the few values the user should only ever have to enter once, most
 importantly their own Spotify Client ID (CONTEXT_CONTRACT.md section 4.2,
-Option A). It lives under ``~/.playlist_migrator/`` (``app_config.APP_DATA_DIR``),
+Option A). It lives under ``~/.ferry/`` (``app_config.APP_DATA_DIR``),
 never in the repo. A Client ID is a public identifier, not a secret (PKCE uses
 no client secret), so the file is plain JSON; tokens stay Fernet-encrypted by
 ``TokenManager``.

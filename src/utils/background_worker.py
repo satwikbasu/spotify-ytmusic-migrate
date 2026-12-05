@@ -69,7 +69,7 @@ class BackgroundWorker:
         self.current_job: Optional[Dict[str, Any]] = None
         self.current_job_lock = threading.Lock()
         self._worker_connection: Optional[sqlite3.Connection] = None  # Thread-local connection
-        self.notifier = Notifier(app_name="Spotify to YouTube Music Migrator")
+        self.notifier = Notifier()
         # Migrator used when re-queueing interrupted jobs on startup (set by
         # the owner, e.g. MigrationManager, or passed to resume_incomplete_migrations)
         self.default_migrator_func: Optional[Callable] = None

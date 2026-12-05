@@ -279,7 +279,7 @@ class TestMainFunction:
                 
                 main(mock_page)
                 
-                assert mock_page.title == "Spotify to YouTube Music Migrator"
+                assert mock_page.title == "Ferry"
                 # Flet 0.28 ignores the deprecated page.window_width etc. (the audit
                 # measured ~1264x700 while the log claimed 800x600): use page.window.
                 assert mock_page.window.width == 1100

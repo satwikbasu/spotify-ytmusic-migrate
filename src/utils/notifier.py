@@ -18,6 +18,23 @@ import webbrowser
 from typing import Optional
 from src.utils import user_config
 
+
+def _default_app_name() -> str:
+    from config.app_config import APP_NAME
+    return APP_NAME
+
+
+def _app_icon() -> Optional[str]:
+    """The Ferry icon for the notification (.ico on Windows, PNG elsewhere),
+    or None if it isn't there (the OS then shows its default)."""
+    try:
+        import os
+        from config.app_config import app_icon_path
+        path = app_icon_path()
+        return path if os.path.isfile(path) else None
+    except Exception:  # noqa: BLE001 - an icon is never worth a failed toast
+        return None
+
 logger = logging.getLogger(__name__)
 
 try:
@@ -39,18 +56,18 @@ class Notifier:
         enabled (bool): Whether notifications are available on this platform.
     
     Example:
-        >>> notifier = Notifier(app_name="Playlist Migrator")
+        >>> notifier = Notifier(app_name="Ferry")
         >>> notifier.notify_migration_complete("My Playlist", 45, 50, "url")
     """
     
-    def __init__(self, app_name: str = "Playlist Migrator"):
+    def __init__(self, app_name: Optional[str] = None):
         """Initialize the notifier.
         
         Args:
             app_name (str): Name of the application for notifications.
-                Defaults to "Playlist Migrator".
+                Defaults to ``app_config.APP_NAME`` ("Ferry").
         """
-        self.app_name = app_name
+        self.app_name = app_name or _default_app_name()
         self.enabled = PLYER_AVAILABLE
         
         if self.enabled:
@@ -97,6 +114,9 @@ class Notifier:
                 'app_name': self.app_name,
                 'timeout': timeout
             }
+            icon = _app_icon()
+            if icon:
+                notify_params['app_icon'] = icon
             
             # Note: plyer doesn't consistently support 'sound' and 'on_click'
             # across all platforms, so we log but don't include them
@@ -122,7 +142,7 @@ class Notifier:
                  if in_tray else "It's minimized on the taskbar.")
         self._send_notification(
             title="Still moving your music",
-            message=f"Playlist Migrator keeps going in the background. {where}",
+            message=f"{getattr(self, 'app_name', None) or _default_app_name()} keeps going in the background. {where}",
         )
 
     def notify_migration_complete(

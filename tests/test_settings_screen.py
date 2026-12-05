@@ -28,7 +28,7 @@ OTHER_ID = "8b2e7d10c4a94f6e9d3b5a1c7e0f2d48"
 def home(tmp_path, monkeypatch):
     """A fake HOME with the app folder inside it and a neighbour file outside it."""
     base = tmp_path / "home"
-    app_dir = base / ".playlist_migrator"
+    app_dir = base / ".ferry"
     app_dir.mkdir(parents=True)
     (base / "Documents.txt").write_text("not ours")
     monkeypatch.setattr(app_config, "APP_DATA_DIR", str(app_dir))
@@ -86,6 +86,24 @@ def all_text(control) -> str:
     return " | ".join(found)
 
 
+def find_data(control, data):
+    """First control in the tree whose ``data`` is ``data``."""
+    stack = [control]
+    while stack:
+        c = stack.pop(0)
+        if c is None:
+            continue
+        if getattr(c, "data", None) == data:
+            return c
+        for attr in ("content", "controls", "actions"):
+            child = getattr(c, attr, None)
+            if isinstance(child, list):
+                stack.extend(child)
+            elif child is not None and hasattr(child, "__dict__"):
+                stack.append(child)
+    raise LookupError(data)
+
+
 # ------------------------------------------------------------------ build / layout
 
 class TestBuild:
@@ -115,8 +133,27 @@ class TestBuild:
     def test_removed_fields_are_gone(self, screen):
         text = all_text(screen.build()).lower()
         for gone in ("save", "rate limit", "daily operation", "client secret", "oauth",
-                     "advanced", ".env", "headers.json", "github"):
+                     "advanced", ".env", "headers.json"):
             assert gone not in text, gone
+
+    def test_about_names_ferry_with_its_links_and_disclaimer(self, screen):
+        from config import app_config
+        text = all_text(screen.build())
+        for expected in ("Ferry", "Version 0.9.0", "GitHub", "Install guide", "Report a problem",
+                         app_config.CONTACT_EMAIL, "MIT License",
+                         "Ferry is not affiliated with Spotify or YouTube. It uses YouTube "
+                         "Music's unofficial web interface, so use it at your own risk."):
+            assert expected in text, expected
+        assert "Playlist Migrator" not in text
+
+    def test_about_links_open_the_project_pages(self, screen):
+        from config import app_config
+        root = screen.build()
+        with patch.object(ss.webbrowser, "open") as opened:
+            for key in ("about:repo", "about:guide", "about:issues"):
+                find_data(root, key).on_click(None)
+        assert [c.args[0] for c in opened.call_args_list] == [
+            app_config.REPO_URL, app_config.GUIDE_URL, app_config.ISSUES_URL]
 
     def test_spotify_not_connected_offers_connect(self, screen):
         text = all_text(screen.build())
@@ -318,7 +355,7 @@ class TestMatching:
     def test_engine_uses_the_saved_threshold(self, home):
         from src.migrators.migration_manager import MigrationManager
         user_config.set_match_threshold(88)
-        cache = CacheManager(db_path=str(home / ".playlist_migrator" / "cache.db"))
+        cache = CacheManager(db_path=str(home / ".ferry" / "cache.db"))
         try:
             manager = MigrationManager(MagicMock(), MagicMock(), cache)
             assert manager.track_matcher.threshold == 88
@@ -384,12 +421,12 @@ class TestAppearance:
 
 class TestStorage:
     def test_size_text_counts_the_app_folder(self, home, screen):
-        (home / ".playlist_migrator" / "cache.db").write_bytes(b"x" * 2_097_152)
+        (home / ".ferry" / "cache.db").write_bytes(b"x" * 2_097_152)
         assert screen.storage_text() == "History and cache: 2.0 MB"
         assert format_size(500) == "500 B" and format_size(2048) == "2.0 KB"
 
     def test_clear_cache_keeps_history(self, home, screen):
-        db = str(home / ".playlist_migrator" / "cache.db")
+        db = str(home / ".ferry" / "cache.db")
         cache = CacheManager(db_path=db)
         cache.cache_playlist({"id": "p1", "name": "Mix", "tracks_count": 3})
         cache.cache_match("t1", "yt1", 0.9)
@@ -405,7 +442,7 @@ class TestStorage:
         cache.close()
 
     def test_clear_cache_without_a_live_manager(self, home, screen):
-        db = str(home / ".playlist_migrator" / "cache.db")
+        db = str(home / ".ferry" / "cache.db")
         cache = CacheManager(db_path=db)
         cache.cache_match("t1", "yt1", 0.9)
         cache.close()
@@ -427,14 +464,14 @@ class TestStorage:
         assert labels == ["Keep everything", "Delete everything"]
 
     def test_keep_everything_deletes_nothing(self, home, screen):
-        (home / ".playlist_migrator" / "cache.db").write_bytes(b"x")
+        (home / ".ferry" / "cache.db").write_bytes(b"x")
         screen._delete_step_two()
         screen._open_dialog.actions[0].on_click(None)
-        assert (home / ".playlist_migrator" / "cache.db").exists()
+        assert (home / ".ferry" / "cache.db").exists()
         screen.navigate_to.assert_not_called()
 
     def test_delete_everything_touches_only_the_app_folder(self, home, screen, fake_keyring):
-        app = home / ".playlist_migrator"
+        app = home / ".ferry"
         user_config.set_spotify_client_id(CLIENT_ID)
         user_config.set_match_threshold(90)
         tm = make_tm(home)
@@ -483,7 +520,7 @@ class TestStorage:
         assert not ss._safe_to_wipe(Path("/"))
 
     def test_wipe_does_not_follow_symlinks_out_of_the_folder(self, home):
-        app = home / ".playlist_migrator"
+        app = home / ".ferry"
         target = home / "Pictures"
         target.mkdir()
         (target / "keep.txt").write_text("keep")
@@ -498,7 +535,7 @@ class TestStorage:
     def test_open_log_folder_opens_the_app_folder(self, home, screen):
         with patch.object(ss, "open_in_file_manager") as opener:
             screen.open_log_folder()
-        opener.assert_called_once_with(home / ".playlist_migrator")
+        opener.assert_called_once_with(home / ".ferry")
 
     def test_folder_size_ignores_missing(self, tmp_path):
         assert folder_size(tmp_path / "nope") == 0

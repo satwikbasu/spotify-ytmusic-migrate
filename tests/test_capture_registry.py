@@ -11,32 +11,32 @@ from src.capture import registry as R
 HOME = "/home/u"
 
 
-def test_dev_chromium_id_derives_from_public_key():
+def test_unpacked_extension_id_derives_from_public_key():
     import base64
     import hashlib
-    der = base64.b64decode(C.DEV_CHROMIUM_EXTENSION_KEY)
+    der = base64.b64decode(C.UNPACKED_EXTENSION_KEY)
     derived = "".join(chr(ord("a") + int(c, 16)) for c in hashlib.sha256(der).hexdigest()[:32])
-    assert derived == C.DEV_CHROMIUM_EXTENSION_ID
+    assert derived == C.UNPACKED_EXTENSION_ID
 
 
 def test_chromium_manifest():
     m = R.manifest_for("chromium", "/x/capture-host.sh")
-    assert m["name"] == "com.playlist_migrator.capture" and m["type"] == "stdio"
+    assert m["name"] == "io.github.satwikbasu.ferry" and m["type"] == "stdio"
     assert m["path"] == "/x/capture-host.sh"
     assert m["allowed_origins"] == [f"chrome-extension://{i}/" for i in C.CHROMIUM_ALLOWED_EXTENSION_IDS]
-    assert C.DEV_CHROMIUM_EXTENSION_ID in m["allowed_origins"][2]
+    assert m["allowed_origins"] == [f"chrome-extension://{C.UNPACKED_EXTENSION_ID}/"]
     assert "allowed_extensions" not in m
 
 
 def test_firefox_manifest():
     m = R.manifest_for("firefox", "/x/h")
-    assert m["allowed_extensions"] == ["capture@playlist-migrator.app"]
+    assert m["allowed_extensions"] == ["connector@ferry.satwikbasu"]
     assert "allowed_origins" not in m
     with pytest.raises(ValueError):
         R.manifest_for("safari", "/x")
 
 
-NAME = "com.playlist_migrator.capture.json"
+NAME = "io.github.satwikbasu.ferry.json"
 LINUX = {
     "chrome": [f"{HOME}/.config/{d}/NativeMessagingHosts/{NAME}"
                for d in ("google-chrome", "google-chrome-beta", "google-chrome-unstable")],
@@ -70,15 +70,15 @@ def test_locations_per_browser_and_os(browser):
     mac = R.locations_for("macos", browser, HOME)
     assert [l.target for l in mac] == [os.path.join(HOME, *MAC[browser].split("/"), NAME)]
     win = R.locations_for("windows", browser, HOME)
-    assert [(l.kind, l.target) for l in win] == [("registry", WIN[browser] + "\\com.playlist_migrator.capture")]
+    assert [(l.kind, l.target) for l in win] == [("registry", WIN[browser] + "\\io.github.satwikbasu.ferry")]
     assert all(l.kind == "file" for l in mac)
 
 
 def test_launcher_content():
     sh = R.launcher_content("linux", ["/usr/bin/python3", "/my app/main.py"])
     assert sh.startswith("#!/bin/sh\n") and "--native-host" in sh and "'/my app/main.py'" in sh
-    bat = R.launcher_content("windows", [r"C:\Program Files\PM\PlaylistMigrator.exe"])
-    assert bat == '@echo off\r\n"C:\\Program Files\\PM\\PlaylistMigrator.exe" --native-host %*\r\n'
+    bat = R.launcher_content("windows", [r"C:\Program Files\Ferry\Ferry.exe"])
+    assert bat == '@echo off\r\n"C:\\Program Files\\Ferry\\Ferry.exe" --native-host %*\r\n'
 
 
 def _fs(existing):
@@ -98,7 +98,7 @@ def test_detect_linux_normal_snap_flatpak():
 
 def test_detect_windows_always_set():
     found = {d.browser for d in R.detect_browsers("windows", r"C:\Users\u", lambda n: None, lambda p: False)}
-    assert found == {"chrome", "edge", "firefox"}
+    assert found == {"chrome", "edge", "brave", "firefox"}
 
 
 def test_detect_mac_apps_and_profile():
@@ -121,7 +121,7 @@ def test_register_all_writes_and_is_idempotent(tmp_path):
     assert by["chrome"].changed and by["firefox"].changed
     chrome_copy = home / ".config/google-chrome/NativeMessagingHosts" / NAME
     ff_copy = home / ".mozilla/native-messaging-hosts" / NAME
-    launcher = home / ".playlist_migrator/native_hosts/capture-host.sh"
+    launcher = home / ".ferry/native_hosts/capture-host.sh"
     assert json.loads(chrome_copy.read_text())["allowed_origins"]
     assert json.loads(ff_copy.read_text())["allowed_extensions"]
     assert json.loads(chrome_copy.read_text())["path"] == str(launcher)
@@ -136,7 +136,7 @@ def test_register_all_writes_and_is_idempotent(tmp_path):
 
 def test_register_all_no_browser_installed_is_safe(tmp_path):
     assert _linux_register(tmp_path, lambda n: None) == []
-    assert not (tmp_path / ".playlist_migrator").exists()
+    assert not (tmp_path / ".ferry").exists()
 
 
 def test_register_all_skips_snap(tmp_path):
@@ -163,12 +163,12 @@ def test_register_windows_uses_registry_pointer(tmp_path):
     reg = FakeWinReg()
     res = R.register_all(home=str(tmp_path), os_="windows", command=[r"C:\PM\PM.exe"],
                          winreg=reg, which=lambda n: None, exists=lambda p: False)
-    assert {r.browser for r in res} == {"chrome", "edge", "firefox"}
-    key = WIN["chrome"] + "\\com.playlist_migrator.capture"
+    assert {r.browser for r in res} == {"chrome", "edge", "brave", "firefox"}
+    key = WIN["chrome"] + "\\io.github.satwikbasu.ferry"
     manifest_path = reg.keys[key]
     assert manifest_path.endswith(NAME) and os.path.exists(manifest_path)
     assert json.load(open(manifest_path))["path"].endswith("capture-host.bat")
-    assert len(reg.keys) == 3
+    assert len(reg.keys) == 4
     assert not any(r.changed for r in R.register_all(home=str(tmp_path), os_="windows",
                    command=[r"C:\PM\PM.exe"], winreg=reg, which=lambda n: None, exists=lambda p: False))
     R.unregister_all(home=str(tmp_path), os_="windows", winreg=reg)
@@ -181,4 +181,4 @@ def test_unregister_all_removes_copies(tmp_path):
     copy = tmp_path / ".config/chromium/NativeMessagingHosts" / NAME
     assert copy.exists()
     R.unregister_all(home=str(tmp_path), os_="linux")
-    assert not copy.exists() and not (tmp_path / ".playlist_migrator/native_hosts").exists()
+    assert not copy.exists() and not (tmp_path / ".ferry/native_hosts").exists()

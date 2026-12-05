@@ -370,8 +370,8 @@ def test_bundled_extension_has_the_pinned_id_key():
     from src.capture import constants
     from src.ui import extension_install as ei
     manifest = json.loads((ei.EXTENSION_DIR / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["key"] == constants.DEV_CHROMIUM_EXTENSION_KEY
-    assert constants.DEV_CHROMIUM_EXTENSION_ID in constants.CHROMIUM_ALLOWED_EXTENSION_IDS
+    assert manifest["key"] == constants.UNPACKED_EXTENSION_KEY
+    assert constants.UNPACKED_EXTENSION_ID in constants.CHROMIUM_ALLOWED_EXTENSION_IDS
 
 
 def test_install_guide_says_where_the_folder_is_when_it_cannot_open_it():

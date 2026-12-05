@@ -1,4 +1,4 @@
-"""Configuration package for Spotify to YouTube Music Migrator.
+"""Configuration package for Ferry.
 
 This package contains application-wide configuration constants and settings.
 

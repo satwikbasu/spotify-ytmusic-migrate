@@ -129,14 +129,14 @@ class _CallbackServer(HTTPServer):
 
 
 LATE_PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>Playlist Migrator</title><style>
+<title>Ferry</title><style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#FCF8F4;color:#1E1B18;
 font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 @media (prefers-color-scheme:dark){body{background:#151311;color:#E9E1DA}}
 main{max-width:420px;padding:32px;text-align:center}h1{font-size:22px;margin:0 0 8px}
 p{margin:0;opacity:.8}</style></head><body><main>
 <h1>This sign-in timed out</h1>
-<p>Go back to Playlist Migrator and click Try again. You can close this tab.</p>
+<p>Go back to Ferry and click Try again. You can close this tab.</p>
 </main></body></html>"""
 
 

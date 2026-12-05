@@ -14,6 +14,8 @@ from typing import Dict, Any
 
 from cryptography.fernet import Fernet, InvalidToken
 
+from config.app_config import APP_DATA_DIR, APP_ID, LEGACY_APP_ID
+
 try:
     import keyring
     import keyring.errors
@@ -22,7 +24,8 @@ except Exception:  # keyring missing or broken: file fallback is used
 
 logger = logging.getLogger(__name__)
 
-KEYRING_SERVICE = "playlist_migrator"
+KEYRING_SERVICE = APP_ID  # "ferry"
+LEGACY_KEYRING_SERVICE = LEGACY_APP_ID  # "playlist_migrator", before the rename
 KEYRING_ACCOUNT = "master_key"
 
 # Set once the "no OS keystore" warning has been logged in this process.
@@ -30,7 +33,7 @@ _fallback_warned = False
 
 
 # Default path for the master encryption key
-DEFAULT_KEY_DIR = os.path.expanduser("~/.playlist_migrator")
+DEFAULT_KEY_DIR = APP_DATA_DIR
 DEFAULT_KEY_PATH = os.path.join(DEFAULT_KEY_DIR, "master.key")
 
 
@@ -69,7 +72,7 @@ def save_key(key: bytes, key_path: str) -> None:
         
     Example:
         >>> key = generate_key()
-        >>> save_key(key, "~/.playlist_migrator/master.key")
+        >>> save_key(key, "~/.ferry/master.key")
     """
     try:
         # Expand user home directory if present
@@ -121,7 +124,7 @@ def load_key(key_path: str) -> bytes:
         IOError: If the key cannot be read from the file.
         
     Example:
-        >>> key = load_key("~/.playlist_migrator/master.key")
+        >>> key = load_key("~/.ferry/master.key")
     """
     expanded_path = os.path.expanduser(key_path)
     
@@ -241,7 +244,7 @@ def encrypt_json_file(file_path: str, key: bytes) -> None:
         IOError: If file operations fail.
         
     Example:
-        >>> key = load_key("~/.playlist_migrator/master.key")
+        >>> key = load_key("~/.ferry/master.key")
         >>> encrypt_json_file("~/youtube_oauth.json", key)
         # Creates ~/youtube_oauth.json.enc and deletes ~/youtube_oauth.json
     """
@@ -316,7 +319,7 @@ def decrypt_json_file(encrypted_path: str, key: bytes) -> Dict[str, Any]:
         IOError: If file operations fail.
         
     Example:
-        >>> key = load_key("~/.playlist_migrator/master.key")
+        >>> key = load_key("~/.ferry/master.key")
         >>> data = decrypt_json_file("~/youtube_oauth.json.enc", key)
         >>> print(data['access_token'])
     """
@@ -431,7 +434,7 @@ def ensure_master_key(key_path: str = DEFAULT_KEY_PATH) -> bytes:
     keystore is missing.
 
     Args:
-        key_path: Legacy/fallback key file. Defaults to ~/.playlist_migrator/master.key.
+        key_path: Legacy/fallback key file. Defaults to ~/.ferry/master.key.
 
     Returns:
         bytes: The master encryption key.

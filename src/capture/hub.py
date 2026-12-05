@@ -1,7 +1,7 @@
 """App-side capture hub: host<->app IPC, verification, storage, engine wiring.
 
 IPC: ``multiprocessing.connection`` over AF_UNIX (mac/Linux) or AF_PIPE
-(Windows) under ``~/.playlist_migrator/run/``. A per-launch random authkey is
+(Windows) under ``~/.ferry/run/``. A per-launch random authkey is
 written 0600 to ``capture.key``; the Listener's built-in HMAC challenge gates
 every connection. JSON via send_bytes/recv_bytes only (never pickle).
 """
@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from multiprocessing.connection import Listener
 from typing import Any, Callable, Dict, List, Optional
 
+from config.app_config import APP_ID
+
 from . import paths, protocol
 from .constants import (INFO_FILE_NAME, KEY_FILE_NAME, MAX_MESSAGE_BYTES,
                         SOCKET_NAME)
@@ -34,7 +36,7 @@ IS_WINDOWS = sys.platform.startswith("win")
 def pipe_address(username: Optional[str] = None) -> str:
     """Per-user named pipe address (Windows)."""
     who = username or os.environ.get("USERNAME") or os.environ.get("USER") or "user"
-    return r"\\.\pipe\playlist_migrator-capture-" + hashlib.sha256(who.encode()).hexdigest()[:16]
+    return rf"\\.\pipe\{APP_ID}-capture-" + hashlib.sha256(who.encode()).hexdigest()[:16]
 
 
 @dataclass
