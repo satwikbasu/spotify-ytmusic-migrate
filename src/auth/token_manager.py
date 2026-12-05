@@ -10,6 +10,7 @@ import logging
 from typing import Optional
 import shutil
 
+from config import app_config
 import spotipy
 from ytmusicapi import YTMusic
 
@@ -36,10 +37,10 @@ class TokenManager:
     providing encrypted storage and automatic token lifecycle management.
     
     Token Storage:
-    - Encrypted tokens are stored in ~/.playlist_migrator/tokens/
+    - Encrypted tokens are stored in ~/.ferry/tokens/
     - Spotify: .spotify_cache.enc
     - YouTube Music: youtube_oauth.json.enc
-    - Encryption key: ~/.playlist_migrator/master.key
+    - Encryption key: OS keystore (file fallback ~/.ferry/master.key)
     
     Attributes:
         spotify_auth (SpotifyAuthenticator): Spotify authentication handler.
@@ -48,8 +49,8 @@ class TokenManager:
         tokens_dir (str): Directory where encrypted tokens are stored.
     """
     
-    TOKENS_DIR = os.path.expanduser("~/.playlist_migrator/tokens")
-    MASTER_KEY_PATH = os.path.expanduser("~/.playlist_migrator/master.key")
+    TOKENS_DIR = os.path.join(app_config.APP_DATA_DIR, "tokens")
+    MASTER_KEY_PATH = os.path.join(app_config.APP_DATA_DIR, "master.key")
     
     SPOTIFY_CACHE_NAME = ".spotify_cache"
     # Where earlier builds left a PLAINTEXT Spotify token; imported once, then deleted.
@@ -134,7 +135,7 @@ class TokenManager:
         self._retire_legacy_plaintext_token()
 
         # Captured YouTube Music session (extension -> Native Messaging),
-        # Fernet-encrypted under ~/.playlist_migrator/credentials/.
+        # Fernet-encrypted under ~/.ferry/credentials/.
         self.youtube_session_store = SessionStore(key=self.encryption_key)
     
     def _retire_legacy_plaintext_token(self) -> None:

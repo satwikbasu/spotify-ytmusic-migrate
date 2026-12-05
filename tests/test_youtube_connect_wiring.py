@@ -62,7 +62,7 @@ def test_no_extension_shows_install_state_and_auto_advances(published, screen, h
     assert screen.youtube_error_kind == "no_extension"
     assert "browser extension" in screen.youtube_error_text.value
     labels = [b.text for b in screen.youtube_error_row.controls]
-    assert labels == ["Add to Chrome", "Add to Edge", "Add to Firefox", "Check again"]
+    assert labels == ["Add to Chrome", "Add to Edge", "Add to Brave", "Check again"]
     hub.connect_youtube.assert_not_called()
     hub.subscribe.assert_called_once()
 
@@ -234,7 +234,7 @@ def test_manifest_minimal_permissions(name):
 
 def test_chromium_manifest_has_dev_key():
     m = _load("manifest.json")
-    assert m["key"] == constants.DEV_CHROMIUM_EXTENSION_KEY
+    assert m["key"] == constants.UNPACKED_EXTENSION_KEY
     assert m["background"] == {"service_worker": "background.js"}
 
 
@@ -261,7 +261,7 @@ def test_unpublished_extension_offers_the_install_guide_not_store_pages(screen, 
     monkeypatch.setattr(constants, "EXTENSION_PUBLISHED", False)
     screen.on_youtube_connect_click(None)
     labels = [b.text for b in screen.youtube_error_row.controls]
-    assert labels == ["Add to Chrome", "Add to Edge", "Check again"]
+    assert labels == ["Add to Chrome", "Add to Edge", "Add to Brave", "Check again"]
     with patch("src.ui.extension_install.open_install_guide") as guide, \
          patch.object(screen, "_open_url") as opener:
         screen.youtube_error_row.controls[1].on_click(None)      # Add to Edge

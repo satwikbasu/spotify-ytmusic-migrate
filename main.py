@@ -1,4 +1,4 @@
-"""Spotify to YouTube Music Playlist Migrator - Main Entry Point.
+"""Ferry (Spotify to YouTube Music) - Main Entry Point.
 
 This is the main application entry point that initializes the Flet UI,
 sets up logging, configures the application window, and manages the
@@ -19,9 +19,23 @@ Example:
 
 import sys
 
-# Native-messaging host mode: the browser spawns "<app> --native-host". Dispatch
-# BEFORE importing flet (or anything heavy) so the host starts in well under 1 s.
-if "--native-host" in sys.argv[1:]:
+
+
+def launched_as_native_host(argv) -> bool:
+    """True when a browser started this process as its native-messaging host.
+
+    Our registered launcher passes ``--native-host``. A browser that runs the
+    executable directly (e.g. a packaged build whose host manifest points at
+    the .exe) passes the caller's origin instead: ``chrome-extension://<id>/``
+    for Chrome/Edge/Brave. Same answer from source and from a frozen build.
+    """
+    args = list(argv[1:])
+    return "--native-host" in args or any(str(a).startswith("chrome-extension://") for a in args)
+
+
+# Native-messaging host mode. Dispatch BEFORE importing flet (or anything heavy)
+# so the host starts in well under 1 s.
+if launched_as_native_host(sys.argv):
     from src.capture.host import main as _native_host_main
     sys.exit(_native_host_main())
 
@@ -72,7 +86,7 @@ def setup_logging() -> None:
     root = logging.getLogger()
     for handler in root.handlers[:]:
         root.removeHandler(handler)
-        if getattr(handler, "_playlist_migrator", False):
+        if getattr(handler, "_ferry", False):
             handler.close()
 
     formatter = logging.Formatter(app_config.LOG_FORMAT)
@@ -87,7 +101,7 @@ def setup_logging() -> None:
     console_handler = logging.StreamHandler(sys.stderr)
     for handler in (file_handler, console_handler):
         handler.setFormatter(formatter)
-        handler._playlist_migrator = True
+        handler._ferry = True
         root.addHandler(handler)
     root.setLevel(getattr(logging, str(app_config.LOG_LEVEL).upper(), logging.INFO))
 
@@ -98,7 +112,7 @@ def setup_logging() -> None:
 
     logger = logging.getLogger(__name__)
     logger.info("=" * 70)
-    logger.info("Spotify to YouTube Music Playlist Migrator")
+    logger.info(f"{app_config.APP_NAME} {app_config.APP_VERSION}")
     logger.info("=" * 70)
     logger.info(f"Log file: {log_file}")
     logger.info(f"Python version: {sys.version}")
@@ -160,10 +174,10 @@ def initialize_app_state() -> dict:
 
     # Capture hub: lets the browser extension (via the native host) hand over
     # the YouTube Music session. Failure must never block the app.
-    if not os.environ.get("PLAYLIST_MIGRATOR_NO_HUB"):
+    if not os.environ.get("FERRY_NO_HUB"):
         try:
             from src.capture.hub import CaptureHub
-            hub = CaptureHub()
+            hub = CaptureHub(app_version=app_config.APP_VERSION)
             hub.start()
             app_state['capture_hub'] = hub
         except Exception as e:
@@ -315,7 +329,7 @@ def claim_single_instance(run_dir: Optional[str] = None, ask=ask_running_instanc
     except Exception as e:
         logger.debug(f"Could not reach the running copy: {e}")
         shown = False
-    logger.info("Playlist Migrator is already running; "
+    logger.info(f"{app_config.APP_NAME} is already running; "
                 + ("asked it to show its window." if shown else
                    "could not reach its window (look for its tray icon or taskbar entry)."))
     return None
@@ -335,8 +349,9 @@ def claim_single_instance(run_dir: Optional[str] = None, ask=ask_running_instanc
 # assets/icons/tray-{idle|migrating}-on-{light|dark}-{16|24|32|48}.png. "on-dark" is the
 # light-ink variant for a dark taskbar. Migrating adds the dot top-right.
 # Absolute, so fonts and icons load however the app is launched (Flet resolves a
-# relative assets_dir against the running script, not this file).
-ASSETS_DIR = Path(__file__).resolve().parent / "assets"
+# relative assets_dir against the running script, not this file), and from a
+# frozen build (config.app_config.resource_path uses sys._MEIPASS there).
+ASSETS_DIR = Path(app_config.assets_dir())
 TRAY_ICON_DIR = ASSETS_DIR / "icons"
 TRAY_ICON_PATH = TRAY_ICON_DIR / "tray-idle-on-dark-32.png"   # default / fallback
 TRAY_ICON_SIZES = (16, 24, 32, 48)
@@ -375,7 +390,7 @@ def tray_icon_file(migrating: bool = False, dark_taskbar: Optional[bool] = None,
     return TRAY_ICON_DIR / f"tray-{'migrating' if migrating else 'idle'}-on-{'dark' if dark else 'light'}-{px}.png"
 
 SLEEP_GUARD_INTERVAL_SECONDS = 5.0
-SLEEP_REASON = "Migrating playlists to YouTube Music"
+SLEEP_REASON = f"{app_config.APP_NAME} is moving playlists to YouTube Music"
 
 
 def is_migration_active(app_state: dict) -> bool:
@@ -483,7 +498,7 @@ class TrayIcon:
     window is minimized to the Dock instead. Not verified on a Mac.
     """
 
-    def __init__(self, on_show, on_quit, title: str = "Playlist Migrator", migrating: bool = True):
+    def __init__(self, on_show, on_quit, title: str = app_config.APP_NAME, migrating: bool = True):
         self.migrating = migrating
         self.on_show = on_show
         self.on_quit = on_quit
@@ -494,7 +509,7 @@ class TrayIcon:
     @staticmethod
     def _make_image(migrating: bool = False):
         from PIL import Image, ImageDraw  # optional dependency
-        for path in (tray_icon_file(migrating), TRAY_ICON_PATH):
+        for path in (tray_icon_file(migrating), TRAY_ICON_PATH, TRAY_ICON_DIR / "app-icon-32.png"):
             try:
                 return Image.open(path).convert("RGBA")
             except Exception:
@@ -516,7 +531,7 @@ class TrayIcon:
         try:
             import pystray  # importing can itself fail headless (no $DISPLAY)
             self._icon = pystray.Icon(
-                "playlist_migrator", self._make_image(self.migrating), self.title, self._build_menu(pystray)
+                app_config.APP_ID, self._make_image(self.migrating), self.title, self._build_menu(pystray)
             )
             self._icon.run_detached()
             self._logger.info("Tray icon shown; migration continues in background")
@@ -635,7 +650,7 @@ def hide_to_background(page, app_state: dict) -> str:
         if notifier is None:
             try:
                 from src.utils.notifier import Notifier
-                notifier = Notifier(app_name="Playlist Migrator")
+                notifier = Notifier(app_name=app_config.APP_NAME)
             except Exception:  # noqa: BLE001
                 notifier = None
         if notifier is not None:
@@ -777,6 +792,11 @@ def main(page: ft.Page) -> None:
         page.window.min_width = app_config.WINDOW_MIN_WIDTH
         page.window.min_height = app_config.WINDOW_MIN_HEIGHT
         page.window.resizable = app_config.WINDOW_RESIZABLE
+        # Our icon on the window and taskbar, never Flet's default. Flet passes
+        # the path to the native window: .ico on Windows, PNG elsewhere.
+        icon_path = app_config.app_icon_path()
+        if os.path.isfile(icon_path):
+            page.window.icon = icon_path
         # Fonts + Light/Dark themes from the design tokens; mode from Settings.
         theme.apply(page, mode=user_config.get(user_config.APPEARANCE_KEY, "system"))
         page.bgcolor = ft.Colors.SURFACE
@@ -837,7 +857,7 @@ def run_reset(assume_yes: bool = False, ask=input) -> int:
     src/utils/reset.py). Refuses while the app is running."""
     lock = InstanceLock()
     if not lock.acquire():
-        print("Playlist Migrator is running. Quit it first (tray icon > Quit), then run --reset again.")
+        print(f"{app_config.APP_NAME} is running. Quit it first (tray icon > Quit), then run --reset again.")
         return 1
     try:
         print("This signs out of Spotify and YouTube Music in the app and deletes its\n"
@@ -855,11 +875,29 @@ def run_reset(assume_yes: bool = False, ask=input) -> int:
         lock.release()
 
 
+def set_windows_app_id() -> None:
+    """Name this process "Ferry" for Windows (taskbar grouping, tray, toasts)."""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            app_config.WINDOWS_APP_USER_MODEL_ID)
+    except Exception:
+        pass
+
+
 if __name__ == "__main__":
-    # Set up logging before anything else
+    # Carry an earlier install (~/.playlist_migrator) over to ~/.ferry FIRST:
+    # before the log, the instance lock, the cache or the keystore is opened.
+    from src.utils.carry_over import carry_over
+    _carry = carry_over()
+
     setup_logging()
-    
+
     logger = logging.getLogger(__name__)
+    _carry.log_to(logger)
+    set_windows_app_id()
 
     if "--reset" in sys.argv[1:]:
         sys.exit(run_reset("--yes" in sys.argv[1:]))

@@ -11,7 +11,7 @@ EXT = Path(__file__).resolve().parent.parent / "extension"
 
 def test_manifest_keeps_the_pinned_id_and_points_at_real_icons():
     m = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
-    assert m["key"] == constants.DEV_CHROMIUM_EXTENSION_KEY
+    assert m["key"] == constants.UNPACKED_EXTENSION_KEY
     for path in list(m["icons"].values()) + list(m["action"]["default_icon"].values()):
         assert (EXT / path).is_file(), path
 

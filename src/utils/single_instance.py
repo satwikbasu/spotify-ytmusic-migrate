@@ -1,6 +1,6 @@
 """Only one running copy of the app, enforced with an OS file lock.
 
-The lock lives in the app's run directory (``~/.playlist_migrator/run/app.lock``).
+The lock lives in the app's run directory (``~/.ferry/run/app.lock``).
 It is a byte-range lock on Windows (``msvcrt.locking``) and an advisory
 ``flock`` elsewhere. The OS drops it when the process dies, so a crashed copy
 can never lock the user out, and no TCP port is involved.

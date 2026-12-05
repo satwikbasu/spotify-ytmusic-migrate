@@ -137,7 +137,7 @@ class TestNativeHostModeStaysPassive:
 
     def _run(self, tmp_path, script):
         env = dict(os.environ, HOME=str(tmp_path), USERPROFILE=str(tmp_path))
-        env.pop("PLAYLIST_MIGRATOR_NO_HUB", None)
+        env.pop("FERRY_NO_HUB", None)
         return subprocess.run([sys.executable, "-c", script], cwd=REPO, env=env,
                               stdin=subprocess.DEVNULL, capture_output=True, timeout=60)
 
@@ -150,7 +150,7 @@ class TestNativeHostModeStaysPassive:
         while protocol.read_frame(stream) is not None:
             frames += 1
         assert stream.read() == b""  # nothing but whole frames
-        assert not (tmp_path / ".playlist_migrator" / "run" / "app.lock").exists()
+        assert not (tmp_path / ".ferry" / "run" / "app.lock").exists()
 
     def test_native_host_never_imports_gui_or_tray(self, tmp_path):
         script = (

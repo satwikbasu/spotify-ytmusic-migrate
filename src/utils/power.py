@@ -97,7 +97,7 @@ class SleepInhibitor:
         return f"SleepInhibitor(backend={self.backend!r}, active={self.active})"
 
 
-def inhibit_sleep(reason: str = "Playlist migration in progress") -> SleepInhibitor:
+def inhibit_sleep(reason: str = "Moving playlists to YouTube Music") -> SleepInhibitor:
     """Ask the OS not to sleep. Always returns a handle; never raises.
 
     Args:
@@ -132,7 +132,7 @@ def release_sleep(handle: Optional[SleepInhibitor]) -> None:
 
 
 @contextmanager
-def keep_awake(reason: str = "Playlist migration in progress") -> Iterator[SleepInhibitor]:
+def keep_awake(reason: str = "Moving playlists to YouTube Music") -> Iterator[SleepInhibitor]:
     """Context manager: inhibit sleep for the duration of the block."""
     handle = inhibit_sleep(reason)
     try:
@@ -179,6 +179,11 @@ def _inhibit_macos(reason: str) -> SleepInhibitor:
     return SleepInhibitor(reason, BACKEND_MACOS, process=proc, active=True)
 
 
+def _app_name() -> str:
+    from config.app_config import APP_NAME
+    return APP_NAME
+
+
 def _inhibit_linux(reason: str) -> SleepInhibitor:
     exe = shutil.which("systemd-inhibit")
     if not exe:
@@ -186,7 +191,7 @@ def _inhibit_linux(reason: str) -> SleepInhibitor:
     proc = _spawn([
         exe,
         "--what=sleep:idle",
-        "--who=Playlist Migrator",
+        f"--who={_app_name()}",
         f"--why={reason}",
         "--mode=block",
         "sleep", "infinity",

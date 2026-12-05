@@ -1,6 +1,6 @@
 """Fernet-encrypted store for the captured YouTube Music session.
 
-``~/.playlist_migrator/credentials/youtube_session.enc`` replaces the old
+``~/.ferry/credentials/youtube_session.enc`` replaces the old
 plaintext ``headers.json``. Uses the app's master key and ``encrypt_data`` /
 ``decrypt_data`` from ``src.utils.encryption``.
 """

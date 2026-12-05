@@ -140,7 +140,7 @@ publicly**. Therefore:
 
 ### 4.4 Both GUI and CLI
 - `MigrationManager` is the facade. Add a `--cli` entry point beside the Flet GUI
-  sharing the same `~/.playlist_migrator/` state, auth, and resumable DB. Both
+  sharing the same `~/.ferry/` (formerly `~/.playlist_migrator/`) state, auth, and resumable DB. Both
   front ends drive the same engine.
 
 ### 4.5 Distribution (owner tasks, but design for them)
@@ -158,7 +158,7 @@ publicly**. Therefore:
 - **Prototype, incomplete:** `extension/` (MV3, localhost POST + typed pairing
   token — to be replaced by Native Messaging), `bridge/` (loopback HTTP demo —
   to be replaced), writes plaintext `headers.json` to repo root (must become
-  encrypted under `~/.playlist_migrator/credentials/`).
+  encrypted under `~/.ferry/credentials/`).
 - **Known gaps vs. goal (the punch list):** app and capture are two unconnected
   programs; typed pairing token; dev-mode-only extension; no 401/re-capture flow;
   "resume" marks jobs failed; writes only after full search; wrong daily cap +
@@ -177,7 +177,7 @@ publicly**. Therefore:
    custodies user credentials. No telemetry, no relay, no outbound call except to
    Spotify and YouTube Music.
 5. Secrets/sessions are encrypted at rest (Fernet, under
-   `~/.playlist_migrator/credentials/`). Nothing sensitive in the repo root.
+   `~/.ferry/credentials/`). Nothing sensitive in the repo root.
 6. Real tests live under `tests/`, run as `python -m pytest` from repo root. Do
    not extend the root scratch scripts.
 7. No model identifier in any committed artifact (commit messages, code, docs).

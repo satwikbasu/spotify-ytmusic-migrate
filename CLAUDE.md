@@ -35,7 +35,7 @@ There is no linter or formatter configured, and no pytest config file — pytest
 
 Credentials come from environment variables loaded from a `.env` in the repo root (`main.py` calls `load_dotenv()`): `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`, `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`.
 
-`config/app_config.py` is a flat module of constants (no class), covering window/theme values, paths, thresholds, and quota limits. All runtime state lives under `~/.playlist_migrator/`: `cache.db`, `app.log`, and `credentials/`.
+`config/app_config.py` is a flat module of constants (no class), covering window/theme values, paths, thresholds, and quota limits. The product is **Ferry**: name, version, links, data-folder name and `resource_path()` (bundled assets/extension, frozen-aware) are defined once in `config/app_config.py`; never hard-code them. All runtime state lives under `~/.ferry/`: `cache.db`, `app.log`, and `credentials/`. An install from before the rename (`~/.playlist_migrator/`, keystore service `playlist_migrator`, host `com.playlist_migrator.capture`) is carried over on startup by `src/utils/carry_over.py`.
 
 Spotify's redirect URI must use `127.0.0.1`, not `localhost` — Spotify rejects `localhost` as of Nov 2025.
 

@@ -34,7 +34,7 @@ def notifier():
 def test_init_default_app_name():
     """Test Notifier initialization with default app name."""
     notifier = Notifier()
-    assert notifier.app_name == "Playlist Migrator"
+    assert notifier.app_name == "Ferry"
     assert notifier.enabled == PLYER_AVAILABLE
 
 
@@ -77,7 +77,7 @@ def test_notify_migration_complete(mock_plyer_notification):
     assert "My Favorites" in call_kwargs['message']
     assert "45/50" in call_kwargs['message']
     assert "90%" in call_kwargs['message']
-    assert call_kwargs['app_name'] == "Playlist Migrator"
+    assert call_kwargs['app_name'] == "Ferry"
     assert call_kwargs['timeout'] == 10
 
 
