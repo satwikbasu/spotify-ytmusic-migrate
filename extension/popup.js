@@ -23,13 +23,13 @@ function describe(s) {
     body: ["Reading your YouTube Music sign-in."], primary: null, secondary: null,
   };
   if (s.state === "app_not_running") return {
-    tone: "warning", icon: "app", title: "Open Playlist Migrator",
+    tone: "warning", icon: "app", title: "Open Ferry",
     body: ["The app on this computer isn't running. Open it, then try again."],
     primary: "retry", secondary: null,
   };
   if (s.state === "host_unreachable") return {
     tone: "warning", icon: "app", title: "Can't reach the app",
-    body: ["The extension can't talk to Playlist Migrator. Restarting the app usually fixes it."],
+    body: ["The extension can't talk to Ferry. Restarting the app usually fixes it."],
     primary: "retry", secondary: null,
   };
   if (s.signedOut || s.failure === "signed_out") return {
@@ -53,7 +53,7 @@ function describe(s) {
   };
   return {
     tone: "info", icon: "link", title: "Not connected yet",
-    body: ["Open Playlist Migrator and click Connect YouTube Music, or connect from here."],
+    body: ["Open Ferry and click Connect YouTube Music, or connect from here."],
     primary: "connect", secondary: null,
   };
 }
