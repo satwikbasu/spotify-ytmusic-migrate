@@ -143,3 +143,14 @@ def test_roles_flet_cannot_resolve_by_name_come_from_the_tokens(role):
     surfaceContainerHighest rendered Flutter's default instead of our token. Cards
     and panels use these, so they must be the token hex for the rendered mode."""
     assert theme.role_color(_Page(), role) == theme.TOKENS["color"]["dark"][role]
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_brand_accent_is_visible_as_a_control_colour(mode):
+    """Coral (Ferry's spark) marks progress, steps, switches and checkboxes:
+    WCAG 1.4.11 asks 3:1 for controls against the surface, and the check or
+    thumb drawn on it needs 3:1 too."""
+    c = theme.TOKENS["color"][mode]
+    assert contrast(c["accent"], c["surface"]) >= 3
+    assert contrast(c["accent"], c["surfaceContainerLow"]) >= 3
+    assert contrast(c["onAccent"], c["accent"]) >= 3

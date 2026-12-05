@@ -69,7 +69,8 @@ def test_stepper_marks_done_current_and_upcoming():
              for c in c.controls if isinstance(c, ft.Icon)]
     assert [i.name for i in icons] == [ft.Icons.CHECK_CIRCLE_ROUNDED]  # only Connect is done
     connectors = [c for c in s.controls if isinstance(c, ft.Container) and c.height == 1]
-    assert [c.bgcolor for c in connectors] == [ft.Colors.PRIMARY, ft.Colors.OUTLINE_VARIANT]
+    assert [c.bgcolor for c in connectors] == [theme.TOKENS["color"]["light"]["accent"],
+                                               ft.Colors.OUTLINE_VARIANT]
 
 
 def test_primary_button_is_the_48px_pill():

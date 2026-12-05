@@ -57,12 +57,12 @@ def stepper(page, step: Optional[int]) -> ft.Row:
     for i, label in enumerate(STEPS):
         if i:
             items.append(ft.Container(width=24, height=1,
-                                      bgcolor=_c(page, "primary" if i <= step else "outlineVariant")))
+                                      bgcolor=_c(page, "accent" if i <= step else "outlineVariant")))
         if i < step:
-            dot = ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED, size=14, color=_c(page, "primary"))
+            dot = ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED, size=14, color=_c(page, "accent"))
         elif i == step:
             dot = ft.Container(width=10, height=10, border_radius=RADIUS["full"],
-                               bgcolor=_c(page, "primary"))
+                               bgcolor=_c(page, "accent"))
         else:
             dot = ft.Container(width=10, height=10, border_radius=RADIUS["full"],
                                border=ft.border.all(2, _c(page, "outline")))

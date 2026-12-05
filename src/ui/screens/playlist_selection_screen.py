@@ -627,7 +627,7 @@ class PlaylistSelectionScreen(BaseScreen):
         locked = disabled or self.everything
         return ft.Checkbox(
             value=checked, disabled=locked, width=24, height=24,
-            active_color=self._c("primary"), check_color=self._c("onPrimary"),
+            active_color=self._c("accent"), check_color=self._c("onAccent"),
             border_side=ft.BorderSide(2, self._c("outlineVariant" if locked else "onSurfaceVariant")),
             on_change=None if locked else (lambda e, i=pid: self.on_playlist_toggle(i)),
             data="checked" if checked else "unchecked")

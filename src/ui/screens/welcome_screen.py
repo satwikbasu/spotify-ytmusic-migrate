@@ -292,7 +292,7 @@ class WelcomeScreen(BaseScreen):
         return ft.Text(spans=spans, style=theme.text_style(role), color=self._c(color))
 
     def _spinner(self, size: int = 16, stroke: float = 2) -> ft.ProgressRing:
-        return ft.ProgressRing(width=size, height=size, stroke_width=stroke, color=self._c("primary"))
+        return ft.ProgressRing(width=size, height=size, stroke_width=stroke, color=self._c("accent"))
 
     def _style(self, kind: str, pad: int = 20) -> ft.ButtonStyle:
         """Pill button looks from the design: primary / tonal / text / outlined / danger."""

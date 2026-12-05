@@ -181,7 +181,7 @@ class MigrationProgressScreen(BaseScreen):
         # --- progress card
         self.bar_label = ft.Text("", style=theme.text_style("titleLarge", font_family=theme.family_for(600)),
                                  color=_c(p, "onSurface"))
-        self.progress_bar = ft.ProgressBar(value=0.0, bar_height=8, color=_c(p, "primary"),
+        self.progress_bar = ft.ProgressBar(value=0.0, bar_height=8, color=_c(p, "accent"),
                                            bgcolor=_c(p, "surfaceContainerHighest"),
                                            border_radius=4, data="bar")
         self.jobs_label = kit.text("", p, "bodyMedium", "onSurfaceVariant")

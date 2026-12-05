@@ -867,7 +867,7 @@ class SettingsScreen(BaseScreen):
         slider = ft.Slider(
             min=user_config.MATCH_THRESHOLD_MIN, max=user_config.MATCH_THRESHOLD_MAX,
             value=self.threshold, on_change=moved, on_change_end=released,
-            active_color=self._c("primary"), thumb_color=self._c("primary"),
+            active_color=self._c("accent"), thumb_color=self._c("accent"),
             inactive_color=self._c("surfaceContainerHighest"), data="threshold_slider")
         self.threshold_slider = slider
         return kit.card(self.page, ft.Column([
