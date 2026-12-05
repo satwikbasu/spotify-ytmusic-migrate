@@ -146,12 +146,21 @@ def launcher_path(os_: str, home: str) -> str:
     return os.path.join(paths.native_hosts_dir(home), name)
 
 
-def launcher_content(os_: str, command: Sequence[str]) -> str:
+def launcher_content(os_: str, command: Sequence[str], home: Optional[str] = None) -> str:
+    """The script the browser runs to start the host.
+
+    ``home`` pins the host to the app's home folder: the browser starts it with
+    its own environment, which may differ from the app's (a second profile, a
+    browser started from elsewhere), and then the host would look for the app
+    in the wrong data folder and never find it."""
     if os_ == "windows":
         cmd = " ".join(f'"{c}"' for c in command)
-        return f"@echo off\r\n{cmd} --native-host %*\r\n"
-    cmd = " ".join("'" + c.replace("'", "'\\''") + "'" for c in command)
-    return f"#!/bin/sh\nexec {cmd} --native-host \"$@\"\n"
+        pin = f'set "USERPROFILE={home.replace("%", "%%")}"\r\n' if home else ""
+        return f"@echo off\r\n{pin}{cmd} --native-host %*\r\n"
+    q = lambda c: "'" + c.replace("'", "'\\''") + "'"  # noqa: E731
+    cmd = " ".join(q(c) for c in command)
+    pin = f"HOME={q(home)}; export HOME\n" if home else ""
+    return f"#!/bin/sh\n{pin}exec {cmd} --native-host \"$@\"\n"
 
 
 def host_command() -> List[str]:
@@ -286,7 +295,7 @@ def register_all(home: Optional[str] = None, os_: Optional[str] = None,
     if supported:
         try:
             lp = launcher_path(os_, home)
-            _write_if_changed(lp, launcher_content(os_, command),
+            _write_if_changed(lp, launcher_content(os_, command, home),
                               None if os_ == "windows" else 0o755)
         except OSError:
             logger.exception("could not write native host launcher")

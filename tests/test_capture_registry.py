@@ -81,6 +81,15 @@ def test_launcher_content():
     assert bat == '@echo off\r\n"C:\\Program Files\\Ferry\\Ferry.exe" --native-host %*\r\n'
 
 
+def test_launcher_pins_the_apps_home_folder():
+    """The browser starts the host with its own environment; with another
+    profile the host looked in the wrong data folder and never found the app."""
+    bat = R.launcher_content("windows", [r"C:\Ferry\Ferry.exe"], r"C:\Users\a%b")
+    assert bat.splitlines()[1] == 'set "USERPROFILE=C:\\Users\\a%%b"'
+    sh = R.launcher_content("linux", ["/opt/ferry"], "/home/o'k")
+    assert sh.splitlines()[1] == "HOME='/home/o'\\''k'; export HOME"
+
+
 def _fs(existing):
     return lambda p: p in existing
 
