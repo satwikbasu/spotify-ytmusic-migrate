@@ -19,7 +19,7 @@ TIMEOUT_S = 60
 
 
 def main(cmd) -> int:
-    cmd = list(cmd) + ["chrome-extension://abcdefghijklmnopabcdefghijklmnop/"]
+    cmd = list(cmd) + ["chrome-extension://bamfnfeochhdfijpkdkmbiddnndmhgif/"]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE)
     body = json.dumps({"v": 1, "type": "hello", "ext_version": "0.0.0"}).encode()
