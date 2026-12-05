@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ferry</title>
+  <meta name="description" content="Ferry moves your Spotify playlists to YouTube Music. Free, open source, and it runs on your own computer.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F6EFE8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1E1B18" media="(prefers-color-scheme: dark)">
+  <meta property="og:title" content="Ferry">
+  <meta property="og:description" content="Ferry moves your Spotify playlists to YouTube Music. Free, open source, and it runs on your own computer.">
+  <meta property="og:image" content="https://satwikbasu.github.io/ferry/assets/brand/app-icon-256.png">
+  <link rel="icon" href="assets/brand/app-icon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/brand/app-icon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/brand/app-icon-256.png">
+  <link rel="preload" href="assets/fonts/Figtree-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script>document.documentElement.className = "js";</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">
+        <picture>
+          <source srcset="assets/brand/mark-on-dark.svg" media="(prefers-color-scheme: dark)">
+          <img src="assets/brand/mark-on-light.svg" alt="" width="36" height="36">
+        </picture>
+        Ferry
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <ul>
+        <li><a href="install-windows.html">Install</a></li>
+        <li><a href="connect-browser.html">Connect</a></li>
+        <li><a href="using-ferry.html">Using Ferry</a></li>
+        <li><a href="faq.html">FAQ</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="wrap">
+      <section class="hero" aria-labelledby="hero-title">
+        <div>
+          <span class="eyebrow">Free and open source. Version 0.9.0.</span>
+          <h1 id="hero-title">Move your Spotify playlists to YouTube Music.</h1>
+          <p class="lead">Ferry copies your playlists, private ones and Liked Songs too, into YouTube Music.
+          It runs on your own computer, quietly in the background. If it stops, it picks up where it left off.</p>
+          <p><a class="btn" href="#download">Get Ferry</a> &nbsp; <a href="install-windows.html">Read the guide</a></p>
+        </div>
+        <img class="shot" src="assets/guide/app-hero.png" width="2560" height="1600"
+             alt="The Ferry window, titled Connect your two accounts, with a card for Spotify and a card for YouTube Music.">
+      </section>
+
+      <section id="download" aria-labelledby="dl-title">
+        <h2 id="dl-title">Download</h2>
+        <div class="download">
+          <div class="panel">
+            <h3>Windows</h3>
+            <p><a class="btn" href="https://github.com/satwikbasu/ferry/releases/latest">
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+              Download for Windows</a></p>
+            <p class="fine">Windows 10 or 11, 64-bit. On the page that opens, click <b>Ferry-Setup-0.9.0-x64.exe</b>.</p>
+            <p class="fine"><a href="install-windows.html">How to install on Windows</a></p>
+          </div>
+          <div class="panel">
+            <h3>Linux</h3>
+            <p>Open a Terminal, paste this line, and press <kbd>Enter</kbd>.</p>
+            <div class="cmd"><code>curl -fsSL https://satwikbasu.github.io/ferry/install.sh | sh</code><button type="button" class="copy" data-copy="curl -fsSL https://satwikbasu.github.io/ferry/install.sh | sh">Copy</button></div>
+            <p class="fine">No admin password needed. <a href="install-linux.html">How to install on Linux</a></p>
+          </div>
+          <div class="panel">
+            <h3>Mac</h3>
+            <p>Not yet. A Mac version is planned.</p>
+            <p class="fine">Want to know when it's ready? Watch the project on <a href="https://github.com/satwikbasu/ferry">GitHub</a>.</p>
+          </div>
+        </div>
+      </section>
+
+      <ul class="trust" aria-label="Why you can trust Ferry">
+        <li><strong>Runs on your computer</strong><span>Your music moves straight from Spotify to YouTube Music. Nothing goes through anyone else.</span></li>
+        <li><strong>Nothing uploaded to us</strong><span>There is no Ferry server. No account, no ads, no tracking.</span></li>
+        <li><strong>Open source</strong><span>Anyone can read the code. <a href="https://github.com/satwikbasu/ferry">See it on GitHub</a>.</span></li>
+        <li><strong>Free</strong><span>No cost, no trial, no limits from us.</span></li>
+      </ul>
+
+      <section aria-labelledby="how-title">
+        <h2 id="how-title">How it goes</h2>
+        <ol class="overview">
+          <li><a href="install-windows.html">Install Ferry</a><p>Download it and open it. Linux users <a href="install-linux.html">start here</a>.</p></li>
+          <li><a href="connect-browser.html">Add the browser helper</a><p>A small helper links Ferry to YouTube Music. You add it once.</p></li>
+          <li><a href="connect-spotify.html">Connect Spotify</a><p>Make your own free Spotify app in about 2 minutes. Ferry shows you how.</p></li>
+          <li><a href="using-ferry.html">Pick and go</a><p>Choose playlists, click Start, and walk away.</p></li>
+        </ol>
+      </section>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/satwikbasu/ferry">Source code on GitHub</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+        <li><a href="faq.html">Help</a></li>
+        <li>Free and open source, MIT License</li>
+      </ul>
+      <p>Questions? Write to satwikbasu001@gmail.com</p>
+      <p>Ferry 0.9.0. Ferry is not affiliated with Spotify or YouTube.</p>
+    </div>
+  </footer>
+  <script src="assets/js/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FAQ | Ferry</title>
+  <meta name="description" content="Answers about Ferry: missing songs, the browser helper, passwords, Linux, uninstalling and deleting your data.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#F6EFE8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1E1B18" media="(prefers-color-scheme: dark)">
+  <meta property="og:title" content="FAQ | Ferry">
+  <meta property="og:description" content="Answers about Ferry: missing songs, the browser helper, passwords, Linux, uninstalling and deleting your data.">
+  <meta property="og:image" content="https://satwikbasu.github.io/ferry/assets/brand/app-icon-256.png">
+  <link rel="icon" href="assets/brand/app-icon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/brand/app-icon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/brand/app-icon-256.png">
+  <link rel="preload" href="assets/fonts/Figtree-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="assets/css/site.css">
+  <script>document.documentElement.className = "js";</script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header class="site-header">
+    <div class="wrap">
+      <a class="brand" href="index.html">
+        <picture>
+          <source srcset="assets/brand/mark-on-dark.svg" media="(prefers-color-scheme: dark)">
+          <img src="assets/brand/mark-on-light.svg" alt="" width="36" height="36">
+        </picture>
+        Ferry
+      </a>
+      <nav class="site-nav" aria-label="Main">
+        <ul>
+        <li><a href="install-windows.html">Install</a></li>
+        <li><a href="connect-browser.html">Connect</a></li>
+        <li><a href="using-ferry.html">Using Ferry</a></li>
+        <li><a href="faq.html" aria-current="page">FAQ</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+  <main id="main" tabindex="-1">
+    <div class="wrap narrow faq">
+      <h1>Questions and answers</h1>
+      <p class="page-intro">Click a question to see the answer.</p>
+        <details id="not-found">
+          <summary>Why couldn't Ferry find some songs?</summary>
+          <div><p>Usually the song simply isn't on YouTube Music. Some songs are only on Spotify. Open <b>Songs we couldn't find</b> on the results screen to see the list. Ferry shows the closest song it saw, so you can add it by hand if it's right.</p><p>In <b>Settings</b> you can change how strict matching is. Stricter means fewer wrong songs but more gaps. 75 is right for almost everyone.</p></div>
+        </details>
+        <details id="extension">
+          <summary>Why do I need the browser helper?</summary>
+          <div><p>YouTube Music has no way for apps like Ferry to sign in. Ferry Connector reads only your YouTube Music sign-in from your browser and hands it to Ferry on the same computer. It doesn't read other websites and doesn't send anything to the internet. <a href="connect-browser.html">How to add it</a>.</p></div>
+        </details>
+        <details id="password">
+          <summary>Does Ferry see or share my password?</summary>
+          <div><p>No. Ferry never sees your passwords. You type them only on Spotify's and YouTube's own pages.</p><p>Ferry keeps your Spotify login and your YouTube Music sign-in on this computer only. Both are encrypted. The key that unlocks them is kept in your computer's own password store (Windows Credential Manager, or the keyring on Linux). Nothing is sent to us. <a href="privacy.html">Read the privacy policy</a>.</p></div>
+        </details>
+        <details id="cost">
+          <summary>Does it cost anything?</summary>
+          <div><p>No. Ferry is free and open source.</p></div>
+        </details>
+        <details id="premium">
+          <summary>Do I need Spotify Premium?</summary>
+          <div><p>Yes, for now. Spotify only lets Premium accounts use personal apps. Support for Free accounts is planned.</p></div>
+        </details>
+        <details id="time">
+          <summary>How long does it take?</summary>
+          <div><p>About 2 seconds per song. 1,000 songs take about 35 minutes. 30,000 songs take well over a day. Ferry works in the background, so you don't need to watch it.</p></div>
+        </details>
+        <details id="meanwhile">
+          <summary>Can I use my computer while it runs?</summary>
+          <div><p>Yes. Close the Ferry window if you like. It keeps going in the background. Just leave the computer on and connected to the internet.</p></div>
+        </details>
+        <details id="restart">
+          <summary>What if my computer sleeps or restarts?</summary>
+          <div><p>Ferry tries to keep the computer awake while it works. If it does stop, open Ferry again and it picks up where it left off. Nothing is lost.</p></div>
+        </details>
+        <details id="spotify-safe">
+          <summary>Will Ferry change my Spotify playlists?</summary>
+          <div><p>No. Ferry only reads your Spotify playlists. It never changes or deletes anything on Spotify.</p></div>
+        </details>
+        <details id="linux-libraries">
+          <summary>Ferry won't start on Linux</summary>
+          <div><p>Ferry needs a small system piece called FUSE. On Ubuntu 22.04, open the Terminal and run <code>sudo apt install libfuse2</code>. On Ubuntu 24.04 and newer, run <code>sudo apt install libfuse2t64</code>. Then open Ferry again.</p><p>Ferry also uses your desktop's password keyring to lock your saved logins. Most desktops have one already.</p></div>
+        </details>
+        <details id="unsafe">
+          <summary>Windows says the file isn't safe</summary>
+          <div><p>Windows warns about new apps it hasn't seen many times. Ferry isn't signed with a paid certificate yet. Click <b>More info</b>, then <b>Run anyway</b>. <a href="install-windows.html">See the pictures</a>. Only download Ferry from the GitHub page linked on this site.</p></div>
+        </details>
+        <details id="other-browsers">
+          <summary>Can I use Firefox or Safari?</summary>
+          <div><p>Not yet. Right now the helper works in Chrome, Edge and Brave. You can still use any browser day to day. You just need one of those three for YouTube Music sign-in.</p></div>
+        </details>
+        <details id="mac">
+          <summary>Is there a Mac version?</summary>
+          <div><p>Not yet. It's planned.</p></div>
+        </details>
+        <details id="uninstall">
+          <summary>How do I uninstall Ferry?</summary>
+          <div><p><b>Windows:</b> open <b>Settings</b>, <b>Apps</b>, <b>Installed apps</b>, find <b>Ferry</b>, and click <b>Uninstall</b>.</p><figure><img src="assets/guide/win-09-uninstall.png" alt="Windows Settings, Installed apps, with Ferry selected and Uninstall showing." width="2560" height="1600" loading="lazy" decoding="async"></figure><p><b>Linux:</b> remove the Ferry app file from your home folder and its menu entry. <a href="install-linux.html#uninstall">Full steps</a>.</p><p><b>The browser helper:</b> open your browser's extensions page and click <b>Remove</b> on the Ferry Connector card.</p><p>To delete your saved data as well, use <b>Delete everything</b> in Ferry's Settings before you uninstall.</p></div>
+        </details>
+        <details id="delete-data">
+          <summary>How do I delete all my data?</summary>
+          <div><p>In Ferry, open <b>Settings</b> and click <b>Delete everything</b>. This removes your saved logins, history and settings from this computer. Your playlists on Spotify and YouTube Music are not touched.</p><figure><img src="assets/guide/app-13-delete-everything.png" alt="Ferry asking: Delete everything and start over? with a Delete everything button." width="2560" height="1600" loading="lazy" decoding="async"></figure><p>You can also delete the Spotify app you made, on the Spotify developer page.</p></div>
+        </details>
+        <details id="affiliated">
+          <summary>Is Ferry made by Spotify or YouTube?</summary>
+          <div><p>No. Ferry is not affiliated with, or approved by, Spotify or YouTube. It talks to YouTube Music the same way the YouTube Music website does, which isn't an official way for apps. That could stop working if YouTube changes things. Use it at your own risk.</p></div>
+        </details>
+        <details id="help">
+          <summary>How do I report a problem?</summary>
+          <div><p>Open an issue on <a href="https://github.com/satwikbasu/ferry/issues">GitHub</a>, or write to satwikbasu001@gmail.com. Tell us what you clicked and what Ferry said. Please don't send passwords or your Client Secret.</p></div>
+        </details>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap">
+      <ul>
+        <li><a href="https://github.com/satwikbasu/ferry">Source code on GitHub</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+        <li><a href="faq.html">Help</a></li>
+        <li>Free and open source, MIT License</li>
+      </ul>
+      <p>Questions? Write to satwikbasu001@gmail.com</p>
+      <p>Ferry 0.9.0. Ferry is not affiliated with Spotify or YouTube.</p>
+    </div>
+  </footer>
+  <script src="assets/js/site.js" defer></script>
+</body>
+</html>

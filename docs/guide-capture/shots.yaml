@@ -1,0 +1,118 @@
+# Shot list for the Ferry user guide.
+#
+# capture_browsers.py and capture_app.py read this file; MANUAL_SHOTS.md covers
+# what has to be shot by hand on Windows and on the Spotify developer site.
+# Output names are what the site's HTML refers to: keep them stable.
+
+defaults:
+  window: [1280, 800]        # CSS pixels
+  scale: 2                   # device scale; images come out 2560 wide
+  out_dir: docs/site/assets/guide
+
+extension:
+  source: extension
+  # Until the rebranded extension is merged, the capture shows its future name
+  # and icon. Once extension/manifest.json says "Ferry Connector" these are
+  # ignored automatically.
+  preview_overrides:
+    name: Ferry Connector
+    description: Lets the Ferry app on this computer use your YouTube Music sign-in. Nothing leaves your computer.
+    default_title: Ferry Connector
+    icons_from: assets/icons/app-icon-{size}.png
+
+# Browser-UI points are CSS px from the window's top-left; negative x counts
+# from the right edge. They were measured on the raw grabs (--raw-dir) and may
+# need a nudge when a browser redesigns its toolbar.
+browsers:
+  chrome:
+    name: Chrome
+    executable: /usr/bin/google-chrome-stable
+    extensions_url: chrome://extensions
+    dev_mode: {css: "#devMode"}
+    load_unpacked: {css: "#loadUnpacked"}
+    extension_card: {css: "extensions-item"}
+    hide_text: ["coding agents"]
+    toolbar:
+      auto_pinned: true                      # "Pin new extensions to Toolbar" is on by default
+      extensions_button: [-113, 62]
+      extensions_button_box: [-129, 46, 32, 32]
+      pinned_icon_box: [-165, 46, 32, 32]
+      pin_button_box: [-198, 212, 32, 32]   # inside the open menu
+  edge:
+    name: Edge
+    executable: /usr/bin/microsoft-edge-stable
+    extensions_url: edge://extensions
+    dev_mode: {label: "^Developer mode$"}
+    load_unpacked: {card_of: "Load unpacked", min_width: 120}
+    extension_card: {card_of: "Ferry Connector", min_width: 700, min_height: 140}
+    toolbar:
+      extensions_button: [-210, 60]
+      extensions_button_box: [-226, 44, 32, 32]
+      pin_button: [-262, 230]
+      pin_button_box: [-278, 214, 32, 32]
+      pinned_icon_box: [-261, 44, 32, 32]
+      pin_badge: bottom
+  brave:
+    name: Brave
+    executable: /usr/bin/brave-browser-stable
+    extensions_url: brave://extensions
+    dev_mode: {css: "#devMode"}
+    load_unpacked: {css: "#loadUnpacked"}
+    extension_card: {css: "extensions-item"}
+    hide_text: ["coding agents"]
+    dismiss_clicks: [[-31, 109]]             # close the first-run analytics notice bar
+    toolbar:
+      auto_pinned: true
+      extensions_button: [-140, 60]
+      extensions_button_box: [-156, 44, 32, 32]
+      pinned_icon_box: [-186, 44, 32, 32]
+      pin_button_box: [-223, 205, 32, 32]   # inside the open menu
+
+# The same five stills and one clip for each browser ({b} = chrome/edge/brave).
+browser_shots:
+  - id: extensions-page
+    file: "{b}-01-extensions-page"
+    crop: {default: [0, 0, 1280, 440], edge: null}   # CSS px; Edge keeps the whole window
+    what: The extensions page in a new profile; the Developer mode switch is circled.
+  - id: clip-load-unpacked
+    file: "{b}-load-unpacked"
+    what: The pointer turns on Developer mode and moves to the Load unpacked button.
+    region:                     # CSS px of the screen to record
+      default: [0, 0, 1280, 400]
+      edge: [0, 0, 1280, 800]   # Edge keeps the switch at the bottom of the sidebar
+    width: 1280                 # output width in pixels
+    trim_start: 1.0             # seconds cut from the start
+  - id: load-unpacked
+    file: "{b}-02-load-unpacked"
+    crop: {default: [0, 0, 1280, 440], edge: null}
+    what: Developer mode is on; the Load unpacked button is circled.
+  - id: extension-card
+    file: "{b}-03-extension-card"
+    crop: {default: [0, 0, 1280, 640], edge: [0, 0, 1280, 560]}
+    what: Ferry Connector is listed on the page.
+  - id: pin-menu
+    file: "{b}-04-pin-menu"
+    crop: [560, 0, 720, 520]
+    what: The puzzle-piece Extensions menu is open; the menu button and the pin are circled.
+  - id: pinned
+    file: "{b}-05-pinned"
+    crop: [640, 30, 640, 100]
+    what: The Ferry icon now sits in the toolbar.
+
+# App screenshots, taken from the real app in Flet's web mode (capture_app.py)
+# with a throwaway home folder. Each entry is one screen state.
+app_shots:
+  - {file: app-hero,               state: connect,           what: "Connect screen, nothing connected yet (home page picture)"}
+  - {file: app-01-connect,         state: connect,           what: "Connect screen: Connect Spotify and Connect YouTube Music"}
+  - {file: app-02-spotify-intro,   state: wizard-a0,         what: "Spotify setup: One-time setup (about 2 minutes)", mark: "Let's do it"}
+  - {file: app-03-spotify-checklist, state: wizard-a1,       what: "Spotify setup step 1: the four-line checklist, Redirect URI copied"}
+  - {file: app-04-spotify-paste,   state: wizard-a2,         what: "Spotify setup step 2: Client ID pasted, Looks right", mark: "Connect"}
+  - {file: app-05-spotify-waiting, state: wizard-a3,         what: "Spotify setup: waiting for you in the browser"}
+  - {file: app-06-youtube-setup,   state: youtube-guide,     what: "YouTube Music: the add-the-extension guide with the folder path"}
+  - {file: app-07-connected,       state: both-connected,    what: "Both accounts connected; Choose what to move", mark: "Choose what to move"}
+  - {file: app-08-choose,          state: choose,            what: "Playlist chooser with a sample library", mark: "Start moving"}
+  - {file: app-09-moving,          state: moving,            what: "Moving your music, partway through"}
+  - {file: app-10-results,         state: results,           what: "Done, with a few gaps"}
+  - {file: app-11-not-found,       state: not-found,         what: "Songs we couldn't find"}
+  - {file: app-12-settings,        state: settings,          what: "Settings"}
+  - {file: app-13-delete-everything, state: delete-confirm,  what: "Delete everything and start over? confirmation"}
