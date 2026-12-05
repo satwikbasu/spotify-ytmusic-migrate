@@ -40,7 +40,7 @@ rings and numbers listed below (or add them by hand in the same style:
 | File | What to show | Window / area | Mark | Blur |
 |---|---|---|---|---|
 | `win-01-download.png` | Edge or Chrome with the download finished: the downloads panel showing `Ferry-Setup-0.9.0-x64.exe` and its **Open file** link. Downloaded from the real GitHub release page. | Browser window 1280 x 800, crop to the top 1280 x 500 | Ring 1 on **Open file** | Any other downloads in the list |
-| `win-02-smartscreen.png` | The blue **Windows protected your PC** dialog right after opening the installer. | The dialog only (Window mode) | Ring 1 on **More info** | Nothing (it shows no personal data) |
+| `win-02-smartscreen.png` (spare; the page uses the clip) | The blue **Windows protected your PC** dialog right after opening the installer. | The dialog only (Window mode) | Ring 1 on **More info** | Nothing (it shows no personal data) |
 | `win-03-run-anyway.png` | Same dialog after clicking More info: App, Publisher: Unknown publisher, and the **Run anyway** button. | The dialog only | Ring 2 on **Run anyway** | Nothing |
 | `win-smartscreen` (clip) | Double-click the installer in the downloads panel, the dialog appears, click **More info**, click **Run anyway**, installer opens. 8 to 12 s. | The area around the dialog, about 900 x 700 | None (the pointer shows it) | Nothing |
 | `win-04-installer-welcome.png` | First page of the Ferry installer. | Installer window | Ring on the **Next** (or **Install**) button | Nothing |
@@ -78,6 +78,27 @@ English. Crop out the account avatar and name at the top right, or blur them.
 | `spotify-create-app` (clip) | From the empty create form to clicking **Save**: type the name and description, paste the Redirect URI, click **Add**, tick **Web API**, tick terms, click **Save**. 12 to 15 s; speed up 1.5x if needed (`encode_clip.sh --speed 1.5`). | Browser 1280 x 800 | None | Avatar, and blur the Client ID on the final frame if it appears |
 
 After the shots: delete the test app on the dashboard (Settings > Delete).
+
+## Linux
+
+Wait until `install.sh` is live at `https://satwikbasu.github.io/ferry/install.sh`.
+Use a fresh Ubuntu 24.04 desktop (a virtual machine is fine), user `alex`,
+light theme, GNOME Terminal at 100 x 28 characters, default font.
+
+| File | What to show | Window / area | Mark | Blur |
+|---|---|---|---|---|
+| `linux-01-terminal.png` | Terminal with the install command pasted and its output finished (the line that says Ferry is installed). | Terminal window only | Ring on the command | The host name in the prompt if it is not generic |
+| `linux-install` (clip) | Open Terminal with `Ctrl + Alt + T`, paste the command, press Enter, the install finishes, then Ferry opens from the app menu. 10 to 15 s; speed up the download part (`encode_clip.sh --speed 2`). | Whole screen, 1280 x 800 | None | As above |
+
+## The app during a real migration
+
+This one needs a real run, so they are taken by hand from the app (Windows,
+light mode, window at its default size). Use a test Spotify account whose
+playlists have made-up names, or blur every playlist and song name.
+
+| File | What to show | Mark | Blur |
+|---|---|---|---|
+| `app-09-moving.png` | "Moving your music", partway through, with the progress bar and time left. | None | Playlist and song names unless made up |
 
 ## Checklist before committing
 

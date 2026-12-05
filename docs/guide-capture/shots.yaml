@@ -72,7 +72,7 @@ browsers:
 browser_shots:
   - id: extensions-page
     file: "{b}-01-extensions-page"
-    crop: {default: [0, 0, 1280, 440], edge: null}   # CSS px; Edge keeps the whole window
+    crop: {default: [0, 0, 1280, 440], edge: [0, 0, 700, 800]}   # CSS px; Edge's switch is bottom left
     what: The extensions page in a new profile; the Developer mode switch is circled.
   - id: clip-load-unpacked
     file: "{b}-load-unpacked"
@@ -84,7 +84,7 @@ browser_shots:
     trim_start: 1.0             # seconds cut from the start
   - id: load-unpacked
     file: "{b}-02-load-unpacked"
-    crop: {default: [0, 0, 1280, 440], edge: null}
+    crop: [0, 0, 1280, 440]
     what: Developer mode is on; the Load unpacked button is circled.
   - id: extension-card
     file: "{b}-03-extension-card"
@@ -100,19 +100,22 @@ browser_shots:
     what: The Ferry icon now sits in the toolbar.
 
 # App screenshots, taken from the real app in Flet's web mode (capture_app.py)
-# with a throwaway home folder. Each entry is one screen state.
+# with a throwaway home folder and made-up sample data. Each entry is one
+# screen state; "manual" ones need a real migration and are shot by hand.
 app_shots:
   - {file: app-hero,               state: connect,           what: "Connect screen, nothing connected yet (home page picture)"}
   - {file: app-01-connect,         state: connect,           what: "Connect screen: Connect Spotify and Connect YouTube Music"}
   - {file: app-02-spotify-intro,   state: wizard-a0,         what: "Spotify setup: One-time setup (about 2 minutes)", mark: "Let's do it"}
   - {file: app-03-spotify-checklist, state: wizard-a1,       what: "Spotify setup step 1: the four-line checklist, Redirect URI copied"}
-  - {file: app-04-spotify-paste,   state: wizard-a2,         what: "Spotify setup step 2: Client ID pasted, Looks right", mark: "Connect"}
+  # No "mark" here: switching on Flutter's accessibility tree collapses a
+  # dialog that holds a focused text field (seen with Flet 0.28).
+  - {file: app-04-spotify-paste,   state: wizard-a2,         what: "Spotify setup step 2: a sample Client ID pasted, Looks right"}
   - {file: app-05-spotify-waiting, state: wizard-a3,         what: "Spotify setup: waiting for you in the browser"}
   - {file: app-06-youtube-setup,   state: youtube-guide,     what: "YouTube Music: the add-the-extension guide with the folder path"}
   - {file: app-07-connected,       state: both-connected,    what: "Both accounts connected; Choose what to move", mark: "Choose what to move"}
-  - {file: app-08-choose,          state: choose,            what: "Playlist chooser with a sample library", mark: "Start moving"}
-  - {file: app-09-moving,          state: moving,            what: "Moving your music, partway through"}
+  - {file: app-08-choose,          state: choose,            what: "Playlist chooser with a sample library, Select all clicked", click: "Select all", mark: "Start moving"}
+  - {file: app-09-moving,          state: moving, manual: true, what: "Moving your music, partway through (take from a real run; see MANUAL_SHOTS.md)"}
   - {file: app-10-results,         state: results,           what: "Done, with a few gaps"}
-  - {file: app-11-not-found,       state: not-found,         what: "Songs we couldn't find"}
+  - {file: app-11-not-found,       state: not-found,         what: "Songs we couldn't find, sample songs", click: "View"}
   - {file: app-12-settings,        state: settings,          what: "Settings"}
   - {file: app-13-delete-everything, state: delete-confirm,  what: "Delete everything and start over? confirmation"}

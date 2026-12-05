@@ -18,10 +18,10 @@
   --line: #E2D6CA;
   --spark: #D9462A;         /* accents, large numbers (3:1+) */
   --link: #B5371D;          /* body-size links (5.2:1 on cream) */
-  --btn-bg: #FF6B4A;        /* brand spark with ink text, 6:1 */
-  --btn-text: #1E1B18;
-  --btn-2-bg: #1E1B18;
-  --btn-2-text: #F6EFE8;
+  --btn-bg: #1E1B18;        /* Ink buttons, like the app's primary actions */
+  --btn-text: #F6EFE8;
+  --btn-2-bg: #EFE6DC;      /* warm neutral, like the app's secondary containers */
+  --btn-2-text: #1E1B18;
   --focus: #1E1B18;
   --tip-bg: #FBE7DF;
   --shadow: 0 1px 2px rgba(30, 27, 24, .06), 0 6px 24px rgba(30, 27, 24, .06);
@@ -42,10 +42,10 @@
     --line: #3D3731;
     --spark: #FF8A6E;
     --link: #FF8A6E;
-    --btn-bg: #FF8A6E;
+    --btn-bg: #F6EFE8;
     --btn-text: #1E1B18;
-    --btn-2-bg: #E9E1DA;
-    --btn-2-text: #1E1B18;
+    --btn-2-bg: #322D28;
+    --btn-2-text: #E9E1DA;
     --focus: #E9E1DA;
     --tip-bg: #3A2A24;
     --shadow: none;
