@@ -1,6 +1,7 @@
 """Application configuration constants.
 
-Defines all configuration constants for the Spotify to YouTube Music migrator:
+Defines all configuration constants for Ferry (Spotify to YouTube Music):
+- Product identity (name, version, links): the ONE place they are defined
 - Window dimensions and appearance
 - Color scheme (Material Design + Spotify/YouTube branding)
 - Typography settings
@@ -14,6 +15,102 @@ Example:
 """
 
 import os
+import sys
+
+
+# ============================================================================
+# Product identity (the single source of truth: never hard-code these)
+# ============================================================================
+
+APP_NAME = "Ferry"
+"""Product name shown to the user (window, tray, notifications, About)."""
+
+APP_ID = "ferry"
+"""Machine identifier: keystore service, tray id, log/lock names."""
+
+APP_VERSION = "0.9.0"
+
+APP_TAGLINE = "Moves your Spotify playlists to YouTube Music, on your own computer."
+
+DATA_DIR_NAME = ".ferry"
+"""Folder under the user's home that holds all runtime state."""
+
+LEGACY_DATA_DIR_NAME = ".playlist_migrator"
+"""Folder used before the rename to Ferry; carried over once on startup
+(src/utils/carry_over.py)."""
+
+LEGACY_APP_ID = "playlist_migrator"
+"""Keystore service used before the rename to Ferry."""
+
+REPO_URL = "https://github.com/satwikbasu/ferry"
+GUIDE_URL = "https://satwikbasu.github.io/ferry"
+ISSUES_URL = REPO_URL + "/issues"
+CONTACT_EMAIL = "satwikbasu001@gmail.com"
+LICENSE_NAME = "MIT"
+
+WINDOWS_APP_USER_MODEL_ID = "io.github.satwikbasu.ferry"
+"""Windows AppUserModelID: groups the taskbar button and names toasts."""
+
+
+# ============================================================================
+# Bundled resources (works from a source checkout and from a frozen build)
+# ============================================================================
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def is_frozen() -> bool:
+    """True when running from a PyInstaller / flet pack bundle."""
+    return bool(getattr(sys, "frozen", False))
+
+
+def resource_path(*parts: str) -> str:
+    """Absolute path of a file or folder shipped WITH the app (read-only data).
+
+    Contract (packaging relies on this):
+
+    * Source checkout: ``<repo root>/<parts...>``.
+    * Frozen (``sys.frozen``): ``sys._MEIPASS/<parts...>``, i.e. the bundle's
+      data root. Packaging must add the folders with the same relative names
+      they have in the repo, e.g. ``--add-data assets:assets`` and
+      ``--add-data extension:extension``.
+    * Never resolves against the current working directory, so the app works
+      however it is launched (shortcut, browser native host, terminal).
+    * Only builds a path; it does not check that it exists.
+
+    Use :func:`assets_dir` and :func:`extension_dir` for the two folders the
+    app needs; call this directly only for other bundled files.
+    """
+    base = getattr(sys, "_MEIPASS", None) if is_frozen() else None
+    return os.path.join(base or REPO_ROOT, *parts)
+
+
+def assets_dir() -> str:
+    """The Flet ``assets_dir`` (fonts, brand marks, icons): ``resource_path("assets")``."""
+    return resource_path("assets")
+
+
+def extension_dir() -> str:
+    """Folder the user picks in the browser's "Load unpacked".
+
+    Frozen: ``<folder of the executable>/extension`` when it exists (an
+    installer should put it there: a stable path the browser can keep loading
+    from after updates, unlike a onefile build's temporary ``_MEIPASS``),
+    otherwise ``resource_path("extension")``. Source checkout: the repo's
+    ``extension/`` folder (not ``extension/dist``).
+    """
+    if is_frozen():
+        beside = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "extension")
+        if os.path.isdir(beside):
+            return beside
+    return resource_path("extension")
+
+
+def app_icon_path() -> str:
+    """Window icon: the .ico on Windows, a PNG elsewhere."""
+    if sys.platform.startswith("win"):
+        return resource_path("assets", "brand", "ferry.ico")
+    return resource_path("assets", "icons", "app-icon-256.png")
 
 
 # ============================================================================
@@ -34,9 +131,7 @@ WINDOW_MIN_WIDTH = 860
 
 WINDOW_MIN_HEIGHT = 600
 
-WINDOW_TITLE = "Spotify to YouTube Music Migrator"
-APP_NAME = "Playlist Migrator"
-APP_VERSION = "1.0.0"
+WINDOW_TITLE = APP_NAME
 """Application window title."""
 
 
@@ -134,8 +229,11 @@ YOUTUBE_CLIENT_SECRET = os.environ.get("YOUTUBE_CLIENT_SECRET", "")
 # File Paths and Directories
 # ============================================================================
 
-APP_DATA_DIR = os.path.expanduser("~/.playlist_migrator")
-"""Application data directory in user's home folder."""
+APP_DATA_DIR = os.path.join(os.path.expanduser("~"), DATA_DIR_NAME)
+"""Application data directory in user's home folder (``~/.ferry``)."""
+
+LEGACY_APP_DATA_DIR = os.path.join(os.path.expanduser("~"), LEGACY_DATA_DIR_NAME)
+"""Where the app kept its data before the rename; see src/utils/carry_over.py."""
 
 CACHE_DB_PATH = os.path.join(APP_DATA_DIR, "cache.db")
 """SQLite database path for caching playlists and track matches."""

@@ -53,6 +53,8 @@ DELETE_BODY = ("This removes your saved logins, history and settings from this c
                "Your playlists on Spotify and YouTube Music are not touched.")
 PRIVACY_LINE = ("Everything runs on this computer. Nothing is sent anywhere except "
                 "Spotify and YouTube Music.")
+DISCLAIMER = ("Ferry is not affiliated with Spotify or YouTube. It uses YouTube Music's "
+              "unofficial web interface, so use it at your own risk.")
 HELPER_TEXT = "Stricter means fewer wrong songs but more gaps. 75 is right for almost everyone."
 BAD_CLIENT_ID = ("That doesn't look like a Client ID. It should be exactly 32 letters and "
                  "numbers. Make sure you copied Client ID, not the app name or the secret.")
@@ -865,7 +867,7 @@ class SettingsScreen(BaseScreen):
         slider = ft.Slider(
             min=user_config.MATCH_THRESHOLD_MIN, max=user_config.MATCH_THRESHOLD_MAX,
             value=self.threshold, on_change=moved, on_change_end=released,
-            active_color=self._c("primary"), thumb_color=self._c("primary"),
+            active_color=self._c("accent"), thumb_color=self._c("accent"),
             inactive_color=self._c("surfaceContainerHighest"), data="threshold_slider")
         self.threshold_slider = slider
         return kit.card(self.page, ft.Column([
@@ -945,14 +947,34 @@ class SettingsScreen(BaseScreen):
         ], spacing=SPACE["md"]), data="storage")
 
     def _about(self) -> ft.Control:
+        muted = lambda value, role="bodyMedium": kit.text(value, self.page, role, "onSurfaceVariant")  # noqa: E731
+        links = ft.Row([
+            self._link("GitHub", ft.Icons.CODE_ROUNDED,
+                       lambda e: self._open_url(app_config.REPO_URL), data="about:repo"),
+            self._link("Install guide", ft.Icons.MENU_BOOK_OUTLINED,
+                       lambda e: self._open_url(app_config.GUIDE_URL), data="about:guide"),
+            self._link("Report a problem", ft.Icons.BUG_REPORT_OUTLINED,
+                       lambda e: self._open_url(app_config.ISSUES_URL), data="about:issues"),
+        ], spacing=SPACE["xl"], wrap=True, run_spacing=SPACE["xs"])
+        contact = ft.Row([
+            ft.Icon(ft.Icons.MAIL_OUTLINE_ROUNDED, size=18, color=self._c("onSurfaceVariant")),
+            ft.Text(app_config.CONTACT_EMAIL, style=theme.text_style("bodyMedium"),
+                    color=self._c("onSurfaceVariant"), selectable=True, data="about:email"),
+        ], spacing=8, tight=True)
         return kit.card(self.page, ft.Column([
-            ft.Row([ft.Image(src="brand/app-icon.svg", width=40, height=40, border_radius=10),
+            ft.Row([kit.app_icon(40),
                     ft.Column([kit.text(app_config.APP_NAME, self.page, "titleSmall"),
                                ft.Text(f"Version {app_config.APP_VERSION}",
                                        style=theme.text_style("mono", size=12),
                                        color=self._c("onSurfaceVariant"))], spacing=2)],
                    spacing=SPACE["md"]),
+            kit.text(app_config.APP_TAGLINE, self.page, "bodyMedium"),
             kit.text(PRIVACY_LINE, self.page, "bodyMedium", "onSurfaceVariant"),
+            links,
+            contact,
+            self._divider(),
+            muted(DISCLAIMER, "labelMedium"),
+            muted(f"{app_config.LICENSE_NAME} License", "labelMedium"),
             self._link("Open log folder", ft.Icons.FOLDER_OPEN_ROUNDED, self.open_log_folder,
                        data="open_log_folder"),
         ], spacing=SPACE["md"]), data="about")

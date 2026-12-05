@@ -198,7 +198,7 @@ class MigrationManager:
         self._resume_progress_callback: Optional[Callable] = None
         
         # Initialize notifier
-        self.notifier = Notifier(app_name="Spotify to YouTube Music Migrator")
+        self.notifier = Notifier()
         logger.info("Initialized Notifier")
         
         # Initialize Spotify fetcher

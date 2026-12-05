@@ -10,6 +10,7 @@ from typing import Callable, List, Optional
 
 import flet as ft
 
+from config import app_config
 from src.ui import theme
 from src.ui.theme import RADIUS, SPACE
 
@@ -27,6 +28,27 @@ def text(value: str, page, role: str = "bodyMedium", color: str = "onSurface", *
     return ft.Text(value, style=theme.text_style(role), color=_c(page, color), **kw)
 
 
+# ---------------------------------------------------------------- brand
+
+# The brand kit in assets/brand (Flet serves assets/ as the asset root).
+APP_ICON_SRC = "brand/app-icon.svg"   # the tile: About, anywhere the app is "an app"
+
+
+def brand_mark_src(page) -> str:
+    """The Ferry mark drawn for the page's rendered mode (ink + spark)."""
+    return f"brand/mark-on-{'dark' if theme.current_mode(page) == 'dark' else 'light'}.svg"
+
+
+def brand_mark(page, size: int = 28) -> ft.Image:
+    return ft.Image(src=brand_mark_src(page), width=size, height=size,
+                    fit=ft.ImageFit.CONTAIN, data="brand-mark")
+
+
+def app_icon(size: int = 40) -> ft.Image:
+    return ft.Image(src=APP_ICON_SRC, width=size, height=size, fit=ft.ImageFit.CONTAIN,
+                    data="app-icon")
+
+
 # ---------------------------------------------------------------- header / stepper
 
 def stepper(page, step: Optional[int]) -> ft.Row:
@@ -35,12 +57,12 @@ def stepper(page, step: Optional[int]) -> ft.Row:
     for i, label in enumerate(STEPS):
         if i:
             items.append(ft.Container(width=24, height=1,
-                                      bgcolor=_c(page, "primary" if i <= step else "outlineVariant")))
+                                      bgcolor=_c(page, "accent" if i <= step else "outlineVariant")))
         if i < step:
-            dot = ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED, size=14, color=_c(page, "primary"))
+            dot = ft.Icon(ft.Icons.CHECK_CIRCLE_ROUNDED, size=14, color=_c(page, "accent"))
         elif i == step:
             dot = ft.Container(width=10, height=10, border_radius=RADIUS["full"],
-                               bgcolor=_c(page, "primary"))
+                               bgcolor=_c(page, "accent"))
         else:
             dot = ft.Container(width=10, height=10, border_radius=RADIUS["full"],
                                border=ft.border.all(2, _c(page, "outline")))
@@ -56,8 +78,8 @@ def header(page, step: Optional[int] = None, on_settings: Optional[Callable] = N
            settings_enabled: bool = True,
            settings_disabled_reason: str = "Finish or stop the migration first") -> ft.Container:
     brand = ft.Row([
-        ft.Image(src="brand/app-icon.svg", width=28, height=28, border_radius=7),
-        ft.Text("Playlist Migrator", style=theme.text_style("titleMedium", letter_spacing=-0.1,
+        brand_mark(page, 28),
+        ft.Text(app_config.APP_NAME, style=theme.text_style("titleMedium", letter_spacing=-0.1,
                                                              font_family=theme.family_for(700)),
                 color=_c(page, "onSurface")),
     ], spacing=10, tight=True)

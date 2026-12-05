@@ -1,4 +1,4 @@
-"""Reusable Flet UI components for the Spotify to YouTube Music Migrator.
+"""Reusable Flet UI components for Ferry.
 
 This module provides custom UI components that follow the Material Design
 guidelines and maintain consistent styling across the application.

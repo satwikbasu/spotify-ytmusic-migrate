@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Playlist Migrator - YouTube Music connector",
-  "version": "0.3.0",
-  "description": "Lets the Playlist Migrator app on this computer use your signed-in YouTube Music session. Nothing leaves your computer.",
+  "name": "Ferry Connector",
+  "short_name": "Ferry",
+  "version": "0.9.0",
+  "description": "Lets the Ferry app on this computer use your YouTube Music sign-in. Nothing leaves your computer.",
   "permissions": [
     "cookies",
     "nativeMessaging",
@@ -13,7 +14,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Playlist Migrator",
+    "default_title": "Ferry Connector",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
@@ -27,7 +28,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "capture@playlist-migrator.app",
+      "id": "connector@ferry.satwikbasu",
       "strict_min_version": "115.0"
     }
   },

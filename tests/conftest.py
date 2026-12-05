@@ -1,10 +1,22 @@
 """Suite-wide guards."""
 
+import atexit
 import os
+import shutil
+import tempfile
+
+# Never touch the real home: point HOME (USERPROFILE on Windows) at a throwaway
+# folder BEFORE any app module is imported, because config.app_config and
+# friends resolve ~/.ferry, ~/.spotify_cache etc. at import time. Tests that
+# need a specific home still pass their own (tmp_path) explicitly.
+_TEST_HOME = tempfile.mkdtemp(prefix="ferry-test-home-")
+os.environ["HOME"] = _TEST_HOME
+os.environ["USERPROFILE"] = _TEST_HOME
+atexit.register(shutil.rmtree, _TEST_HOME, True)
 
 # initialize_app_state() starts the capture hub; tests must never open an IPC
 # listener or write run/ files under the real home directory.
-os.environ.setdefault("PLAYLIST_MIGRATOR_NO_HUB", "1")
+os.environ.setdefault("FERRY_NO_HUB", "1")
 
 import pytest
 

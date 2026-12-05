@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Playlist Migrator - YouTube Music connector",
-  "version": "0.3.0",
-  "description": "Lets the Playlist Migrator app on this computer use your signed-in YouTube Music session. Nothing leaves your computer.",
+  "name": "Ferry Connector",
+  "short_name": "Ferry",
+  "version": "0.9.0",
+  "description": "Lets the Ferry app on this computer use your YouTube Music sign-in. Nothing leaves your computer.",
   "permissions": [
     "cookies",
     "nativeMessaging",
@@ -13,14 +14,14 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Playlist Migrator",
+    "default_title": "Ferry Connector",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
       "48": "icons/icon-48.png"
     }
   },
-  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtgc0kbonEWF/CFsmt5kzjG5hRqEHrxLFmaMGls52FyljW7G77FMXZLeg/0IU7lCWl0BI6W9uJtxXwpZnghJssclIR3tSUQgfGSA+GVoGFozao1+eqFaCht3qfWod9jXGhz6svASsl97Fz2mTJ/8Zyo5Fi94tmMvGiL6BA4PQJv7NHOLxdB5JTyvXa3WiVxFMFE1uhpzAx2AuaJw4QyNtTj5zyQJ9G62ftAkNqpZ5INWtHckFXRQaaGLMvvqC3eSGX4FveG8/YfEjx7Sr3CeUGMzbMnS+S/3BriqFGBztzoe7U+JnScS0A1KL6/c6Rl5o0aiEhgtkghvepnuXSVuvtwIDAQAB",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA1c76U0/k6L7Eq16pSh7Z6fPNbYhPUBcB3Vya4MvxFYjh+XmU6fQngUEGJwUNT8LSt8NtNssW5d+P2Kfik4MPVI2JzBLTA0ceu4iCfL88rEZynUeMEA1O71flUPKT4wPsCFIjaIVhOeeGgsN3pqz5jUPzwuaiNy4vxWgFSrN76iXW9f69PNCOM6aDkviGIbupdw+N1Syi0q1j3LbgZTuqCNmwH3ewJXWuGjTG7rZfWy76qfd2+K7bEd09fqF07kecbEP/ESh3gxQRwe7xHDfBdavQkRW+kurcS02NM4A8Yg2P7QPREuwtvFEnMV94m6x0Qyva262TMzveO0Hsqo1XHQIDAQAB",
   "background": {
     "service_worker": "background.js"
   },

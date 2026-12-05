@@ -1,4 +1,4 @@
-// Playlist Migrator - YouTube Music connector (MV3 background).
+// Ferry Connector: hands the YouTube Music sign-in to Ferry (MV3 background).
 //
 // Talks to the desktop app through Native Messaging (no network, no typed
 // token). Protocol: docs/EXTENSION_BRIDGE_PROTOCOL.md, message shapes in
@@ -7,7 +7,7 @@
 "use strict";
 
 const api = globalThis.browser || globalThis.chrome;
-const HOST = "com.playlist_migrator.capture";
+const HOST = "io.github.satwikbasu.ferry";
 const PROTOCOL_V = 1;
 const MUSIC_URL = "https://music.youtube.com";
 const PING_MS = 25000;

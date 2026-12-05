@@ -107,11 +107,10 @@ CLIENT_ID_INVALID_HELP = (
 # list the extension; see src/capture/constants.py).
 CHROME_STORE_URL = "https://chromewebstore.google.com/detail/" + CHROME_WEB_STORE_ID
 EDGE_STORE_URL = "https://microsoftedge.microsoft.com/addons/detail/" + EDGE_ADDONS_ID
-FIREFOX_STORE_URL = "https://addons.mozilla.org/firefox/addon/playlist-migrator-capture/"  # PLACEHOLDER
 YOUTUBE_MUSIC_URL = "https://music.youtube.com"
 EXTENSION_WAIT_SECONDS = 120  # then "Still waiting for the extension..."
 EXTENSION_WAIT_SECONDS_BY_HAND = 300  # Load unpacked, until the store listing exists
-SPOTIFY_APP_NAME_HINT = "My Playlist Mover"
+SPOTIFY_APP_NAME_HINT = app_config.APP_NAME
 
 # Plain-language YouTube Music connect problems (docs/UX_FLOW.md section 7, E7-E10).
 # code (CaptureResult.code, plus "no_helper") -> (message, [remedy ids])
@@ -121,7 +120,7 @@ YOUTUBE_ERRORS = {
         "browser extension to borrow the login you already have. It only reads your "
         "YouTube Music sign-in (nothing else) and sends it straight to this "
         "app on your computer.",
-        ["add_chrome", "add_edge", "add_firefox", "check_again"],
+        ["add_chrome", "add_edge", "add_brave", "check_again"],
     ),
     "signed_out": (
         "You're not signed in to YouTube Music in your browser. "
@@ -293,7 +292,7 @@ class WelcomeScreen(BaseScreen):
         return ft.Text(spans=spans, style=theme.text_style(role), color=self._c(color))
 
     def _spinner(self, size: int = 16, stroke: float = 2) -> ft.ProgressRing:
-        return ft.ProgressRing(width=size, height=size, stroke_width=stroke, color=self._c("primary"))
+        return ft.ProgressRing(width=size, height=size, stroke_width=stroke, color=self._c("accent"))
 
     def _style(self, kind: str, pad: int = 20) -> ft.ButtonStyle:
         """Pill button looks from the design: primary / tonal / text / outlined / danger."""
@@ -837,22 +836,20 @@ class WelcomeScreen(BaseScreen):
 
     @staticmethod
     def _available_remedies(remedies):
-        """Until the extension is in the stores there is no Firefox install that
-        survives a browser restart, so its button is left out."""
-        if capture_constants.EXTENSION_PUBLISHED:
-            return list(remedies)
-        return [k for k in remedies if k != "add_firefox"]
+        """The supported browsers are Chrome, Edge and Brave (Firefox is
+        deferred), so only their buttons are ever offered."""
+        return list(remedies)
 
     def _youtube_remedy_button(self, key: str) -> ft.Control:
-        def add(url):
+        def add(browser, url):
             if not capture_constants.EXTENSION_PUBLISHED:
-                browser = "edge" if url == EDGE_STORE_URL else "chrome"
                 return lambda e=None: self._on_install_guide(browser)
             return lambda e=None: self._on_add_browser(url)
         browsers = {
-            "add_chrome": ("Add to Chrome", add(CHROME_STORE_URL)),
-            "add_edge": ("Add to Edge", add(EDGE_STORE_URL)),
-            "add_firefox": ("Add to Firefox", add(FIREFOX_STORE_URL)),
+            "add_chrome": ("Add to Chrome", add("chrome", CHROME_STORE_URL)),
+            "add_edge": ("Add to Edge", add("edge", EDGE_STORE_URL)),
+            # Brave installs from the Chrome Web Store.
+            "add_brave": ("Add to Brave", add("brave", CHROME_STORE_URL)),
         }
         if key in browsers:
             label, handler = browsers[key]
@@ -1303,7 +1300,7 @@ class WelcomeScreen(BaseScreen):
                              style=self._style("outlined", 14)))
         row1 = ft.Container(ft.Row([
             self._badge(1),
-            ft.Row([self._t("App name: anything, e.g.", "bodyMedium"),
+            ft.Row([self._t("App name:", "bodyMedium"),
                     self._code_chip(SPOTIFY_APP_NAME_HINT)], spacing=6, wrap=True, expand=True),
             name_trailing], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             padding=ft.padding.only(left=16, right=12, top=12, bottom=12))

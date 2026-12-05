@@ -1,10 +1,17 @@
-"""Filesystem locations for the capture bridge (stdlib only, host-safe)."""
+"""Filesystem locations for the capture bridge (stdlib only, host-safe).
+
+``config.app_config`` only imports ``os``/``sys``, so the native host (which
+must start fast and never import the GUI) can use it for the folder name.
+"""
 
 import os
 
+from config.app_config import DATA_DIR_NAME
+
 
 def app_dir(home: str = None) -> str:
-    return os.path.join(home or os.path.expanduser("~"), ".playlist_migrator")
+    """``<home>/.ferry`` (the app's data folder)."""
+    return os.path.join(home or os.path.expanduser("~"), DATA_DIR_NAME)
 
 
 def credentials_dir(home: str = None) -> str:

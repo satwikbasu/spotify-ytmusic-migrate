@@ -24,7 +24,7 @@ def test_window_constants():
     assert app_config.WINDOW_MIN_WIDTH == 860
     assert app_config.WINDOW_MIN_HEIGHT == 600
     assert app_config.WINDOW_RESIZABLE is True
-    assert app_config.WINDOW_TITLE == "Spotify to YouTube Music Migrator"
+    assert app_config.WINDOW_TITLE == "Ferry"
 
 
 def test_color_constants():
@@ -85,7 +85,7 @@ def test_logging_constants():
 
 def test_path_constants():
     """Test path constants are properly defined."""
-    assert app_config.APP_DATA_DIR.endswith(".playlist_migrator")
+    assert app_config.APP_DATA_DIR.endswith(".ferry")
     assert app_config.CACHE_DB_PATH.endswith("cache.db")
     assert app_config.LOG_FILE_PATH.endswith("app.log")
     assert app_config.CREDENTIALS_DIR.endswith("credentials")
@@ -261,7 +261,7 @@ def test_get_config_summary_window():
     assert summary['window']['width'] == 1100
     assert summary['window']['height'] == 760
     assert summary['window']['resizable'] is True
-    assert summary['window']['title'] == "Spotify to YouTube Music Migrator"
+    assert summary['window']['title'] == "Ferry"
 
 
 def test_get_config_summary_colors():
