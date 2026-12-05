@@ -186,7 +186,7 @@ Check it with `shellcheck -s sh scripts/install.sh` (CI does).
   no:warnings`; the tests need no network), plus shellcheck and
   `desktop-file-validate` for the Linux packaging files.
 - `.github/workflows/release.yml`, on a pushed tag `v*`:
-  1. checks the tag equals `APP_VERSION` and that `CHANGELOG.md` has a section
+  1. checks the tag equals `APP_VERSION` (a test-build tag such as `v0.9.1-rc1` builds `0.9.1`) and that `CHANGELOG.md` has a section
      for it;
   2. builds the Windows bundle, zip and installer on `windows-latest`, and the
      AppImage on `ubuntu-22.04`, and smoke-tests each in native-host mode;

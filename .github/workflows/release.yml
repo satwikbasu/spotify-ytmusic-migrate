@@ -26,6 +26,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      label: ${{ steps.version.outputs.label }}
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v7
@@ -34,8 +35,10 @@ jobs:
         id: version
         run: |
           tag="${GITHUB_REF_NAME#v}"
+          # A test build (v0.9.0-rc1) builds the code of the version it names.
+          base="${tag%%-*}"
           app="$(python3 packaging/build.py --print-version)"
-          if [ "$tag" != "$app" ]; then
+          if [ "$base" != "$app" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match APP_VERSION $app in config/app_config.py"
             exit 1
           fi
@@ -43,12 +46,13 @@ jobs:
             echo "::error::CHANGELOG.md has no '## [$app]' section"
             exit 1
           fi
-          # Only suffixed tags (0.9.1-rc1) are pre-releases. GitHub's
+          # Only suffixed tags (v0.9.1-rc1) are pre-releases. GitHub's
           # /releases/latest/download/... links, used by the site and install.sh,
           # never point at a pre-release, so 0.x betas are normal releases
           # (the notes and title say "beta").
-          case "$app" in *-*) pre=true ;; *) pre=false ;; esac
+          case "$tag" in *-*) pre=true ;; *) pre=false ;; esac
           echo "version=$app" >> "$GITHUB_OUTPUT"
+          echo "label=$tag" >> "$GITHUB_OUTPUT"
           echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
 
   windows:
@@ -179,6 +183,6 @@ jobs:
           if [ "${{ needs.check.outputs.prerelease }}" = "true" ]; then flags="--prerelease --latest=false"; fi
           gh release create "$GITHUB_REF_NAME" assets/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Ferry ${{ needs.check.outputs.version }}$(case "${{ needs.check.outputs.version }}" in 0.*) echo " (beta)";; esac)" \
+            --title "Ferry ${{ needs.check.outputs.label }}$(case "${{ needs.check.outputs.label }}" in *-*) echo " (test build)";; 0.*) echo " (beta)";; esac)" \
             --notes-file notes.md \
             --verify-tag $flags
