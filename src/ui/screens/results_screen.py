@@ -247,6 +247,14 @@ class ResultsScreen(BaseScreen):
                 f"{self.matched_count:,} of {self.total_tracks:,} songs ({pct}%)")
 
     @property
+    def refused_text(self) -> str:
+        items = [i for i in (self.app_state.get('unreadable_skipped') or []) if i]
+        if not items:
+            return ""
+        from src.ui import unreadable
+        return unreadable.summary(items) + (" It wasn't moved." if len(items) == 1 else " They weren't moved.")
+
+    @property
     def skipped_text(self) -> str:
         """Playlists the user chose to skip on Choose (already moved). Without
         this line a skip looked like the playlist had vanished."""
@@ -358,6 +366,10 @@ class ResultsScreen(BaseScreen):
                 ft.Row([ft.Icon(ft.Icons.SCHEDULE_ROUNDED, size=18, color=self._c("onSurfaceVariant")),
                         self._t(self.took_text, "bodyMedium", "onSurfaceVariant")],
                        spacing=6, tight=True),
+                *([ft.Row([ft.Icon(ft.Icons.BLOCK_ROUNDED, size=18, color=self._c("onSurfaceVariant")),
+                           ft.Container(self._t(self.refused_text, "bodyMedium", "onSurfaceVariant"),
+                                        expand=True)],
+                          spacing=6, data="refused")] if self.refused_text else []),
                 *([ft.Row([ft.Icon(ft.Icons.SKIP_NEXT_ROUNDED, size=18, color=self._c("onSurfaceVariant")),
                            ft.Container(self._t(self.skipped_text, "bodyMedium", "onSurfaceVariant"),
                                         expand=True)],
@@ -813,7 +825,8 @@ class ResultsScreen(BaseScreen):
                                  plain_error(result.get('error_message'))])
 
     def _clear_results_state(self) -> None:
-        for key in ('migration_results', 'playlist_results', 'migration_job_ids', 'skipped_playlists'):
+        for key in ('migration_results', 'playlist_results', 'migration_job_ids', 'skipped_playlists',
+                    'unreadable_skipped'):
             self.app_state.pop(key, None)
 
     def on_migrate_more_click(self, e=None) -> None:

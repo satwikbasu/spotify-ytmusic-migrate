@@ -443,7 +443,11 @@ class PlaylistSelectionScreen(BaseScreen):
         """Install a fetched library: de-duplicate, pin Liked Songs, pick the view state."""
         seen: Set[str] = set()
         clean: List[Dict[str, Any]] = []
+        refused = self._refused_playlists()
         for p in items or []:
+            if p.get('id') in refused and not p.get('unreadable'):
+                # Spotify refused its songs on an earlier attempt.
+                p = dict(p, unreadable=True, unreadable_reason=refused[p['id']])
             pid = p.get('id')
             if pid is not None:
                 if pid in seen:
@@ -700,6 +704,9 @@ class PlaylistSelectionScreen(BaseScreen):
     def _sub(self, p: Dict[str, Any]) -> str:
         n = p.get('tracks_count') or 0
         if self._is_unreadable(p):
+            if p.get('unreadable_reason'):
+                from src.ui import unreadable
+                return unreadable.row_note(p['unreadable_reason'])
             return "Spotify won't let us read this playlist. Skipped."
         if self._is_liked(p):
             return f"{_songs(n)} · becomes a playlist called 'Liked Songs' on YouTube Music"
@@ -797,7 +804,21 @@ class PlaylistSelectionScreen(BaseScreen):
     def on_refresh(self, e=None) -> None:
         self.page.run_task(self._reload_fresh)
 
+    def _refused_playlists(self) -> Dict[str, str]:
+        cache = self.app_state.get('cache_manager')
+        try:
+            return dict(cache.get_unreadable_playlists()) if cache is not None else {}
+        except Exception:  # noqa: BLE001
+            return {}
+
     async def _reload_fresh(self) -> None:
+        # Refresh tries refused playlists again (the owner may have shared it).
+        cache = self.app_state.get('cache_manager')
+        if cache is not None and hasattr(cache, 'clear_unreadable_playlists'):
+            try:
+                cache.clear_unreadable_playlists()
+            except Exception:  # noqa: BLE001
+                pass
         self.app_state.pop(YT_LIBRARY_KEY, None)
         await self.load_playlists(use_cache=False)
 

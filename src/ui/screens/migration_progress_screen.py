@@ -365,9 +365,20 @@ class MigrationProgressScreen(BaseScreen):
             self.app_state['migration_job_ids'] = self.job_ids
             self.total_playlists = len(self.job_ids) or self.total_playlists
 
+            # Playlists Spotify refused (e.g. someone else's): say so, by name.
+            # This read as "nothing selected" before.
+            try:
+                refused = list(self.migration_manager.get_last_unreadable() or [])
+            except Exception:  # noqa: BLE001
+                refused = []
+            from src.ui import unreadable
+            self.app_state['unreadable_skipped'] = refused
             if not self.job_ids:
-                self._fail_start("Nothing to migrate: the selected playlists have no songs.")
+                self._fail_start(unreadable.full(refused) if refused else
+                                 "Nothing to migrate: the selected playlists have no songs.")
                 return
+            if refused:
+                kit.toast(self.page, unreadable.summary(refused) + " The others are moving.", "info")
 
             self._schedule_poll(delay=0.0)
 

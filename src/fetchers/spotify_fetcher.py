@@ -56,6 +56,8 @@ class SpotifyFetcher:
     # /me/tracks. The id is deliberately not a valid Spotify playlist id so it
     # can never collide with a real one, and it is stable across runs so the
     # cache / migrations tables can key on it like any other playlist.
+    UNREADABLE_NOT_SHARED = "not_shared"
+    UNREADABLE_GONE = "gone"
     UNTITLED_PLAYLIST_NAME = "Untitled playlist"
     LIKED_SONGS_PLAYLIST_ID = 'liked_songs'
     LIKED_SONGS_PLAYLIST_NAME = 'Liked Songs'
@@ -584,6 +586,9 @@ class SpotifyFetcher:
             SpotifyException: If API request fails.
             RuntimeError: If unexpected error occurs.
         """
+        # Why the last call returned nothing, when Spotify refused it (403: not
+        # shared with this app, e.g. someone else's playlist; 404: gone).
+        self.last_unreadable = None
         if not playlist_id:
             raise ValueError("Playlist ID is required")
         
@@ -710,12 +715,14 @@ class SpotifyFetcher:
                     continue
                 elif e.http_status == 404:
                     logger.warning(f"Playlist {playlist_id} not found (may be deleted)")
+                    self.last_unreadable = self.UNREADABLE_GONE
                     break  # Exit gracefully for deleted playlists
                 elif e.http_status == 401:
                     logger.error("Authentication error. Token may be expired.")
                     raise
                 elif e.http_status == 403:
                     logger.warning(f"Access denied for playlist {playlist_id} (missing scope or not shared with user)")
+                    self.last_unreadable = self.UNREADABLE_NOT_SHARED
                     break  # Exit gracefully for inaccessible playlists
                 else:
                     logger.error(f"Spotify API error (HTTP {e.http_status}): {str(e)}")

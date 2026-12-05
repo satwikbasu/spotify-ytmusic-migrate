@@ -18,6 +18,14 @@ from src.utils.string_utils import (
 )
 
 
+# Bump whenever matching changes what counts as the same song. Matches cached
+# by an older version are thrown away (CacheManager), because the cache is
+# consulted before any search: a release run found earlier versions had
+# matched covers ('The Rock Heroes'), fan uploads and even a different song
+# ('Shameless' for 'Timeless'), and those would otherwise be reused forever.
+MATCHER_VERSION = 2
+
+
 class TrackMatcher:
     """Matches Spotify tracks to YouTube Music tracks using fuzzy matching.
     
@@ -49,6 +57,9 @@ class TrackMatcher:
     # Song results: a clearly different artist is a cover, even with the same
     # title and length (a release test matched 'Flashing Lights' to another band).
     SONG_MIN_ARTIST = 40
+    # Song results: the title must match strongly on its own. 'I miss you, I'm
+    # sorry' (77) passed for 'I love you, I'm sorry' on artist + length.
+    SONG_MIN_TITLE = 85
     # Song results: the candidate's artist must match one of Spotify's artists
     # (ratio, so an extra word like "Tribute Band" or a near name like "Xplay"
     # vs "Coldplay" fails). Credits as a set still pass: "Kanye West, Dwele".
@@ -215,6 +226,10 @@ class TrackMatcher:
             if title_score < self.VIDEO_MIN_TITLE or artist_score < self.VIDEO_MIN_ARTIST:
                 return {'score': 0.0, 'title': title_score, 'artist': artist_score,
                         'duration_diff': duration_diff}
+        elif title_score < self.SONG_MIN_TITLE and \
+                self._title_without_artist(norm_spotify, youtube_track) < self.SONG_MIN_TITLE:
+            return {'score': 0.0, 'title': title_score, 'artist': artist_score,
+                    'duration_diff': duration_diff}
         elif youtube_artists and re.search(r"[a-z]", youtube_artists):
             # Credits compare as a set ('Kanye West' vs 'Kanye West, Bon Iver').
             # Artists listed only in another script can't be judged this way.
@@ -281,7 +296,17 @@ class TrackMatcher:
             names.extend(part.strip() for part in name.split(',') if part.strip())
         def bare(name: str) -> str:  # "the weeknd" and "weeknd" are one artist
             return name[4:] if name.startswith("the ") else name
-        return any(fuzz.ratio(bare(sp), bare(c)) >= self.SONG_MIN_ARTIST_RATIO
+
+        def short_form(sp: str, c: str) -> bool:
+            # The same person under a shorter name: "pranjal" for "pranjal
+            # bakshi" (a real, correct match the strict rule lost). The
+            # candidate must start the Spotify name, so "the beatles tribute
+            # band" (extra words) and "michael" for "george michael" fail.
+            sp_t, c_t = bare(sp).split(), bare(c).split()
+            return bool(c_t) and len(c_t) < len(sp_t) and sp_t[:len(c_t)] == c_t \
+                and len(c_t[0]) >= 4
+
+        return any(fuzz.ratio(bare(sp), bare(c)) >= self.SONG_MIN_ARTIST_RATIO or short_form(sp, c)
                    for sp in spotify_artists for c in names)
 
     def _is_official_channel(self, norm_spotify: Dict[str, Any], youtube_track: Dict[str, Any]) -> bool:
@@ -311,6 +336,24 @@ class TrackMatcher:
     # them, since they also appear inside names.
     _VIDEO_SEPARATOR = re.compile(r"\s*[|\u0964]\s*|\s+[-\u2013\u2014]\s+")
     _CHANNEL_NOISE = re.compile(r"\s*(?:-\s*topic|vevo|official|music|tv|records)\s*$", re.IGNORECASE)
+
+    def _title_without_artist(self, norm_spotify: Dict[str, Any], youtube_track: Dict[str, Any]) -> float:
+        """Title similarity once the Spotify artist's name, video words and
+        separators are taken out ('Adele - Someone Like You (Official Video)'
+        is the title 'Someone Like You'). Used only by the song title floor."""
+        raw = self._VIDEO_NOISE.sub('', youtube_track.get('title', '') or '')
+        raw = strip_version_tags(remove_noise_words(raw))
+        best = 0.0
+        for part in [raw] + self._VIDEO_SEPARATOR.split(raw):
+            text = normalize_string(extract_featured_artists(part)[0])
+            for artist in norm_spotify['artists']:
+                if artist:
+                    text = re.sub(rf"\b{re.escape(artist)}\b", " ", text)
+            text = re.sub(r"\b(?:feat|ft|featuring)\b", " ", text)
+            text = " ".join(text.split())
+            if text:
+                best = max(best, fuzz.token_sort_ratio(norm_spotify['title'], text))
+        return best
 
     @staticmethod
     def _is_video(youtube_track: Dict[str, Any]) -> bool:

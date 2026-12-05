@@ -168,6 +168,14 @@ class CacheManager:
                 # tracks-table key migration above is not disturbed.
                 self._ensure_failed_tracks_table(cursor)
                 self._ensure_library_snapshot_table(cursor)
+                self._expire_matches_from_older_matchers(cursor)
+                cursor.execute("""
+                    CREATE TABLE IF NOT EXISTS unreadable_playlists (
+                        playlist_id TEXT PRIMARY KEY,
+                        reason TEXT NOT NULL,
+                        seen_at TIMESTAMP NOT NULL
+                    )
+                """)
 
                 # Create indexes for performance
                 cursor.execute("""
@@ -239,6 +247,20 @@ class CacheManager:
         cursor.execute("DROP TABLE tracks_legacy")
 
     @staticmethod
+    def _expire_matches_from_older_matchers(cursor: sqlite3.Cursor) -> None:
+        """Clear match_cache when TrackMatcher.MATCHER_VERSION changed (see
+        there). History, failures and the library list are kept."""
+        from src.matchers.track_matcher import MATCHER_VERSION
+        cursor.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
+        row = cursor.execute("SELECT value FROM meta WHERE key = 'matcher_version'").fetchone()
+        if row is None or row[0] != str(MATCHER_VERSION):
+            cursor.execute("DELETE FROM match_cache")
+            cursor.execute("INSERT OR REPLACE INTO meta VALUES ('matcher_version', ?)",
+                           (str(MATCHER_VERSION),))
+            logger.info(f"Song matching changed (version {MATCHER_VERSION}): earlier matches "
+                        f"will be searched again")
+
+    @staticmethod
     def _ensure_library_snapshot_table(cursor: sqlite3.Cursor) -> None:
         """The playlist list Choose shows, so a restart does not re-read the
         whole Spotify library. One row per Spotify account and Liked Songs
@@ -286,6 +308,30 @@ class CacheManager:
         except (sqlite3.Error, ValueError, TypeError) as e:
             logger.warning(f"Could not read the library snapshot: {e}")
             return None
+
+    def mark_playlist_unreadable(self, playlist_id: str, reason: str) -> None:
+        """Spotify refused this playlist's songs (see SpotifyFetcher.last_unreadable)."""
+        try:
+            with self.connection:
+                self.connection.execute(
+                    "INSERT OR REPLACE INTO unreadable_playlists VALUES (?, ?, ?)",
+                    (playlist_id, reason, datetime.now().isoformat()))
+        except sqlite3.Error as e:
+            logger.warning(f"Could not remember an unreadable playlist: {e}")
+
+    def get_unreadable_playlists(self) -> Dict[str, str]:
+        try:
+            return {r[0]: r[1] for r in self.connection.execute(
+                "SELECT playlist_id, reason FROM unreadable_playlists")}
+        except sqlite3.Error:
+            return {}
+
+    def clear_unreadable_playlists(self) -> None:
+        try:
+            with self.connection:
+                self.connection.execute("DELETE FROM unreadable_playlists")
+        except sqlite3.Error as e:
+            logger.warning(f"Could not clear unreadable playlists: {e}")
 
     def clear_library_snapshots(self) -> None:
         try:

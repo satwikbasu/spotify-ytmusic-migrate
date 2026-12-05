@@ -21,6 +21,25 @@ from src.utils.string_utils import sanitize_for_search
 logger = logging.getLogger(__name__)
 
 
+def anonymous_search_client() -> Optional[YTMusic]:
+    """A signed-out YouTube Music client, used only to SEARCH.
+
+    Root cause of songs that are plainly on YouTube Music going unmatched: a
+    search made with the user's signed-in session is personalised. Measured on
+    a real account, the songs search for 'gracie abrams i love you im sorry'
+    did not contain the song in its top 20 (other songs by her instead), and
+    the title-only retry offered 'I miss you, I'm sorry' (a different song).
+    The same searches signed out return the song first. Searching needs no
+    sign-in, so it is done signed out; writes still use the session. Every
+    search still goes through the RateLimiter. None if it can't be created.
+    """
+    try:
+        return YTMusic()
+    except Exception as e:  # noqa: BLE001 - fall back to the signed-in client
+        logger.warning(f"Could not create a signed-out search client ({type(e).__name__})")
+        return None
+
+
 class YouTubeSearcher:
     """Searches YouTube Music for tracks with rate limiting and error handling.
     
@@ -50,12 +69,16 @@ class YouTubeSearcher:
     IDENTITY_CHECK_INTERVAL = 50   # searches between routine identity checks
     EMPTY_STREAK_THRESHOLD = 5     # consecutive empty searches that force one
 
-    def __init__(self, ytmusic_client: YTMusic, rate_limiter: RateLimiter):
+    def __init__(self, ytmusic_client: YTMusic, rate_limiter: RateLimiter,
+                 search_client: Optional[YTMusic] = None):
         """Initialize the YouTube Music searcher.
         
         Args:
             ytmusic_client: Authenticated YTMusic client instance
             rate_limiter: Rate limiter for request throttling
+            search_client: Client used for searching (see
+                anonymous_search_client); the signed-in client when None.
+                The signed-in client is still used for identity checks.
         
         Raises:
             ValueError: If ytmusic_client or rate_limiter is None
@@ -66,6 +89,7 @@ class YouTubeSearcher:
             raise ValueError("rate_limiter cannot be None")
         
         self.ytmusic_client = ytmusic_client
+        self.search_client = search_client
         self.rate_limiter = rate_limiter
         self.last_search_errored = False
         # True when the last search failed because the internet is down (not
@@ -331,7 +355,7 @@ class YouTubeSearcher:
                 
                 # Perform the search
                 logger.debug(f"Executing YouTube Music search (attempt {attempt + 1}): {query}")
-                results = self.ytmusic_client.search(
+                results = (self.search_client or self.ytmusic_client).search(
                     query=query,
                     filter=filter_type,
                     limit=limit

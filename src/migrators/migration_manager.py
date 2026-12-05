@@ -25,7 +25,7 @@ from src.utils.rate_limiter import RateLimiter
 from src.utils.background_worker import BackgroundWorker
 from src.utils.notifier import Notifier
 from src.utils import user_config
-from src.searchers.youtube_searcher import YouTubeSearcher
+from src.searchers.youtube_searcher import YouTubeSearcher, anonymous_search_client
 from src.matchers.track_matcher import TrackMatcher
 from src.migrators.playlist_migrator import PlaylistMigrator
 from src.fetchers.spotify_fetcher import SpotifyFetcher
@@ -158,9 +158,12 @@ class MigrationManager:
         )
         
         # Initialize YouTube searcher
+        # Searches run signed out (see anonymous_search_client: signed-in
+        # results are personalised and missed songs); writes use the session.
         self.youtube_searcher = YouTubeSearcher(
             ytmusic_client=ytmusic_client,
-            rate_limiter=self.rate_limiter
+            rate_limiter=self.rate_limiter,
+            search_client=anonymous_search_client()
         )
         logger.info("Initialized YouTubeSearcher")
         
@@ -441,6 +444,7 @@ class MigrationManager:
         logger.info(f"Queueing {len(playlists)} playlists for migration")
         
         job_ids = []
+        self._last_unreadable = []
         
         for playlist in playlists:
             # Validate playlist structure
@@ -465,7 +469,19 @@ class MigrationManager:
                     logger.info(f"Fetched {len(tracks)} tracks for '{playlist_name}'")
                 
                 if not tracks:
-                    logger.warning(f"Playlist '{playlist_name}' has no tracks, skipping")
+                    reason = getattr(self.spotify_fetcher, 'last_unreadable', None)
+                    if isinstance(reason, str):
+                        # Spotify refused the songs (e.g. someone else's
+                        # playlist): tell the user, and remember it for Choose.
+                        logger.warning(f"Spotify won't share the songs in '{playlist_name}' ({reason})")
+                        self._last_unreadable.append(
+                            {'id': playlist_id, 'name': playlist_name, 'reason': reason})
+                        try:
+                            self.cache_manager.mark_playlist_unreadable(playlist_id, reason)
+                        except Exception as e:  # noqa: BLE001
+                            logger.debug(f"Could not remember it: {e}")
+                    else:
+                        logger.warning(f"Playlist '{playlist_name}' has no tracks, skipping")
                     continue
                 
                 # Make sure the source tracks are in the tracks table: resume
@@ -647,6 +663,11 @@ class MigrationManager:
                 logger.warning(f"Could not check YouTube Music playlist {pid} ({e}); "
                                f"assuming it still exists")
         return True
+
+    def get_last_unreadable(self) -> List[Dict[str, str]]:
+        """Playlists the last migrate_playlists() call couldn't read:
+        ``[{'id', 'name', 'reason'}]`` (reason 'not_shared' or 'gone')."""
+        return list(getattr(self, '_last_unreadable', []) or [])
 
     def get_already_migrated(self, playlist_ids: List[str]) -> Dict[str, Dict[str, Any]]:
         """Which of these Spotify playlists were already migrated.

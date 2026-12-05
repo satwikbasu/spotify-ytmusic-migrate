@@ -77,3 +77,13 @@ def no_spotify_client_id_check(monkeypatch):
     test asks for it (None = 'unclear', so the login proceeds as before)."""
     import src.auth.spotify_auth as spotify_auth
     monkeypatch.setattr(spotify_auth, "client_id_exists", lambda *a, **k: None)
+
+
+@pytest.fixture(autouse=True)
+def no_anonymous_search_client(monkeypatch):
+    """The signed-out search client talks to YouTube Music: off in tests (the
+    signed-in mock is used instead) unless a test asks for it."""
+    import src.searchers.youtube_searcher as ys
+    import src.migrators.migration_manager as mm
+    monkeypatch.setattr(ys, "anonymous_search_client", lambda: None)
+    monkeypatch.setattr(mm, "anonymous_search_client", lambda: None)

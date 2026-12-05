@@ -8,6 +8,7 @@ Real matches from a release run's app.log:
 """
 
 import pytest
+from unittest.mock import patch
 
 from src.matchers.track_matcher import TrackMatcher
 
@@ -211,3 +212,90 @@ def test_a_song_in_the_catalogue_is_never_replaced_by_a_fan_upload():
     m, _ = _migrator_with([in_catalogue, in_catalogue, [FAN]])
     video, _ = m._process_track(BISHONNO)
     assert video is None
+
+
+# ---------------------------------------------------------------- root cause of popular misses
+
+def test_a_one_word_different_title_is_not_the_same_song():
+    """Signed-in search offered 'I miss you, I'm sorry' (same artist, close
+    length) for 'I Love You, I'm Sorry': it scored 78 and would have been added."""
+    from src.matchers.track_matcher import TrackMatcher
+    sp = {'name': "I Love You, I'm Sorry", 'artists': ['Gracie Abrams'], 'duration_ms': 157000}
+    wrong = {'videoId': 'w', 'resultType': 'song', 'title': "I miss you, I’m sorry",
+             'artists': [{'name': 'Gracie Abrams'}], 'duration_seconds': 168}
+    right = {'videoId': 'r', 'resultType': 'song', 'title': "I Love You, I'm Sorry",
+             'artists': [{'name': 'Gracie Abrams'}], 'duration_seconds': 158}
+    m = TrackMatcher(75)
+    assert m.calculate_similarity(sp, wrong) < 75
+    assert m.match_track(sp, [wrong, right]) == ('r', 100.0)
+
+
+def test_searches_use_the_signed_out_client_and_identity_checks_the_session():
+    """Root cause: signed-in searches are personalised (the song wasn't in the
+    top 20); signed out it is first. Writes and identity stay on the session."""
+    from unittest.mock import Mock
+    from src.searchers.youtube_searcher import YouTubeSearcher
+    session, anon = Mock(), Mock()
+    anon.search.return_value = [{'videoId': 'v', 'title': 'T', 'artists': []}]
+    session.get_account_info.return_value = {'accountName': 'Sam'}
+    s = YouTubeSearcher(session, Mock(), search_client=anon)
+    with patch('src.searchers.youtube_searcher.time.sleep'):
+        s.search_track('T', ['A'])
+    anon.search.assert_called_once()
+    session.search.assert_not_called()
+    s.verify_identity()
+    session.get_account_info.assert_called_once()
+
+
+def test_the_engine_builds_its_searcher_signed_out(monkeypatch):
+    from unittest.mock import Mock
+    import src.migrators.migration_manager as mm
+    anon = Mock(name="anon")
+    monkeypatch.setattr(mm, "anonymous_search_client", lambda: anon)
+    with patch.object(mm, 'BackgroundWorker'), patch.object(mm, 'Notifier'), \
+         patch.object(mm, 'SpotifyFetcher'), patch.object(mm, 'RateLimiter'):
+        m = mm.MigrationManager(Mock(), Mock(name="session"), Mock())
+    assert m.youtube_searcher.search_client is anon
+
+
+@pytest.mark.parametrize("artist,ok", [
+    ("Pranjal", True),                         # real correct match (Pranjal Bakshi)
+    ("Pranjal Bakshi", True),
+    ("Bakshi", False),                         # surname only
+    ("Pranjal Bakshi Tribute Band", False),    # extra words
+])
+def test_a_shorter_stage_name_still_counts(artist, ok):
+    from src.matchers.track_matcher import TrackMatcher
+    sp = {'name': 'Saptamir Bikel', 'artists': ['Pranjal Bakshi'], 'duration_ms': 216000}
+    c = {'videoId': 'x', 'resultType': 'song', 'title': 'Madhurima - Saptomir Bikel',
+         'artists': [{'name': artist}], 'duration_seconds': 216}
+    assert (TrackMatcher(75).calculate_similarity(sp, c) >= 75) is ok
+
+
+# ---------------------------------------------------------------- stale matches
+
+def test_matches_cached_by_an_older_matcher_are_searched_again(tmp_path):
+    """The cache is consulted before any search, so wrong matches made by an
+    older matcher (covers, 'Shameless' for 'Timeless') would be reused forever."""
+    import sqlite3
+    from src.utils.cache_manager import CacheManager
+    from src.matchers import track_matcher
+    db = str(tmp_path / 'c.db')
+    cm = CacheManager(db_path=db)
+    cm.cache_match(spotify_id='timeless', youtube_id='shameless', confidence=0.8)
+    cm.close()
+    conn = sqlite3.connect(db)
+    with conn:
+        conn.execute("UPDATE meta SET value = '1' WHERE key = 'matcher_version'")   # an old install
+    conn.close()
+    cm = CacheManager(db_path=db)
+    try:
+        assert cm.get_cached_match('timeless') is None
+        cm.cache_match(spotify_id='timeless', youtube_id='right', confidence=1.0)
+    finally:
+        cm.close()
+    cm = CacheManager(db_path=db)                                                    # same version: kept
+    try:
+        assert cm.get_cached_match('timeless')['youtube_video_id'] == 'right'
+    finally:
+        cm.close()
