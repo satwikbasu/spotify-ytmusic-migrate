@@ -195,9 +195,13 @@ def _is_release_part(text: str) -> bool:
     words = [w for w in re.split(r"[\s,;/&]+", text.lower().strip(" -()[]")) if w]
     words = [re.sub(r"[^a-z0-9']", "", w) for w in words]
     words = [w for w in words if w]
-    if not words or not any(w in _RELEASE_ANCHORS for w in words):
+    # "Version 1" / "Version 2": an alternate take of the same song ("Gaarva -
+    # Version 1" is "Gaarva" on YouTube Music, same length).
+    numbered_version = "version" in words and any(w.isdigit() and len(w) <= 2 for w in words)
+    if not words or not (numbered_version or any(w in _RELEASE_ANCHORS for w in words)):
         return False
     return all(w in _RELEASE_WORDS or _YEAR.match(w) or re.match(r"^\d+(?:st|nd|rd|th)$", w)
+               or (numbered_version and w.isdigit() and len(w) <= 2)
                for w in words)
 
 

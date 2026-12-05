@@ -23,7 +23,7 @@ from src.utils.string_utils import (
 # consulted before any search: a release run found earlier versions had
 # matched covers ('The Rock Heroes'), fan uploads and even a different song
 # ('Shameless' for 'Timeless'), and those would otherwise be reused forever.
-MATCHER_VERSION = 2
+MATCHER_VERSION = 3
 
 
 class TrackMatcher:
@@ -226,6 +226,12 @@ class TrackMatcher:
             if title_score < self.VIDEO_MIN_TITLE or artist_score < self.VIDEO_MIN_ARTIST:
                 return {'score': 0.0, 'title': title_score, 'artist': artist_score,
                         'duration_diff': duration_diff}
+        elif self._same_recording(norm_spotify, norm_youtube, duration_diff):
+            # Same artists, same length to the second, near-identical first
+            # word: the catalogue just titles it differently ('Sajna Barse' is
+            # 'Sajnaa' on YouTube Music). Judged as a match on title.
+            title_score = max(title_score, self.SONG_MIN_TITLE)
+            artist_score = max(artist_score, 90.0)
         elif title_score < self.SONG_MIN_TITLE and \
                 self._title_without_artist(norm_spotify, youtube_track) < self.SONG_MIN_TITLE:
             return {'score': 0.0, 'title': title_score, 'artist': artist_score,
@@ -285,6 +291,33 @@ class TrackMatcher:
                                        *[str(a) for a in spotify_track.get('artists') or []])
         return bool(found - own)
 
+    _HONORIFICS = {"the", "ustad", "ustaad", "pandit", "pt", "shri", "sri", "smt", "dr", "sir"}
+
+    def _same_recording(self, norm_spotify: Dict[str, Any], norm_youtube: Dict[str, Any],
+                        duration_diff: Optional[float]) -> bool:
+        """A catalogue song that is clearly the same recording under another
+        title ('Sajna Barse' is 'Sajnaa'): within 2 s, every credited artist
+        is one of Spotify's, and every word of the shorter title closely
+        matches a word of the longer one (with at least one real word, so
+        'I miss you, I'm sorry' is never 'I love you, I'm sorry')."""
+        if duration_diff is None or duration_diff > 2:
+            return False
+        # Same album as well ('Bapi Bari Jaa' for 'Sajnaa'): a different song
+        # by the same artist, of the same length, is far less likely on it.
+        if not norm_spotify.get('album') or not norm_youtube.get('album') or \
+                fuzz.token_set_ratio(norm_spotify['album'], norm_youtube['album']) < 80:
+            return False
+        a, b = norm_spotify['title'].split(), norm_youtube['title'].split()
+        short, long_ = (a, b) if len(a) <= len(b) else (b, a)
+        if not short or not any(len(w) >= 4 for w in short):
+            return False
+        if not all(any(fuzz.ratio(w, x) >= 85 for x in long_) for w in short):
+            return False
+        names = [n for n in norm_youtube['artists'] if n]
+        # the separate names, not the joined credit they came from
+        singles = [n for n in names if not any(o != n and o in n for o in names)]
+        return bool(singles) and all(self._artist_listed(norm_spotify['artists'], [n]) for n in singles)
+
     def _artist_listed(self, spotify_artists: List[str], candidate_artists: List[str]) -> bool:
         """Some candidate artist is (nearly) one of Spotify's artists. Compared
         name by name with fuzz.ratio, so credits in any order or number pass,
@@ -294,8 +327,13 @@ class TrackMatcher:
         for name in candidate_artists:
             names.append(name)
             names.extend(part.strip() for part in name.split(',') if part.strip())
-        def bare(name: str) -> str:  # "the weeknd" and "weeknd" are one artist
-            return name[4:] if name.startswith("the ") else name
+        def bare(name: str) -> str:
+            # "the weeknd" is "weeknd"; "ustad rashid khan" is "rashid khan"
+            # (the studio 'Aaoge Jab Tum' lost to a live video over this).
+            words = name.split()
+            while words and words[0] in self._HONORIFICS:
+                words = words[1:]
+            return " ".join(words) or name
 
         def short_form(sp: str, c: str) -> bool:
             # The same person under a shorter name: "pranjal" for "pranjal
@@ -319,8 +357,13 @@ class TrackMatcher:
         return False
 
     def _is_fan_upload(self, norm_spotify: Dict[str, Any], youtube_track: Dict[str, Any]) -> bool:
-        """A lyrics upload by a channel that is not the artist's."""
+        """An upload by someone other than the artist: YouTube marks user
+        uploads MUSIC_VIDEO_TYPE_UGC (a fan copy of Whirr's 'Leave' was taken
+        although the official song exists; it had no 'lyrics' in its title),
+        and lyrics uploads by a channel that is not the artist's."""
         title = youtube_track.get('title', '') or ''
+        if youtube_track.get('videoType') == 'MUSIC_VIDEO_TYPE_UGC':
+            return not self._is_official_channel(norm_spotify, youtube_track)
         if not self._LYRICS_UPLOAD.search(title):
             return False
         if self._LYRICS_UPLOAD.search(norm_spotify.get('raw_title', '') or ''):
@@ -603,7 +646,14 @@ class TrackMatcher:
                 artist.get('name', '') for artist in artists_data
                 if isinstance(artist, dict)
             ]
-            all_artists = artist_names + featured
+            # "Chet Dixon,Devu Khan Manganiyar" is two artists: split before
+            # normalising, which drops the comma and glued them into one name
+            # ('Dum-A-Dum' was missed). The full credit is kept too.
+            split_names = []
+            for name in artist_names:
+                parts = [p.strip() for p in re.split(r"\s*[,&]\s*", name) if p.strip()]
+                split_names.extend(parts if len(parts) > 1 else [])
+            all_artists = artist_names + split_names + featured
             normalized['artists'] = [
                 normalize_string(artist) for artist in all_artists if artist
             ]

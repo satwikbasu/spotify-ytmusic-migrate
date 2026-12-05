@@ -236,7 +236,10 @@ def arm_exit_watchdog(exit_fn, grace_seconds: float = EXIT_GRACE_SECONDS) -> thr
     """
     def run():
         time.sleep(grace_seconds)
-        logging.getLogger(__name__).warning("Process still alive after shutdown; forcing exit")
+        # Expected on every close: Flet's own teardown never returns by itself.
+        # Everything is saved by now, so this is not a fault (it was a WARNING
+        # on every normal close in a release test).
+        logging.getLogger(__name__).info("Shutdown complete; ending the process")
         finalize_exit(0, exit_fn=exit_fn)
 
     thread = threading.Thread(target=run, name="exit-watchdog", daemon=True)
