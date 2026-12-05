@@ -185,3 +185,33 @@ def test_a_signed_out_account_menu_is_a_sign_out_not_a_mystery():
         "'multiPageMenuRenderer', 'header', 'activeAccountHeaderRenderer', 'accountName']")
     result = verify_identity(client, rate_limiter=Mock())
     assert result.ok is False and result.code == "signed_out"
+
+
+@pytest.mark.parametrize("raw,clean", [
+    ("Paranoid - 2012 - Remaster", "Paranoid"),                 # missed on a real run
+    ("Song - 2015 Remastered Version", "Song"),
+    ("Song - 2002 Digital Remaster", "Song"),
+    ("Song - 1999 Remastered Version", "Song"),
+    ("Song - 40th Anniversary Edition", "Song"),
+    ("Song - Single Version", "Song"),
+    ("Song - Mono / Remastered 2011", "Song"),
+    # not release tags: kept
+    ("Song - 1999", "Song - 1999"),
+    ("Song - Live 1975", "Song - Live 1975"),
+    ("1999", "1999"),
+    ("Radio", "Radio"),
+    ("Single Ladies", "Single Ladies"),
+    ("The Edit", "The Edit"),
+    ("Deluxe", "Deluxe"),
+])
+def test_release_tags_in_any_order(raw, clean):
+    assert strip_version_tags(raw) == clean
+
+
+def test_paranoid_matches_its_remaster_upload():
+    """'Paranoid - 2012 - Remaster' kept '2012' after stripping and fell under
+    the song title floor; Black Sabbath's catalogue copy is 'Paranoid (2009 Remaster)'."""
+    sp = {'name': 'Paranoid - 2012 - Remaster', 'artists': ['Black Sabbath'], 'duration_ms': 168000}
+    c = {'videoId': 'p', 'resultType': 'song', 'title': 'Paranoid (2009 Remaster)',
+         'artists': [{'name': 'Black Sabbath'}], 'duration_seconds': 168}
+    assert TrackMatcher(75).calculate_similarity(sp, c) >= 75

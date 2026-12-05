@@ -171,8 +171,58 @@ def strip_version_tags(title: str) -> str:
     cleaned = title
     while cleaned != previous:  # tags can stack: "X - Album Version (Edited)"
         previous = cleaned
+        # Word-level first: the pattern would take "- Remaster" alone off
+        # "Paranoid - 2012 - Remaster" and strand the year.
+        cleaned = _strip_release_parts(cleaned)
         cleaned = _VERSION_TAG.sub("", cleaned).strip()
     return cleaned or title
+
+
+# Word-level release vocabulary for _strip_release_parts. A part is a release
+# tag only if EVERY word is in _RELEASE_WORDS (or a year) and at least one is in
+# _RELEASE_ANCHORS: "- 2012 - Remaster", "- 2015 Remastered Version",
+# "- 2002 Digital Remaster" go; "- 1999", "- Live 1975", "(Remix)" and
+# "(Taylor's Version)" stay ("live", "remix", "taylor's" are not release words).
+_RELEASE_ANCHORS = {"remaster", "remastered", "remastering", "edit", "edited", "clean",
+                    "explicit", "mono", "stereo", "deluxe", "bonus", "digital", "single",
+                    "album", "radio", "anniversary", "expanded", "reissue"}
+_RELEASE_WORDS = _RELEASE_ANCHORS | {"version", "track", "edition", "original", "the", "of",
+                                     "th", "st", "nd", "rd", "and", "&", "/", "remastered,"}
+_YEAR = re.compile(r"^(?:19|20)\d{2}$")
+
+
+def _is_release_part(text: str) -> bool:
+    words = [w for w in re.split(r"[\s,;/&]+", text.lower().strip(" -()[]")) if w]
+    words = [re.sub(r"[^a-z0-9']", "", w) for w in words]
+    words = [w for w in words if w]
+    if not words or not any(w in _RELEASE_ANCHORS for w in words):
+        return False
+    return all(w in _RELEASE_WORDS or _YEAR.match(w) or re.match(r"^\d+(?:st|nd|rd|th)$", w)
+               for w in words)
+
+
+def _strip_release_parts(title: str) -> str:
+    """Remove trailing ' - ...' parts and (...)/[...] groups made only of
+    release words and years (see _RELEASE_WORDS)."""
+    out = title
+    while True:
+        group = re.search(r"\s*[\(\[]([^\(\)\[\]]*)[\)\]]\s*$", out)
+        if group and _is_release_part(group.group(1)) and out[:group.start()].strip():
+            out = out[:group.start()].rstrip()
+            continue
+        parts = re.split(r"\s+-\s+", out)
+        if len(parts) > 1:
+            # Peel trailing dash parts while the remainder of the tail is a
+            # release tag ("Paranoid - 2012 - Remaster": "2012 - Remaster").
+            for k in range(1, len(parts)):
+                tail = " - ".join(parts[k:])
+                if _is_release_part(tail):
+                    out = " - ".join(parts[:k]).rstrip()
+                    break
+            else:
+                return out
+            continue
+        return out
 
 
 def sanitize_for_search(track_name: str, artists: List[str]) -> str:
