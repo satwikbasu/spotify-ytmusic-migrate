@@ -98,7 +98,14 @@ def extension_dir() -> str:
     from after updates, unlike a onefile build's temporary ``_MEIPASS``),
     otherwise ``resource_path("extension")``. Source checkout: the repo's
     ``extension/`` folder (not ``extension/dist``).
+
+    ``FERRY_EXTENSION_DIR`` wins when it names a folder: the AppImage launcher
+    (packaging/linux/AppRun) copies the extension to ~/.local/share/ferry/extension
+    and sets it, since the AppImage's own mount path changes on every run.
     """
+    override = os.environ.get("FERRY_EXTENSION_DIR")
+    if override and os.path.isdir(override):
+        return override
     if is_frozen():
         beside = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), "extension")
         if os.path.isdir(beside):

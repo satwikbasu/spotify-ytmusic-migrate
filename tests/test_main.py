@@ -272,11 +272,13 @@ class TestMainFunction:
         mock_page = Mock(spec=ft.Page)
         mock_page.overlay = []
         
-        with patch('main.initialize_app_state', return_value={}):
+        # No real screen: a small display (e.g. a CI runner) would shrink the window.
+        with patch('main.initialize_app_state', return_value={}), \
+                patch('main.screen_work_area', return_value=None):
             with patch('main.WelcomeScreen') as mock_screen_class:
                 mock_screen = Mock()
                 mock_screen_class.return_value = mock_screen
-                
+
                 main(mock_page)
                 
                 assert mock_page.title == "Ferry"

@@ -68,7 +68,7 @@ WIN = {
 def test_locations_per_browser_and_os(browser):
     assert [l.target for l in R.locations_for("linux", browser, HOME)] == [p for p in LINUX[browser]]
     mac = R.locations_for("macos", browser, HOME)
-    assert [l.target for l in mac] == [os.path.join(HOME, *MAC[browser].split("/"), NAME)]
+    assert [l.target for l in mac] == ["/".join([HOME, MAC[browser], NAME])]
     win = R.locations_for("windows", browser, HOME)
     assert [(l.kind, l.target) for l in win] == [("registry", WIN[browser] + "\\io.github.satwikbasu.ferry")]
     assert all(l.kind == "file" for l in mac)

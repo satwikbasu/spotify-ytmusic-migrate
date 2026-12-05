@@ -1,0 +1,184 @@
+name: Release
+
+# Push a tag vX.Y.Z (matching APP_VERSION in config/app_config.py) to build the
+# Windows installer, the portable zip and the Linux AppImage, and publish them
+# as a GitHub Release with SHA256SUMS, plus unversioned copies
+# (Ferry-Setup-x64.exe, Ferry-x86_64.AppImage) for /releases/latest/download links.
+# See docs/BUILDING.md.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  check:
+    name: Check version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag must match APP_VERSION and have a CHANGELOG entry
+        id: version
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          app="$(python3 packaging/build.py --print-version)"
+          if [ "$tag" != "$app" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match APP_VERSION $app in config/app_config.py"
+            exit 1
+          fi
+          if ! grep -q "^## \[$app\]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$app]' section"
+            exit 1
+          fi
+          # Only suffixed tags (0.9.1-rc1) are pre-releases. GitHub's
+          # /releases/latest/download/... links, used by the site and install.sh,
+          # never point at a pre-release, so 0.x betas are normal releases
+          # (the notes and title say "beta").
+          case "$app" in *-*) pre=true ;; *) pre=false ;; esac
+          echo "version=$app" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
+
+  windows:
+    name: Windows installer
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt -r packaging/requirements-build.txt
+
+      - name: Build bundle
+        run: python packaging/build.py --zip
+
+      - name: Smoke test (native host)
+        run: python packaging/smoke_native_host.py dist/Ferry/Ferry.exe --native-host
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          function Find-Iscc {
+            Get-ChildItem -Path ${env:ProgramFiles(x86)}, $env:ProgramFiles -Filter ISCC.exe `
+              -Recurse -Depth 1 -ErrorAction SilentlyContinue |
+              Where-Object { $_.DirectoryName -like '*Inno Setup*' } |
+              Sort-Object FullName | Select-Object -First 1 -ExpandProperty FullName
+          }
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            # Not preinstalled on this runner image.
+            choco install innosetup --no-progress -y
+            $iscc = Find-Iscc
+          }
+          Write-Host "Using $iscc"
+          & $iscc /DAppVersion=${{ needs.check.outputs.version }} packaging\windows\ferry.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: |
+            dist/Ferry-Setup-*.exe
+            dist/Ferry-*-windows-x64.zip
+          if-no-files-found: error
+
+  linux:
+    name: Linux AppImage
+    needs: check
+    # Oldest supported runner: the bundle runs on systems with this glibc or newer.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt -r packaging/requirements-build.txt
+
+      - name: Build bundle
+        run: python packaging/build.py
+
+      - name: Build AppImage
+        run: sh packaging/linux/build_appimage.sh
+
+      - name: Smoke test (native host)
+        run: |
+          APPIMAGE_EXTRACT_AND_RUN=1 python packaging/smoke_native_host.py \
+            "dist/Ferry-${{ needs.check.outputs.version }}-x86_64.AppImage" --native-host
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: dist/Ferry-*-x86_64.AppImage
+          if-no-files-found: error
+
+  publish:
+    name: Publish release
+    needs: [check, windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: assets
+          merge-multiple: true
+
+      - name: Checksums and release notes
+        run: |
+          cp scripts/install.sh assets/install.sh
+          # Unversioned copies for stable links:
+          #   .../releases/latest/download/Ferry-Setup-x64.exe
+          #   .../releases/latest/download/Ferry-x86_64.AppImage  (install.sh)
+          v="${{ needs.check.outputs.version }}"
+          cp "assets/Ferry-Setup-$v-x64.exe" assets/Ferry-Setup-x64.exe
+          cp "assets/Ferry-$v-x86_64.AppImage" assets/Ferry-x86_64.AppImage
+          cd assets
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          cd ..
+          awk -v v="${{ needs.check.outputs.version }}" '
+            $0 ~ "^## \\[" v "\\]" { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          cat >> notes.md <<'EOF'
+
+          ---
+          **Windows:** download `Ferry-Setup-${{ needs.check.outputs.version }}-x64.exe` and run it.
+          **Linux:** `curl -fsSL https://satwikbasu.github.io/ferry/install.sh | sh`
+          (or download the `.AppImage`, make it executable and run it).
+          Check downloads against `SHA256SUMS`.
+          EOF
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags="--latest"
+          if [ "${{ needs.check.outputs.prerelease }}" = "true" ]; then flags="--prerelease --latest=false"; fi
+          gh release create "$GITHUB_REF_NAME" assets/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Ferry ${{ needs.check.outputs.version }}$(case "${{ needs.check.outputs.version }}" in 0.*) echo " (beta)";; esac)" \
+            --notes-file notes.md \
+            --verify-tag $flags

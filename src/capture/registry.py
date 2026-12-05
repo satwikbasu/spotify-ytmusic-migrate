@@ -9,6 +9,7 @@ browsers are detected and reported as unsupported in v1 (never registered).
 import json
 import logging
 import os
+import posixpath  # Linux/macOS paths, also when computed or tested on Windows
 import shutil
 import stat
 import sys
@@ -129,11 +130,11 @@ def locations_for(os_: str, browser: str, home: str, host_name: str = HOST_NAME)
     if os_ == "windows":
         return [Location("registry", _WIN_KEYS[browser] + "\\" + host_name)]
     if browser == "firefox":
-        base = (os.path.join(home, "Library", "Application Support", "Mozilla", "NativeMessagingHosts")
-                if os_ == "macos" else os.path.join(home, ".mozilla", "native-messaging-hosts"))
-        return [Location("file", os.path.join(base, manifest_file))]
+        base = (posixpath.join(home, "Library", "Application Support", "Mozilla", "NativeMessagingHosts")
+                if os_ == "macos" else posixpath.join(home, ".mozilla", "native-messaging-hosts"))
+        return [Location("file", posixpath.join(base, manifest_file))]
     table = _MAC_DIRS if os_ == "macos" else _LINUX_DIRS
-    return [Location("file", os.path.join(home, *d.split("/"), "NativeMessagingHosts", manifest_file))
+    return [Location("file", posixpath.join(home, *d.split("/"), "NativeMessagingHosts", manifest_file))
             for d in table[browser]]
 
 
@@ -164,8 +165,16 @@ def launcher_content(os_: str, command: Sequence[str], home: Optional[str] = Non
 
 
 def host_command() -> List[str]:
-    """Command that starts this app: packaged binary, or dev python + main.py."""
+    """Command that starts this app: packaged binary, or dev python + main.py.
+
+    Inside an AppImage, ``sys.executable`` lives in a mount that disappears when
+    the app exits; the AppImage runtime sets ``APPIMAGE`` to the stable path of
+    the .AppImage file, which is what the browser must start.
+    """
     if getattr(sys, "frozen", False):
+        appimage = os.environ.get("APPIMAGE")
+        if appimage and os.path.isfile(appimage):
+            return [appimage]
         return [sys.executable]
     main_py = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "main.py"))
     return [sys.executable, main_py]
@@ -191,10 +200,10 @@ def detect_browsers(os_: str, home: str, which: Callable = shutil.which,
         if os_ == "linux":
             bin_path = next((p for n in _BINARIES[key] if (p := which(n))), None)
             snap = (bin_path and bin_path.startswith("/snap/")) or (
-                key in _SNAP_NAMES and exists(os.path.join(home, "snap", _SNAP_NAMES[key])))
-            flatpak = exists(os.path.join(home, ".var", "app", _FLATPAK_IDS[key]))
-            native_profile = any(exists(os.path.join(home, *d.split("/"))) for d in _LINUX_DIRS.get(key, [])) \
-                or (key == "firefox" and exists(os.path.join(home, ".mozilla")))
+                key in _SNAP_NAMES and exists(posixpath.join(home, "snap", _SNAP_NAMES[key])))
+            flatpak = exists(posixpath.join(home, ".var", "app", _FLATPAK_IDS[key]))
+            native_profile = any(exists(posixpath.join(home, *d.split("/"))) for d in _LINUX_DIRS.get(key, [])) \
+                or (key == "firefox" and exists(posixpath.join(home, ".mozilla")))
             if bin_path and not bin_path.startswith("/snap/"):
                 via = "binary"
             elif native_profile:
@@ -204,9 +213,9 @@ def detect_browsers(os_: str, home: str, which: Callable = shutil.which,
             elif flatpak:
                 via = "flatpak"
         elif os_ == "macos":
-            if any(exists(os.path.join(root, _MAC_APPS[key])) for root in ("/Applications", os.path.join(home, "Applications"))):
+            if any(exists(posixpath.join(root, _MAC_APPS[key])) for root in ("/Applications", posixpath.join(home, "Applications"))):
                 via = "binary"
-            elif any(exists(os.path.dirname(os.path.dirname(l.target))) for l in locations_for(os_, key, home)
+            elif any(exists(posixpath.dirname(posixpath.dirname(l.target))) for l in locations_for(os_, key, home)
                      if key != "firefox"):
                 via = "profile"
             elif key == "firefox" and exists(os.path.join(home, "Library", "Application Support", "Firefox")):
