@@ -63,8 +63,13 @@ def steps(browser: str) -> list:
     return [
         f"In {name}, open {address} (paste it into the address bar).",
         f"Turn on Developer mode, {_DEV_MODE_WHERE[browser]}.",
-        "Click Load unpacked and choose the folder we just opened.",
+        "Click Load unpacked. Paste the folder location below into the bar at the top "
+        f"of the window that opens, press Enter, then click {_PICK_BUTTON}.",
     ]
+
+
+# The folder picker's confirm button ("Select Folder" on Windows).
+_PICK_BUTTON = "Select Folder" if sys.platform == "win32" else "Select"
 
 
 def open_install_guide(page: ft.Page, browser: str = "chrome",
@@ -81,6 +86,7 @@ def open_install_guide(page: ft.Page, browser: str = "chrome",
     state = {"browser": browser}
 
     copy_label = ft.Text("Copy", style=theme.text_style("labelLarge"), color=c("primary"))
+    folder_copy_label = ft.Text("Copy", style=theme.text_style("labelLarge"), color=c("primary"))
     title = kit.text("", page, "headlineSmall")
     address_text = ft.Text("", style=theme.text_style("mono"), color=c("onSurface"), expand=True,
                            selectable=True)
@@ -90,7 +96,17 @@ def open_install_guide(page: ft.Page, browser: str = "chrome",
     def copy(_=None):
         try:
             page.set_clipboard(BROWSERS[state["browser"]][1])
-            copy_label.value = "Copied ✓"
+            copy_label.value = "Copied"
+            folder_copy_label.value = "Copy"
+            page.update()
+        except Exception as e:  # noqa: BLE001 - clipboard is a convenience
+            logger.debug("Clipboard unavailable: %s", e)
+
+    def copy_folder(_=None):
+        try:
+            page.set_clipboard(str(EXTENSION_DIR))
+            folder_copy_label.value = "Copied"
+            copy_label.value = "Copy"
             page.update()
         except Exception as e:  # noqa: BLE001 - clipboard is a convenience
             logger.debug("Clipboard unavailable: %s", e)
@@ -147,6 +163,13 @@ def open_install_guide(page: ft.Page, browser: str = "chrome",
     ], vertical_alignment=ft.CrossAxisAlignment.CENTER),
         bgcolor=c("surfaceContainerHighest"), border_radius=RADIUS["md"],
         padding=ft.padding.only(left=14, right=4, top=2, bottom=2))
+    folder_row = ft.Container(ft.Row([
+        ft.Text(str(EXTENSION_DIR), style=theme.text_style("mono"), color=c("onSurface"),
+                expand=True, selectable=True),
+        ft.TextButton(content=folder_copy_label, on_click=copy_folder, data="copy_folder"),
+    ], vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        bgcolor=c("surfaceContainerHighest"), border_radius=RADIUS["md"],
+        padding=ft.padding.only(left=14, right=4, top=2, bottom=2), data="folder_row")
     chooser_box = ft.Container(chooser, height=38, padding=1, border=ft.border.all(1, c("outline")),
                                border_radius=RADIUS["full"], clip_behavior=ft.ClipBehavior.HARD_EDGE,
                                data="browser-chooser")
@@ -164,7 +187,7 @@ def open_install_guide(page: ft.Page, browser: str = "chrome",
             [chooser_box,
              kit.text("It isn't in the store yet, so it's added by hand once. Three steps:",
                       page, "bodyLarge", "onSurfaceVariant"),
-             rows[0], address_row, *rows[1:], *notes],
+             rows[0], address_row, *rows[1:], folder_row, *notes],
             spacing=14, tight=True), width=440),
         actions=[kit.outlined_button(page, "Open the folder again",
                                      on_click=lambda e: open_extension_folder()),
@@ -172,6 +195,7 @@ def open_install_guide(page: ft.Page, browser: str = "chrome",
         actions_alignment=ft.MainAxisAlignment.END)
     render()
     dialog.copy_label = copy_label
+    dialog.folder_copy_label = folder_copy_label
     dialog.choose = choose
     try:
         page.open(dialog)

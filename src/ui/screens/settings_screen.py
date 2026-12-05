@@ -618,7 +618,7 @@ class SettingsScreen(BaseScreen):
                 self.page.set_clipboard(current)
             except Exception:
                 pass
-            copy_label.value = "Copied ✓"
+            copy_label.value = "Copied"
             copy_icon.name = ft.Icons.CHECK_ROUNDED
             try:
                 self.page.update()

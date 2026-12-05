@@ -1277,7 +1277,7 @@ class WelcomeScreen(BaseScreen):
     def _copied_pill(self) -> ft.Container:
         return ft.Container(
             ft.Row([ft.Icon(ft.Icons.CHECK_ROUNDED, size=18, color=self._c("onSuccessContainer")),
-                    self._t("Copied ✓", "labelLarge", "onSuccessContainer")],
+                    self._t("Copied", "labelLarge", "onSuccessContainer")],
                    spacing=6, tight=True),
             bgcolor=self._c("successContainer"), border_radius=theme.RADIUS["full"],
             padding=ft.padding.only(left=10, right=14), height=36, alignment=ft.alignment.center)
@@ -1298,14 +1298,19 @@ class WelcomeScreen(BaseScreen):
                              text="Copy", icon=ft.Icons.CONTENT_COPY_ROUNDED, height=36,
                              on_click=self._on_copy_app_name,
                              style=self._style("outlined", 14)))
-        row1 = ft.Container(ft.Row([
-            self._badge(1),
-            ft.Row([self._t("App name:", "bodyMedium"),
-                    self._code_chip(SPOTIFY_APP_NAME_HINT)], spacing=6, wrap=True, expand=True),
-            name_trailing], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            padding=ft.padding.only(left=16, right=12, top=12, bottom=12))
+        row1 = ft.Container(ft.Column([
+            ft.Row([
+                self._badge(1),
+                ft.Row([self._t("App name:", "bodyMedium"),
+                        self._code_chip(SPOTIFY_APP_NAME_HINT)], spacing=6, wrap=True, expand=True),
+                name_trailing], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+            # Spotify's form won't save without a description.
+            ft.Container(self._t("App description: anything, for example \"My playlists\"",
+                                 "bodySmall", "onSurfaceVariant"),
+                         padding=ft.padding.only(left=36)),
+        ], spacing=4), padding=ft.padding.only(left=16, right=12, top=12, bottom=12))
         row2 = ft.Container(ft.Column([
-            ft.Row([self._badge(2), self._t("Redirect URI: paste this exactly", "bodyMedium")],
+            ft.Row([self._badge(2), self._rich(["Redirect URI: paste this exactly, then click ", ("Add", True)], color="onSurface")],
                    spacing=12),
             ft.Container(ft.Row([
                 ft.Container(ft.Text(REDIRECT_URI, style=theme.text_style("mono"),

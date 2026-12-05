@@ -361,7 +361,7 @@ def test_install_guide_opens_the_bundled_folder_and_copies_the_address():
     copy = [c for c in _walk(d.content) if getattr(c, "data", None) == "copy_address"][0]
     copy.on_click(None)
     page.set_clipboard.assert_called_once_with("chrome://extensions")
-    assert d.copy_label.value == "Copied ✓"
+    assert d.copy_label.value == "Copied"
 
 
 def test_bundled_extension_has_the_pinned_id_key():
@@ -461,3 +461,17 @@ def test_starting_a_migration_forgets_the_library_snapshot():
     with patch.object(s, "navigate_to"):
         s._start_migration([LIB[0]])
     assert mod.YT_LIBRARY_KEY not in state
+
+
+def test_install_guide_copies_the_extension_folder_for_the_folder_picker():
+    """Release guide: people had to find the folder in the picker by hand; the
+    guide now shows the folder's location with its own Copy button."""
+    from src.ui import extension_install as ei
+    page = _page()
+    with patch.object(ei, "open_extension_folder", return_value=True):
+        d = ei.open_install_guide(page, "edge")
+    copy = [c for c in _walk(d.content) if getattr(c, "data", None) == "copy_folder"][0]
+    copy.on_click(None)
+    page.set_clipboard.assert_called_once_with(str(ei.EXTENSION_DIR))
+    assert d.folder_copy_label.value == "Copied"
+    assert "Paste the folder location" in ei.steps("edge")[2]
