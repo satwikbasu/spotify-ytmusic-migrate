@@ -6,6 +6,8 @@ exits as before. The sleep guard must inhibit OS sleep only while a job is
 active. All GUI/tray/OS calls are mocked; nothing needs a display.
 """
 
+import os
+import sys
 from unittest.mock import Mock, MagicMock, patch
 
 import pytest
@@ -278,6 +280,11 @@ class TestTrayIconImage:
 
     def test_menu_has_show_and_quit_entries(self):
         """Built against the real pystray API, but never started."""
+        if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") \
+                and "pystray" not in sys.modules:
+            # pystray picks its X11 backend on import and needs a display for
+            # it; CI runners have none. The menu API is the same on 'dummy'.
+            os.environ["PYSTRAY_BACKEND"] = "dummy"
         import pystray
         tray = main.TrayIcon(on_show=Mock(), on_quit=Mock())
         menu = tray._build_menu(pystray)

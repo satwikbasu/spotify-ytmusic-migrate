@@ -145,19 +145,19 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          path: assets
+          path: release
           merge-multiple: true
 
       - name: Checksums and release notes
         run: |
-          cp scripts/install.sh assets/install.sh
+          cp scripts/install.sh release/install.sh
           # Unversioned copies for stable links:
           #   .../releases/latest/download/Ferry-Setup-x64.exe
           #   .../releases/latest/download/Ferry-x86_64.AppImage  (install.sh)
           v="${{ needs.check.outputs.version }}"
-          cp "assets/Ferry-Setup-$v-x64.exe" assets/Ferry-Setup-x64.exe
-          cp "assets/Ferry-$v-x86_64.AppImage" assets/Ferry-x86_64.AppImage
-          cd assets
+          cp "release/Ferry-Setup-$v-x64.exe" release/Ferry-Setup-x64.exe
+          cp "release/Ferry-$v-x86_64.AppImage" release/Ferry-x86_64.AppImage
+          cd release
           sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
           cd ..
@@ -181,7 +181,7 @@ jobs:
         run: |
           flags="--latest"
           if [ "${{ needs.check.outputs.prerelease }}" = "true" ]; then flags="--prerelease --latest=false"; fi
-          gh release create "$GITHUB_REF_NAME" assets/* \
+          gh release create "$GITHUB_REF_NAME" release/* \
             --repo "$GITHUB_REPOSITORY" \
             --title "Ferry ${{ needs.check.outputs.label }}$(case "${{ needs.check.outputs.label }}" in *-*) echo " (test build)";; 0.*) echo " (beta)";; esac)" \
             --notes-file notes.md \

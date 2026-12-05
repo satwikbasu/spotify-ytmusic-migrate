@@ -111,8 +111,8 @@ def test_release_publishes_the_unversioned_names_install_sh_uses():
     workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     script = (ROOT / "scripts" / "install.sh").read_text(encoding="utf-8")
     assert 'name="Ferry-x86_64.AppImage"' in script
-    assert "assets/Ferry-x86_64.AppImage" in workflow
-    assert "assets/Ferry-Setup-x64.exe" in workflow
+    assert "release/Ferry-x86_64.AppImage" in workflow
+    assert "release/Ferry-Setup-x64.exe" in workflow
 
 
 @pytest.mark.skipif(os.name == "nt", reason="POSIX shell script")
