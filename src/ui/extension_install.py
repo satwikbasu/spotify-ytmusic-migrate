@@ -24,7 +24,21 @@ logger = logging.getLogger(__name__)
 # The source folder, not extension/dist (gitignored build output, absent on a
 # fresh clone). Its manifest carries the same "key", so Load unpacked gives the
 # same pinned extension ID either way.
-EXTENSION_DIR = Path(__file__).resolve().parents[2] / "extension"
+#
+# Packaged app: the folder must stay at one path across runs, since the browser
+# remembers it. The Windows installer puts it next to Ferry.exe; the AppImage
+# launcher (AppRun) copies it to ~/.local/share/ferry/extension and names that
+# copy in FERRY_EXTENSION_DIR, because the AppImage mount path changes each run.
+def _extension_dir() -> Path:
+    override = os.environ.get("FERRY_EXTENSION_DIR")
+    if override and os.path.isdir(override):
+        return Path(override)
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent / "extension"
+    return Path(__file__).resolve().parents[2] / "extension"
+
+
+EXTENSION_DIR = _extension_dir()
 
 # browser key -> (name, address of its extensions page)
 BROWSERS = {

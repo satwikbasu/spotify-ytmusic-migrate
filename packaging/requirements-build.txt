@@ -1,0 +1,10 @@
+# Extra packages needed only to build the desktop bundle (install on top of
+# requirements.txt). flet-desktop / flet-desktop-light ship the window client
+# that gets bundled ("light" on Linux: no audio/video, so no libmpv needed);
+# flet-cli provides Flet's PyInstaller hook and the Windows resource helpers
+# used by packaging/build.py.
+flet-desktop==0.28.3; platform_system == "Windows" or platform_system == "Darwin"
+flet-desktop-light==0.28.3; platform_system == "Linux"
+flet-cli==0.28.3
+pyinstaller==6.22.3
+pefile>=2023.2.7; platform_system == "Windows"

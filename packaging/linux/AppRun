@@ -1,0 +1,39 @@
+#!/bin/sh
+# Entry point of the Ferry AppImage.
+#
+# The AppImage is mounted at a new temporary path on every start, so anything
+# that must outlive this run points elsewhere:
+#  - the browser's native-messaging launcher uses $APPIMAGE (the .AppImage file
+#    itself; see host_command() in src/capture/registry.py);
+#  - the browser extension folder (for "Load unpacked") is copied to
+#    ~/.local/share/ferry/extension and handed to the app in FERRY_EXTENSION_DIR.
+HERE="$(dirname "$(readlink -f "$0")")"
+APP="$HERE/usr/lib/ferry"
+
+# Started by the browser as a native-messaging host: no side work, start fast.
+for arg in "$@"; do
+    if [ "$arg" = "--native-host" ]; then
+        exec "$APP/Ferry" "$@"
+    fi
+done
+
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+EXT_DEST="$DATA_HOME/ferry/extension"
+if [ -d "$APP/extension" ]; then
+    if ! cmp -s "$APP/VERSION" "$EXT_DEST/.ferry-version" 2>/dev/null; then
+        tmp="$EXT_DEST.new.$$"
+        rm -rf "$tmp"
+        if mkdir -p "$tmp" && cp -R "$APP/extension/." "$tmp/" && cp "$APP/VERSION" "$tmp/.ferry-version"; then
+            rm -rf "$EXT_DEST"
+            mv "$tmp" "$EXT_DEST"
+        else
+            rm -rf "$tmp"
+        fi
+    fi
+    if [ -d "$EXT_DEST" ]; then
+        FERRY_EXTENSION_DIR="$EXT_DEST"
+        export FERRY_EXTENSION_DIR
+    fi
+fi
+
+exec "$APP/Ferry" "$@"

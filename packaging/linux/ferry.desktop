@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Ferry
+GenericName=Playlist mover
+Comment=Move your Spotify playlists to YouTube Music
+Exec=ferry
+Icon=ferry
+Terminal=false
+Categories=AudioVideo;Audio;Utility;
+Keywords=Spotify;YouTube;Music;Playlist;Migrate;Transfer;
+StartupNotify=true
+StartupWMClass=ferry

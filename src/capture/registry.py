@@ -148,8 +148,16 @@ def launcher_content(os_: str, command: Sequence[str]) -> str:
 
 
 def host_command() -> List[str]:
-    """Command that starts this app: packaged binary, or dev python + main.py."""
+    """Command that starts this app: packaged binary, or dev python + main.py.
+
+    Inside an AppImage, ``sys.executable`` lives in a mount that disappears when
+    the app exits; the AppImage runtime sets ``APPIMAGE`` to the stable path of
+    the .AppImage file, which is what the browser must start.
+    """
     if getattr(sys, "frozen", False):
+        appimage = os.environ.get("APPIMAGE")
+        if appimage and os.path.isfile(appimage):
+            return [appimage]
         return [sys.executable]
     main_py = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "main.py"))
     return [sys.executable, main_py]
