@@ -2,7 +2,9 @@ name: Release
 
 # Push a tag vX.Y.Z (matching APP_VERSION in config/app_config.py) to build the
 # Windows installer, the portable zip and the Linux AppImage, and publish them
-# as a GitHub Release with SHA256SUMS. See docs/BUILDING.md.
+# as a GitHub Release with SHA256SUMS, plus unversioned copies
+# (Ferry-Setup-x64.exe, Ferry-x86_64.AppImage) for /releases/latest/download links.
+# See docs/BUILDING.md.
 
 on:
   push:
@@ -41,7 +43,11 @@ jobs:
             echo "::error::CHANGELOG.md has no '## [$app]' section"
             exit 1
           fi
-          case "$app" in 0.*|*-*) pre=true ;; *) pre=false ;; esac
+          # Only suffixed tags (0.9.1-rc1) are pre-releases. GitHub's
+          # /releases/latest/download/... links, used by the site and install.sh,
+          # never point at a pre-release, so 0.x betas are normal releases
+          # (the notes and title say "beta").
+          case "$app" in *-*) pre=true ;; *) pre=false ;; esac
           echo "version=$app" >> "$GITHUB_OUTPUT"
           echo "prerelease=$pre" >> "$GITHUB_OUTPUT"
 
@@ -68,10 +74,19 @@ jobs:
       - name: Build installer
         shell: pwsh
         run: |
-          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $iscc)) {
-            choco install innosetup --no-progress -y
+          function Find-Iscc {
+            Get-ChildItem -Path ${env:ProgramFiles(x86)}, $env:ProgramFiles -Filter ISCC.exe `
+              -Recurse -Depth 1 -ErrorAction SilentlyContinue |
+              Where-Object { $_.DirectoryName -like '*Inno Setup*' } |
+              Sort-Object FullName | Select-Object -First 1 -ExpandProperty FullName
           }
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            # Not preinstalled on this runner image.
+            choco install innosetup --no-progress -y
+            $iscc = Find-Iscc
+          }
+          Write-Host "Using $iscc"
           & $iscc /DAppVersion=${{ needs.check.outputs.version }} packaging\windows\ferry.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -132,6 +147,12 @@ jobs:
       - name: Checksums and release notes
         run: |
           cp scripts/install.sh assets/install.sh
+          # Unversioned copies for stable links:
+          #   .../releases/latest/download/Ferry-Setup-x64.exe
+          #   .../releases/latest/download/Ferry-x86_64.AppImage  (install.sh)
+          v="${{ needs.check.outputs.version }}"
+          cp "assets/Ferry-Setup-$v-x64.exe" assets/Ferry-Setup-x64.exe
+          cp "assets/Ferry-$v-x86_64.AppImage" assets/Ferry-x86_64.AppImage
           cd assets
           sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
@@ -154,10 +175,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=""
-          if [ "${{ needs.check.outputs.prerelease }}" = "true" ]; then flags="--prerelease"; fi
+          flags="--latest"
+          if [ "${{ needs.check.outputs.prerelease }}" = "true" ]; then flags="--prerelease --latest=false"; fi
           gh release create "$GITHUB_REF_NAME" assets/* \
             --repo "$GITHUB_REPOSITORY" \
-            --title "Ferry ${{ needs.check.outputs.version }}" \
+            --title "Ferry ${{ needs.check.outputs.version }}$(case "${{ needs.check.outputs.version }}" in 0.*) echo " (beta)";; esac)" \
             --notes-file notes.md \
             --verify-tag $flags

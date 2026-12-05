@@ -101,6 +101,20 @@ def test_extension_dir_override(monkeypatch, tmp_path):
     assert app_config.extension_dir() != str(tmp_path / "missing")
 
 
+def test_site_install_script_matches_the_repo_copy():
+    """The Pages site serves docs/site/install.sh; keep it identical to scripts/install.sh."""
+    assert (ROOT / "docs" / "site" / "install.sh").read_bytes() == \
+        (ROOT / "scripts" / "install.sh").read_bytes()
+
+
+def test_release_publishes_the_unversioned_names_install_sh_uses():
+    workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    script = (ROOT / "scripts" / "install.sh").read_text(encoding="utf-8")
+    assert 'name="Ferry-x86_64.AppImage"' in script
+    assert "assets/Ferry-x86_64.AppImage" in workflow
+    assert "assets/Ferry-Setup-x64.exe" in workflow
+
+
 @pytest.mark.skipif(os.name == "nt", reason="POSIX shell script")
 def test_install_script_parses():
     import subprocess

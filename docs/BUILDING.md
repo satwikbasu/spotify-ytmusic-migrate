@@ -10,6 +10,7 @@ and Linux, what the GitHub workflows do, and how to cut a release.
 | Windows 10/11 x64 | `Ferry-Setup-<ver>-x64.exe` (Inno Setup installer), `Ferry-<ver>-windows-x64.zip` (portable) | `windows-latest` |
 | Linux x86_64 | `Ferry-<ver>-x86_64.AppImage` | `ubuntu-22.04` |
 | All | `SHA256SUMS`, `install.sh` | |
+| Stable links | `Ferry-Setup-x64.exe`, `Ferry-x86_64.AppImage` (copies of the versioned files) | |
 
 macOS is not built yet; see [macOS later](#macos-later).
 
@@ -162,16 +163,18 @@ curl -fsSL https://satwikbasu.github.io/ferry/install.sh | sh
 curl -fsSL https://satwikbasu.github.io/ferry/install.sh | sh -s -- --uninstall
 ```
 
-It finds the newest release through the GitHub API (the release list, not
-`/releases/latest`, which skips pre-releases), checks the AppImage against
+It downloads `releases/latest/download/SHA256SUMS` and
+`releases/latest/download/Ferry-x86_64.AppImage` (no GitHub API call; with
+`FERRY_VERSION=X.Y.Z` it uses that tag instead), checks the AppImage against
 `SHA256SUMS`, installs it to `~/.local/share/ferry/Ferry.AppImage`, links
 `~/.local/bin/ferry`, and adds the menu entry and icons under `~/.local/share`.
 No sudo. Running it again updates in place. `--uninstall` also removes the
 browser registrations and keeps `~/.ferry`; `--purge` removes that too.
 
-**Publishing it:** the Pages site must serve this file at its root. The docs
-site workflow should copy `scripts/install.sh` to `<site root>/install.sh` when
-it builds the site (keep a single copy in the repo). The release workflow also
+**Publishing it:** the Pages site (`docs/site/`, deployed by `pages.yml`)
+serves `docs/site/install.sh` at its root. That file is a copy of
+`scripts/install.sh`; edit `scripts/install.sh` and copy it over
+(`tests/test_packaging.py` fails while they differ). The release workflow also
 attaches it to each release.
 
 Check it with `shellcheck -s sh scripts/install.sh` (CI does).
@@ -187,8 +190,15 @@ Check it with `shellcheck -s sh scripts/install.sh` (CI does).
      for it;
   2. builds the Windows bundle, zip and installer on `windows-latest`, and the
      AppImage on `ubuntu-22.04`, and smoke-tests each in native-host mode;
-  3. writes `SHA256SUMS` and publishes a GitHub Release with all files and the
-     changelog section as notes. 0.x versions are marked as pre-releases.
+  3. adds unversioned copies `Ferry-Setup-x64.exe` and `Ferry-x86_64.AppImage`,
+     writes `SHA256SUMS` over everything, and publishes a GitHub Release marked
+     "latest" with the changelog section as notes.
+
+  The site links `https://github.com/satwikbasu/ferry/releases/latest/download/Ferry-Setup-x64.exe`
+  and `install.sh` uses the same `latest/download` path. GitHub never resolves
+  `latest` to a pre-release, so 0.x betas are published as normal releases with
+  "(beta)" in the title; only suffixed tags such as `v0.9.1-rc1` become
+  pre-releases (and are then not picked up by those links).
 
 ## Cutting a release
 

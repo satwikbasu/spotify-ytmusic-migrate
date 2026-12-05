@@ -197,13 +197,13 @@ refresh_desktop() {
     fi
 }
 
-release_api_url() {
+# Each release carries Ferry-x86_64.AppImage (a copy of the versioned file) and
+# SHA256SUMS listing both, so the newest one needs no GitHub API call.
+release_base_url() {
     if [ -n "${FERRY_VERSION:-}" ]; then
-        echo "https://api.github.com/repos/$REPO/releases/tags/v${FERRY_VERSION#v}"
+        echo "https://github.com/$REPO/releases/download/v${FERRY_VERSION#v}"
     else
-        # Newest release first. Not /releases/latest: that skips pre-releases,
-        # and 0.x releases are published as pre-releases.
-        echo "https://api.github.com/repos/$REPO/releases?per_page=5"
+        echo "https://github.com/$REPO/releases/latest/download"
     fi
 }
 
@@ -221,20 +221,24 @@ install_app() {
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT INT TERM
 
-    step "Finding the newest Ferry release"
-    download "$(release_api_url)" "$tmp/release.json" \
-        || die "Could not reach GitHub. Check your internet connection and try again."
-    url="$(grep -o '"browser_download_url": *"[^"]*-x86_64\.AppImage"' "$tmp/release.json" \
-        | head -n 1 | sed 's/.*"\(https:[^"]*\)"/\1/')"
-    [ -n "$url" ] || die "No Linux download found in the release. See https://github.com/$REPO/releases"
-    name="${url##*/}"
-    sums_url="${url%/*}/SHA256SUMS"
-    say "Found $name"
+    base="$(release_base_url)"
+    name="Ferry-x86_64.AppImage"
+    url="$base/$name"
+
+    step "Checking the newest Ferry release"
+    if ! download "$base/SHA256SUMS" "$tmp/SHA256SUMS"; then
+        if [ -n "${FERRY_VERSION:-}" ]; then
+            die "Could not get Ferry $FERRY_VERSION. Check the version at https://github.com/$REPO/releases"
+        fi
+        die "Could not reach GitHub. Check your internet connection and try again (or see https://github.com/$REPO/releases)."
+    fi
+    expected="$(grep " \*\{0,1\}$name\$" "$tmp/SHA256SUMS" | cut -d' ' -f1 | head -n 1)"
+    [ -n "$expected" ] || die "The release has no Linux download. See https://github.com/$REPO/releases"
+    version="$(grep ' \*\{0,1\}Ferry-[0-9][^ ]*-x86_64\.AppImage$' "$tmp/SHA256SUMS" \
+        | sed 's/.*Ferry-\(.*\)-x86_64\.AppImage$/\1/' | head -n 1)"
+    say "Newest version: ${version:-unknown}"
 
     step "Downloading"
-    download "$sums_url" "$tmp/SHA256SUMS" || die "Could not download the checksum file."
-    expected="$(grep " \*\{0,1\}$name\$" "$tmp/SHA256SUMS" | cut -d' ' -f1 | head -n 1)"
-    [ -n "$expected" ] || die "The checksum file does not list $name."
 
     if [ -f "$APPIMAGE" ] && [ "$(sha256_of "$APPIMAGE")" = "$expected" ]; then
         say "You already have this version."
